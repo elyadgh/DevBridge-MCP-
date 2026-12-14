@@ -28,9 +28,11 @@ class ReadOnlyWorkspaceFiles:
             if not stat.S_ISDIR(info.st_mode):
                 raise DomainError(ErrorCode.INVALID_ARGUMENT, "Requested path is not a directory.")
             entries: list[dict[str, str | int]] = []
+            truncated = False
             with os.scandir(directory) as iterator:
                 for index, entry in enumerate(iterator):
                     if index >= MAX_DIRECTORY_ENTRIES:
+                        truncated = True
                         break
                     try:
                         entry_info = entry.stat(follow_symlinks=False)
@@ -52,7 +54,7 @@ class ReadOnlyWorkspaceFiles:
                 "workspace": workspace,
                 "path": relative_path,
                 "entries": entries,
-                "truncated": len(entries) == MAX_DIRECTORY_ENTRIES,
+                "truncated": truncated,
                 "max_entries": MAX_DIRECTORY_ENTRIES,
             }
         except DomainError as exc:

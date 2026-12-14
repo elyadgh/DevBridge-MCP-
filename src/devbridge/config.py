@@ -15,17 +15,21 @@ class ConfigurationError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
+class WorkspaceSetting:
+    name: str
+    root: str
+    enabled: bool = True
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     app_name: str = "DevBridge MCP"
     log_level: str = "INFO"
+    workspaces: tuple[WorkspaceSetting, ...] = ()
 
 
 def load_settings(config_path: str | Path | None = None) -> Settings:
-    """Load TOML settings, with DEVBRIDGE_CONFIG selecting the optional file.
-
-    Environment variables intentionally contain configuration only in this phase;
-    secrets and client credentials are not implemented yet.
-    """
+    """Load bounded TOML settings. Secrets and client credentials are not supported yet."""
     selected_path = config_path or os.environ.get("DEVBRIDGE_CONFIG")
     if selected_path is None:
         return Settings()
@@ -35,7 +39,6 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         raw_bytes = path.read_bytes()
     except OSError as exc:
         raise ConfigurationError(f"Cannot read configuration file: {path}") from exc
-
     if len(raw_bytes) > 64 * 1024:
         raise ConfigurationError("Configuration file exceeds the 64 KiB limit.")
 
@@ -43,25 +46,41 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         data = tomllib.loads(raw_bytes.decode("utf-8"))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         raise ConfigurationError("Configuration file must be valid UTF-8 TOML.") from exc
-
     if not isinstance(data, dict):
         raise ConfigurationError("Configuration root must be a TOML table.")
 
     app = data.get("app", {})
-    if not isinstance(app, dict):
-        raise ConfigurationError("'app' must be a TOML table.")
-
-    unknown_sections = set(data) - {"app"}
+    workspaces = data.get("workspaces", {})
+    if not isinstance(app, dict) or not isinstance(workspaces, dict):
+        raise ConfigurationError("'app' and 'workspaces' must be TOML tables.")
+    unknown_sections = set(data) - {"app", "workspaces"}
     unknown_app_keys = set(app) - {"name", "log_level"}
     if unknown_sections or unknown_app_keys:
         raise ConfigurationError("Configuration contains unsupported keys.")
 
     app_name = app.get("name", "DevBridge MCP")
     log_level = app.get("log_level", "INFO")
-
     if not isinstance(app_name, str) or not app_name.strip():
         raise ConfigurationError("'app.name' must be a non-empty string.")
     if not isinstance(log_level, str) or log_level.upper() not in _ALLOWED_LOG_LEVELS:
         raise ConfigurationError("'app.log_level' must be a valid logging level.")
 
-    return Settings(app_name=app_name.strip(), log_level=log_level.upper())
+    configured_workspaces: list[WorkspaceSetting] = []
+    for name, value in workspaces.items():
+        if not isinstance(name, str) or not name.strip() or not isinstance(value, dict):
+            raise ConfigurationError("Each workspace must be a named TOML table.")
+        if set(value) - {"root", "enabled"}:
+            raise ConfigurationError(f"Workspace '{name}' contains unsupported keys.")
+        root = value.get("root")
+        enabled = value.get("enabled", True)
+        if not isinstance(root, str) or not root.strip():
+            raise ConfigurationError(f"Workspace '{name}' requires a non-empty root path.")
+        if not isinstance(enabled, bool):
+            raise ConfigurationError(f"Workspace '{name}'.enabled must be boolean.")
+        configured_workspaces.append(WorkspaceSetting(name.strip(), root.strip(), enabled))
+
+    return Settings(
+        app_name=app_name.strip(),
+        log_level=log_level.upper(),
+        workspaces=tuple(configured_workspaces),
+    )

@@ -3,7 +3,7 @@
 ## Objectives and assumptions
 Prevent access outside authorized workspaces, unintended mutations, unauthorized process execution, cross-client leakage, credential exposure, and insecure remote access.
 
-Assume AI requests may be mistaken or malicious, workspace content may contain prompt injection, credentials may be stolen, files may change after preview, and the server may crash during an operation.
+Assume AI requests may be mistaken or malicious, workspace content may contain prompt injection, credentials may be stolen, files may change during access, and the server may crash during an operation.
 
 ## Assets and trust boundaries
 Assets: source code, workspace files, credentials, environment secrets, Git state, process execution capability, approvals, client credentials, and audit logs.
@@ -28,21 +28,22 @@ Boundaries:
 
 Cloudflare Access is defense in depth, not a replacement for MCP authentication or application authorization.
 
+**Phase 1 limitation:** The current local STDIO adapter has no independent per-client credential/session model. It assumes the local MCP host process is the trusted boundary. Do not expose it remotely or describe it as multi-client isolated.
+
 ## Workspace and path security
-Every filesystem operation is scoped to a registered workspace.
+Every filesystem operation is scoped to a named workspace configured in the local TOML file.
 
-- Normalize paths and verify containment against the configured root.
-- Reject traversal, including alternate separators and encoded variants.
-- Resolve and validate path components before access.
-- Revalidate immediately before mutation to reduce TOCTOU risk.
-- Reject symlinks, Windows junctions, and reparse points that can escape the root.
-- Reject UNC/network paths by default.
+- Require an existing absolute local workspace root.
+- Reject UNC/network roots, traversal, absolute request paths, alternate separators, Windows alternate data streams, and ambiguous trailing-dot/space components.
+- Inspect path components without following links where the platform exposes that information.
+- Reject observed symlinks, Windows junctions, and reparse points.
+- Verify resolved containment against the canonical configured root.
+- Use no-follow open flags where available and compare opened file identity with the path's current identity.
+- Bound file reads to 1 MiB and directory listings to 200 immediate entries.
+- Read only UTF-8 text; reject binary/NUL content.
 - Never rely only on string-prefix checks for containment.
-- Use safe-open/file-handle primitives where available.
-- Bound file size, directory depth, and traversal.
-- Detect or mitigate hard-link and aliasing risks where supported; document residual limitations.
 
-A path safe during preview may become unsafe before execution. Revalidate identity and state immediately before use.
+**Residual TOCTOU risk:** Python's portable path APIs do not provide race-free, handle-relative traversal for every Windows filesystem. A hostile local process may race component checks and path-based directory access. The current implementation reduces ordinary link-redirection risks but does not claim complete protection against that threat. Windows-specific handle-based traversal and adversarial race tests are required before production hardening. Hard-link aliasing also remains a separate concern.
 
 ## Human approval
 The AI client must never approve its own pending operation. Approval is submitted only through a trusted local UI or another explicitly trusted user-controlled channel.
@@ -98,6 +99,8 @@ Remote access is not part of the initial local MVP. When introduced:
 ## Persistence and audit
 Restrict database/config/log file permissions. Use transactions for approval state and audit writes. Redact sensitive values. Define retention and backup behavior. If state is corrupt or missing, fail closed for pending approvals. Never restore an approval as valid unless original resource state can be verified.
 
+Phase 1 emits allow/deny audit decisions to stderr without file contents or user-supplied path strings. Durable audit storage is deferred to the approval/persistence phase.
+
 ## Security test checklist
 
 ### Identity and permissions
@@ -113,6 +116,7 @@ Restrict database/config/log file permissions. Use transactions for approval sta
 - [ ] UNC paths are rejected by default.
 - [ ] Changed path/resource after preview invalidates approval.
 - [ ] Oversized files and directory traversals are bounded.
+- [ ] Windows handle-relative traversal withstands adversarial TOCTOU tests.
 
 ### Approval
 - [ ] AI cannot approve its own request.

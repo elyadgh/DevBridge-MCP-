@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import stat
 from pathlib import Path
@@ -12,6 +13,7 @@ from devbridge.workspaces import WorkspaceRegistry
 MAX_FILE_BYTES = 1_048_576
 MAX_DIRECTORY_ENTRIES = 200
 MAX_OUTPUT_CHARS = 1_200_000
+logger = logging.getLogger(__name__)
 
 
 class ReadOnlyWorkspaceFiles:
@@ -19,6 +21,7 @@ class ReadOnlyWorkspaceFiles:
         self._registry = registry
 
     def list_directory(self, workspace: str, relative_path: str = "") -> dict[str, object]:
+        logger.info("workspace access decision=check operation=list_directory workspace=%s path=%s", workspace, relative_path)
         directory = self._registry.resolve(workspace, relative_path, allow_root=True)
         try:
             info = directory.stat()
@@ -44,6 +47,7 @@ class ReadOnlyWorkspaceFiles:
                     except OSError:
                         entries.append({"name": entry.name, "type": "unavailable"})
             entries.sort(key=lambda item: str(item["name"]).casefold())
+            logger.info("workspace access decision=allow operation=list_directory workspace=%s path=%s", workspace, relative_path)
             return {
                 "workspace": workspace,
                 "path": relative_path,
@@ -51,12 +55,15 @@ class ReadOnlyWorkspaceFiles:
                 "truncated": len(entries) == MAX_DIRECTORY_ENTRIES,
                 "max_entries": MAX_DIRECTORY_ENTRIES,
             }
-        except DomainError:
+        except DomainError as exc:
+            logger.warning("workspace access decision=deny operation=list_directory workspace=%s code=%s", workspace, exc.code.value)
             raise
         except OSError as exc:
+            logger.warning("workspace access decision=error operation=list_directory workspace=%s", workspace)
             raise DomainError(ErrorCode.OPERATION_FAILED, "Directory could not be listed.") from exc
 
     def read_text_file(self, workspace: str, relative_path: str) -> dict[str, object]:
+        logger.info("workspace access decision=check operation=read_text_file workspace=%s path=%s", workspace, relative_path)
         target = self._registry.resolve(workspace, relative_path)
         try:
             before = target.stat()
@@ -98,13 +105,16 @@ class ReadOnlyWorkspaceFiles:
                 raise DomainError(ErrorCode.INVALID_ARGUMENT, "Binary content is not supported by the text reader.")
             if len(content) > MAX_OUTPUT_CHARS:
                 raise DomainError(ErrorCode.RESOURCE_LIMIT, "Decoded file content exceeds the output limit.")
+            logger.info("workspace access decision=allow operation=read_text_file workspace=%s path=%s bytes=%d", workspace, relative_path, len(raw))
             return {
                 "workspace": workspace,
                 "path": relative_path,
                 "size_bytes": len(raw),
                 "content": content,
             }
-        except DomainError:
+        except DomainError as exc:
+            logger.warning("workspace access decision=deny operation=read_text_file workspace=%s code=%s", workspace, exc.code.value)
             raise
         except OSError as exc:
+            logger.warning("workspace access decision=error operation=read_text_file workspace=%s", workspace)
             raise DomainError(ErrorCode.OPERATION_FAILED, "File could not be read safely.") from exc

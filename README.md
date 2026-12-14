@@ -1,13 +1,13 @@
 # DevBridge MCP
 
-A self-hosted Model Context Protocol server that gives compatible AI clients controlled access to development workspaces on the user's computer.
+A self-hosted Model Context Protocol server that gives compatible AI clients controlled, read-only access to explicitly registered development workspaces. File mutation, process execution, approvals, multi-client identity management, and remote access are later phases.
 
-> **Status:** Phase 0 foundation in progress. The current implementation provides configuration, stderr logging, and a minimal local STDIO MCP server. Workspace access, approvals, process execution, and remote access are not implemented.
+> **Status:** Phase 1 implementation is in review. The current branch adds a configuration-backed workspace registry and bounded read-only MCP tools. Do not treat this as a security-hardened production release until CI and Windows-specific review are complete.
 
 ## Goals
-- Let multiple compatible AI clients inspect, edit, and test code in authorized workspaces.
-- Isolate client identities, sessions, permissions, and workspaces.
-- Require human approval for sensitive operations.
+- Let compatible AI clients inspect authorized development workspaces.
+- Isolate client identities, sessions, permissions, and workspaces in later phases.
+- Require human approval for sensitive operations before adding mutations or process execution.
 - Build locally on Windows 10 first, with a portable core for future Linux support.
 - Add secure remote access only after the local MVP is validated.
 
@@ -17,7 +17,7 @@ A self-hosted Model Context Protocol server that gives compatible AI clients con
 - TOML configuration (Python standard library)
 - pytest for tests
 
-The SDK is pinned to the 2.x API. Its v2 line is the current stable release line and contains breaking changes from v1. See the [official installation guide](https://py.sdk.modelcontextprotocol.io/get-started/installation/).
+The SDK is pinned to the 2.x API. See the [official installation guide](https://py.sdk.modelcontextprotocol.io/get-started/installation/).
 
 ## Quick start
 
@@ -30,12 +30,27 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-Copy `config.toml.example` to `config.toml` and optionally set `DEVBRIDGE_CONFIG` to its absolute path:
+Copy `config.toml.example` to `config.toml`, edit the workspace root, then set the configuration path:
 
 ```powershell
 Copy-Item .\config.toml.example .\config.toml
+notepad .\config.toml
 $env:DEVBRIDGE_CONFIG = (Resolve-Path .\config.toml).Path
 ```
+
+Example:
+
+```toml
+[app]
+name = "DevBridge MCP"
+log_level = "INFO"
+
+[workspaces.project]
+root = "C:/Users/YourName/Projects/example"
+enabled = true
+```
+
+Only explicitly configured, existing absolute local directories are registered. UNC/network roots, symlinks, junctions, and reparse points are rejected. Do not register a broad directory such as an entire user profile or drive.
 
 Start the local MCP server:
 
@@ -43,7 +58,7 @@ Start the local MCP server:
 devbridge
 ```
 
-The process waits for an MCP host on STDIO. It should not print a startup banner to stdout; stdout is reserved for protocol messages. Logs are written to stderr.
+The process waits for an MCP host on STDIO. Stdout is reserved for protocol messages; application logs go to stderr.
 
 Run tests:
 
@@ -51,9 +66,26 @@ Run tests:
 python -m pytest
 ```
 
-## Current MCP tool
+## Current MCP tools
 
-- `get_server_status`: returns the application version and implementation stage. It does not read or modify workspace files.
+- `get_server_status`: reports version, stage, and transport.
+- `list_workspaces`: lists enabled workspaces from the local TOML configuration.
+- `list_directory(workspace, path="")`: lists one directory level; does not follow symbolic links or reparse points. Output is capped at 200 entries.
+- `read_text_file(workspace, path)`: reads UTF-8 text files up to 1 MiB. Binary/non-UTF-8 files and oversized files are rejected.
+
+Paths are relative to a named workspace. Use forward slashes between path components. Absolute paths, traversal, alternate separators, Windows alternate data streams, and ambiguous trailing-dot/space names are rejected.
+
+## Security boundaries in this phase
+
+- Only read-only filesystem tools are exposed; no file creation, edits, moves, or deletes.
+- No process or shell execution is exposed.
+- No remote listener is started.
+- Workspace roots are configured locally; no client identity is accepted as an authentication claim.
+- File reads use size limits, no-follow flags where available, and post-open file identity checks.
+- Access decisions are logged without file contents or user-supplied path strings.
+- Workspace contents and tool output remain untrusted data, never policy.
+
+**Important limitation:** Python's portable path APIs cannot guarantee race-free, handle-relative traversal on every Windows filesystem. The current checks reject observed symlink/reparse-point components and reduce file-open races, but this phase is not a complete defense against a hostile local process racing filesystem changes. Windows-specific handle-based hardening remains required before claiming that threat is fully mitigated.
 
 ## Documentation
 - [Project specification](docs/PROJECT_SPEC.md)
@@ -61,24 +93,12 @@ python -m pytest
 - [Security model](docs/SECURITY.md)
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
 
-## Security boundaries in this milestone
-- No filesystem or workspace tools are exposed.
-- No process or shell execution is exposed.
-- No client identity is accepted from tool arguments.
-- Shared domain errors and operation result invariants are defined for future application services.
-- No remote listener is started.
-- Configuration rejects unknown keys and is size-limited.
-- Logs are sent to stderr and common credential formats are redacted.
-
-These are foundation safeguards, not a completed security model.
-
 ## Delivery sequence
 1. Python package, configuration, logging, tests, and minimal STDIO server.
-2. Workspace registry and secure read-only file tools.
+2. Workspace registry and bounded read-only file tools.
 3. Human approval workflow and safe file mutations.
 4. Controlled process execution and Git inspection.
 5. Multi-client and session isolation.
 6. Remote HTTP transport and Cloudflare Tunnel.
 
-## Important
-Do not represent planned capabilities as implemented until built and tested. See [SECURITY.md](docs/SECURITY.md) and [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+Do not represent planned capabilities as implemented until built and tested.

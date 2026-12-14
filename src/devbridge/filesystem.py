@@ -22,8 +22,8 @@ class ReadOnlyWorkspaceFiles:
 
     def list_directory(self, workspace: str, relative_path: str = "") -> dict[str, object]:
         logger.info("workspace access decision=check operation=list_directory workspace=%s", workspace)
-        directory = self._registry.resolve(workspace, relative_path, allow_root=True)
         try:
+            directory = self._registry.resolve(workspace, relative_path, allow_root=True)
             info = directory.stat()
             if not stat.S_ISDIR(info.st_mode):
                 raise DomainError(ErrorCode.INVALID_ARGUMENT, "Requested path is not a directory.")
@@ -66,8 +66,8 @@ class ReadOnlyWorkspaceFiles:
 
     def read_text_file(self, workspace: str, relative_path: str) -> dict[str, object]:
         logger.info("workspace access decision=check operation=read_text_file workspace=%s", workspace)
-        target = self._registry.resolve(workspace, relative_path)
         try:
+            target = self._registry.resolve(workspace, relative_path)
             before = target.stat()
             if not stat.S_ISREG(before.st_mode):
                 raise DomainError(ErrorCode.INVALID_ARGUMENT, "Requested path is not a regular file.")

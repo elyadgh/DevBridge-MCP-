@@ -1,3 +1,14 @@
 [app]
 name = "DevBridge MCP"
 log_level = "INFO"
+
+# Add only directories explicitly authorized for AI access.
+# Use absolute local paths. UNC/network paths are rejected.
+[workspaces.project]
+root = "C:/Users/YourName/Projects/example"
+enabled = true
+
+# Additional workspaces can be added as separate tables:
+# [workspaces.another_project]
+# root = "D:/Development/another-project"
+# enabled = true

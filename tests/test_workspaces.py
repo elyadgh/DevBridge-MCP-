@@ -50,7 +50,7 @@ def test_rejects_symlink_component(tmp_path: Path) -> None:
 
 
 def test_reads_utf8_text_file_within_workspace(tmp_path: Path) -> None:
-    (tmp_path / "hello.txt").write_text("سلام\nDevBridge", encoding="utf-8")
+    (tmp_path / "hello.txt").write_bytes(("سلام" + chr(10) + "DevBridge").encode("utf-8"))
     files = ReadOnlyWorkspaceFiles(make_registry(tmp_path))
     result = files.read_text_file("project", "hello.txt")
     assert result["content"] == "سلام\nDevBridge"

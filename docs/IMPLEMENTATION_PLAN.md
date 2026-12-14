@@ -7,25 +7,27 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Create Python package layout and pyproject configuration.
 - [x] Pin dependencies and document supported versions.
 - [x] Add validated configuration loading.
-- [x] Add structured, redacted logging.
+- [x] Add stderr logging with basic credential redaction.
 - [x] Add pytest and basic CI.
 - [x] Define domain errors and operation result types.
 - [x] Add a minimal MCP STDIO server with clean startup/shutdown.
 
-Acceptance: reproducible installation; clean STDIO startup without protocol noise; safe configuration errors; tests run locally and in CI.
-
-**Implementation note:** The branch includes the package, pinned runtime SDK, validated TOML settings, stderr logging with basic credential redaction, a minimal status tool, shared domain errors/result types, and CI. The first CI run exposed an invalid `log_level=None` passed to the SDK constructor; this was corrected. The latest push workflow for the current branch head completed successfully: 11 tests passed, including an actual MCP client subprocess smoke test over STDIO. The corresponding pull-request workflow is still completing its final steps.
+**Merged:** PR #2 is merged into main. The phase-0 CI run completed successfully with 11 tests, including an MCP client subprocess smoke test over STDIO.
 
 ## Phase 1 — Workspace registry and read-only tools
-- [ ] Register and validate workspaces.
-- [ ] Establish local client/session context.
-- [ ] Implement secure path resolution in platform adapter.
-- [ ] Add list-directory and read-text-file tools.
-- [ ] Enforce file-size, traversal-depth, and output limits.
-- [ ] Reject traversal, unsafe links, junctions, reparse points, and UNC paths by default.
-- [ ] Audit access decisions.
+- [x] Register workspaces through named TOML tables and validate enabled roots.
+- [ ] Establish authenticated local client/session context (not part of this PR; STDIO currently represents one local trust context).
+- [x] Implement workspace-scoped path resolution and reject observed symlink/reparse-point components.
+- [x] Add `list_workspaces`, `list_directory`, and `read_text_file` MCP tools.
+- [x] Enforce a 1 MiB file-read limit, 200-entry directory limit, UTF-8-only text handling, and output bounds.
+- [x] Reject traversal, absolute paths, alternate separators, UNC roots, Windows alternate data streams, and ambiguous trailing-dot/space components.
+- [ ] Add Windows-specific handle-relative traversal to fully mitigate hostile local TOCTOU races.
+- [x] Audit allow/deny decisions without logging file contents or user-supplied path strings.
+- [ ] Validate CI on Linux and Windows and review Windows junction/reparse behavior.
 
-Acceptance: reads restricted to registered workspaces; path escape tests pass; large files/directories bounded; no mutation tools yet.
+**Scope boundary:** No file mutation, approval workflow, process execution, Git command execution, remote HTTP listener, or Cloudflare integration is included. Workspace registration is configuration-backed; no UI for adding roots exists yet.
+
+**Security limitation:** The portable implementation performs component checks, uses no-follow flags where available, and verifies opened file identity. It cannot guarantee race-free, handle-relative traversal on every Windows filesystem. Treat this as a read-only development milestone, not a fully hardened boundary against a hostile local process. See SECURITY.md.
 
 ## Phase 2 — Approval and safe file mutations
 - [ ] Define pending/approved/rejected/expired/consumed states.
@@ -97,7 +99,7 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 | Milestone | Deliverable |
 |---|---|
 | M0 | Reproducible Python project and minimal STDIO server |
-| M1 | Secure workspace registration and read-only file access |
+| M1 | Workspace registry and bounded read-only file access |
 | M2 | Human approval and safe file mutation |
 | M3 | Controlled process execution and Git inspection |
 | M4 | Multi-client/session isolation |

@@ -9,12 +9,12 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Add validated configuration loading.
 - [x] Add structured, redacted logging.
 - [x] Add pytest and basic CI.
-- [x] Define domain errors and operation result types.
+- [ ] Define domain errors and operation result types.
 - [x] Add a minimal MCP STDIO server with clean startup/shutdown.
 
 Acceptance: reproducible installation; clean STDIO startup without protocol noise; safe configuration errors; tests run locally and in CI.
 
-**Implementation note:** The initial branch establishes the package, pinned runtime SDK, validated TOML settings, stderr logging with basic credential redaction, and a minimal status tool. CI and dedicated domain result types remain to be completed before Phase 0 is considered fully accepted.
+**Implementation note:** This branch establishes the package, pinned runtime SDK, validated TOML settings, stderr logging with basic credential redaction, a minimal status tool, and a CI workflow. Dedicated domain result types remain to be completed before Phase 0 is considered fully accepted. CI results are pending execution by GitHub Actions.
 
 ## Phase 1 — Workspace registry and read-only tools
 - [ ] Register and validate workspaces.

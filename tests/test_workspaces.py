@@ -58,7 +58,7 @@ def test_reads_utf8_text_file_within_workspace(tmp_path: Path) -> None:
 
 
 def test_rejects_binary_file_as_text(tmp_path: Path) -> None:
-    (tmp_path / "binary.bin").write_bytes(b"\x00\xff")
+    (tmp_path / "binary.bin").write_bytes(bytes([0, 255]))
     files = ReadOnlyWorkspaceFiles(make_registry(tmp_path))
     with pytest.raises(DomainError) as error:
         files.read_text_file("project", "binary.bin")

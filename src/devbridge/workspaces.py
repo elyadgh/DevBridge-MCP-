@@ -71,7 +71,7 @@ class WorkspaceRegistry:
 
     def list_workspaces(self) -> list[dict[str, str]]:
         return [
-            {"name": item.name, "root": str(item.root)}
+            {"name": item.name}
             for item in sorted(self._workspaces.values(), key=lambda value: value.name.casefold())
         ]
 

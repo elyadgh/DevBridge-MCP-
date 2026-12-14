@@ -18,7 +18,8 @@ def create_server() -> MCPServer:
     settings = load_settings()
     configure_logging(settings.log_level)
 
-    server = MCPServer(settings.app_name, log_level=None)
+    # MCPServer validates log_level; None is not a supported value in SDK 2.x.
+    server = MCPServer(settings.app_name, version=__version__, log_level=settings.log_level)
 
     @server.tool()
     def get_server_status() -> dict[str, str]:

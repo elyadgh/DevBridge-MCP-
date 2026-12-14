@@ -92,6 +92,8 @@ class WorkspaceRegistry:
         if windows_path.is_absolute() or windows_path.drive or posix_path.is_absolute():
             raise DomainError(ErrorCode.PERMISSION_DENIED, "Absolute paths are not allowed.")
         parts = posix_path.parts
+        if any(":" in part or part.endswith((".", " ")) for part in parts):
+            raise DomainError(ErrorCode.PERMISSION_DENIED, "Windows alternate streams and ambiguous path names are not allowed.")
         if any(part in {"", ".", ".."} for part in parts):
             raise DomainError(ErrorCode.PERMISSION_DENIED, "Path traversal and dot components are not allowed.")
         if not parts:

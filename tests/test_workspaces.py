@@ -80,3 +80,25 @@ def test_rejects_file_over_size_limit(tmp_path: Path) -> None:
     with pytest.raises(DomainError) as error:
         files.read_text_file("project", "large.txt")
     assert error.value.code is ErrorCode.RESOURCE_LIMIT
+
+
+
+def test_directory_truncation_is_reported_only_when_entries_are_omitted(tmp_path: Path) -> None:
+    files = ReadOnlyWorkspaceFiles(make_registry(tmp_path))
+    for index in range(200):
+        (tmp_path / f"file-{index:03}.txt").write_text("x", encoding="utf-8")
+    exact = files.list_directory("project")
+    assert len(exact["entries"]) == 200
+    assert exact["truncated"] is False
+
+    (tmp_path / "file-200.txt").write_text("x", encoding="utf-8")
+    overflow = files.list_directory("project")
+    assert len(overflow["entries"]) == 200
+    assert overflow["truncated"] is True
+
+
+def test_rejects_windows_alternate_data_stream_and_ambiguous_names(tmp_path: Path) -> None:
+    registry = make_registry(tmp_path)
+    for unsafe in ("notes.txt:secret", "trailing.", "trailing "):
+        with pytest.raises(DomainError):
+            registry.resolve("project", unsafe)

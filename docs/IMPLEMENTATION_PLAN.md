@@ -14,7 +14,7 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 
 Acceptance: reproducible installation; clean STDIO startup without protocol noise; safe configuration errors; tests run locally and in CI.
 
-**Implementation note:** The branch includes the package, pinned runtime SDK, validated TOML settings, stderr logging with basic credential redaction, a minimal status tool, shared domain errors/result types, and a CI workflow. The first CI run exposed an invalid `log_level=None` passed to the SDK constructor; the branch now passes the validated configured log level. Phase 0 remains pending a successful CI rerun and an actual STDIO host smoke test.
+**Implementation note:** The branch includes the package, pinned runtime SDK, validated TOML settings, stderr logging with basic credential redaction, a minimal status tool, shared domain errors/result types, and CI. The first CI run exposed an invalid `log_level=None` passed to the SDK constructor; this was corrected. The latest push workflow for the current branch head completed successfully: 11 tests passed, including an actual MCP client subprocess smoke test over STDIO. The corresponding pull-request workflow is still completing its final steps.
 
 ## Phase 1 — Workspace registry and read-only tools
 - [ ] Register and validate workspaces.

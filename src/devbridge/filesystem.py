@@ -79,7 +79,13 @@ class ReadOnlyWorkspaceFiles:
             try:
                 opened = os.fstat(descriptor)
                 current = target.stat(follow_symlinks=False)
-                if not stat.S_ISREG(opened.st_mode) or stat.S_ISLNK(current.st_mode):
+                current_attributes = getattr(current, "st_file_attributes", 0)
+                reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+                if (
+                    not stat.S_ISREG(opened.st_mode)
+                    or stat.S_ISLNK(current.st_mode)
+                    or bool(current_attributes & reparse_flag)
+                ):
                     raise DomainError(ErrorCode.PERMISSION_DENIED, "File changed to an unsafe filesystem object.")
                 if (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino):
                     raise DomainError(ErrorCode.RESOURCE_CONFLICT, "File changed while it was being opened.")

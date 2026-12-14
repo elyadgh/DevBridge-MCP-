@@ -65,6 +65,7 @@ python -m pytest
 - No filesystem or workspace tools are exposed.
 - No process or shell execution is exposed.
 - No client identity is accepted from tool arguments.
+- Shared domain errors and operation result invariants are defined for future application services.
 - No remote listener is started.
 - Configuration rejects unknown keys and is size-limited.
 - Logs are sent to stderr and common credential formats are redacted.

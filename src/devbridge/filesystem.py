@@ -105,7 +105,7 @@ class ReadOnlyWorkspaceFiles:
                 raise DomainError(ErrorCode.INVALID_ARGUMENT, "Binary content is not supported by the text reader.")
             if len(content) > MAX_OUTPUT_CHARS:
                 raise DomainError(ErrorCode.RESOURCE_LIMIT, "Decoded file content exceeds the output limit.")
-            logger.info("workspace access decision=allow operation=read_text_file workspace=%s bytes=%d", workspace, relative_path, len(raw))
+            logger.info("workspace access decision=allow operation=read_text_file workspace=%s bytes=%d", workspace, len(raw))
             return {
                 "workspace": workspace,
                 "path": relative_path,

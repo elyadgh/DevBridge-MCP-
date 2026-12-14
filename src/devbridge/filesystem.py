@@ -21,7 +21,7 @@ class ReadOnlyWorkspaceFiles:
         self._registry = registry
 
     def list_directory(self, workspace: str, relative_path: str = "") -> dict[str, object]:
-        logger.info("workspace access decision=check operation=list_directory workspace=%s path=%s", workspace, relative_path)
+        logger.info("workspace access decision=check operation=list_directory workspace=%s", workspace)
         directory = self._registry.resolve(workspace, relative_path, allow_root=True)
         try:
             info = directory.stat()
@@ -47,7 +47,7 @@ class ReadOnlyWorkspaceFiles:
                     except OSError:
                         entries.append({"name": entry.name, "type": "unavailable"})
             entries.sort(key=lambda item: str(item["name"]).casefold())
-            logger.info("workspace access decision=allow operation=list_directory workspace=%s path=%s", workspace, relative_path)
+            logger.info("workspace access decision=allow operation=list_directory workspace=%s", workspace)
             return {
                 "workspace": workspace,
                 "path": relative_path,
@@ -63,7 +63,7 @@ class ReadOnlyWorkspaceFiles:
             raise DomainError(ErrorCode.OPERATION_FAILED, "Directory could not be listed.") from exc
 
     def read_text_file(self, workspace: str, relative_path: str) -> dict[str, object]:
-        logger.info("workspace access decision=check operation=read_text_file workspace=%s path=%s", workspace, relative_path)
+        logger.info("workspace access decision=check operation=read_text_file workspace=%s", workspace)
         target = self._registry.resolve(workspace, relative_path)
         try:
             before = target.stat()
@@ -105,7 +105,7 @@ class ReadOnlyWorkspaceFiles:
                 raise DomainError(ErrorCode.INVALID_ARGUMENT, "Binary content is not supported by the text reader.")
             if len(content) > MAX_OUTPUT_CHARS:
                 raise DomainError(ErrorCode.RESOURCE_LIMIT, "Decoded file content exceeds the output limit.")
-            logger.info("workspace access decision=allow operation=read_text_file workspace=%s path=%s bytes=%d", workspace, relative_path, len(raw))
+            logger.info("workspace access decision=allow operation=read_text_file workspace=%s bytes=%d", workspace, relative_path, len(raw))
             return {
                 "workspace": workspace,
                 "path": relative_path,

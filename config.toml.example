@@ -1,0 +1,3 @@
+[app]
+name = "DevBridge MCP"
+log_level = "INFO"

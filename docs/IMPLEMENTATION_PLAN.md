@@ -4,15 +4,17 @@
 Build and validate a secure local-only MVP before remote access. Each phase needs tests and documented limitations before the next phase begins. Do not build the remote gateway, approval UI, and multi-client management all at once.
 
 ## Phase 0 — Engineering foundation
-- [ ] Create Python package layout and pyproject configuration.
-- [ ] Pin dependencies and document supported versions.
-- [ ] Add validated configuration loading.
-- [ ] Add structured, redacted logging.
-- [ ] Add pytest and basic CI.
-- [ ] Define domain errors and operation result types.
-- [ ] Add a minimal MCP STDIO server with clean startup/shutdown.
+- [x] Create Python package layout and pyproject configuration.
+- [x] Pin dependencies and document supported versions.
+- [x] Add validated configuration loading.
+- [x] Add structured, redacted logging.
+- [x] Add pytest and basic CI.
+- [x] Define domain errors and operation result types.
+- [x] Add a minimal MCP STDIO server with clean startup/shutdown.
 
 Acceptance: reproducible installation; clean STDIO startup without protocol noise; safe configuration errors; tests run locally and in CI.
+
+**Implementation note:** The branch includes the package, pinned runtime SDK, validated TOML settings, stderr logging with basic credential redaction, a minimal status tool, shared domain errors/result types, and CI. The first CI run exposed an invalid `log_level=None` passed to the SDK constructor; this was corrected. The latest push workflow for the current branch head completed successfully: 11 tests passed, including an actual MCP client subprocess smoke test over STDIO. The corresponding pull-request workflow is still completing its final steps.
 
 ## Phase 1 — Workspace registry and read-only tools
 - [ ] Register and validate workspaces.

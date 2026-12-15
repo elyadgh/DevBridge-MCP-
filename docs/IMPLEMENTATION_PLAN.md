@@ -172,3 +172,16 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - Remains isolated from MCP and approval services; no leaf-file opens or mutations.
 - Volume profile inspection is path-based before root-handle acquisition; adversarial rename/reparse-swap tests remain outstanding.
 - Windows approval UI manual smoke test remains outstanding.
+
+
+### PR #17 — Bounded content reads from the held Windows file handle
+
+- [x] Add a bounded byte-range read API using `NtReadFile` with explicit offsets against the already-open leaf HANDLE; no path reopen and no shared file-pointer dependence.
+- [x] Enforce a 1 MiB total file policy and 64 KiB maximum per native read.
+- [x] Use read-only sharing to deny ordinary concurrent write/delete opens while the leaf handle is held; fail closed when an incompatible writer is already open.
+- [x] Recheck handle-derived identity, size, and link count before and after each read; discard data if observed metadata changes.
+- [ ] Validate native read and sharing behavior in Windows CI; Linux CI cannot validate native Windows API calls.
+- [ ] Decide whether a higher layer needs a stronger snapshot contract before any MCP exposure.
+- [ ] Keep content reading isolated from MCP until application-layer authorization, UTF-8 decoding, and bounded-output integration are reviewed.
+
+**Current boundary:** The native leaf spike can return bounded bytes from its existing held file handle. This is not an immutable snapshot guarantee and is not connected to MCP or approval services. Ordinary write/delete opens are blocked by the read handle's share mode, but mapped-section and filesystem-filter behavior is outside the current proof. No mutations are implemented.

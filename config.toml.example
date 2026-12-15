@@ -7,6 +7,9 @@ log_level = "INFO"
 [workspaces.project]
 root = "C:/Users/YourName/Projects/example"
 enabled = true
+# Workspaces are read-only by default (directory.list, file.read).
+# To explicitly enable new-file creation on Windows, uncomment:
+# operations = ["directory.list", "file.read", "file.create"]
 
 # Additional workspaces can be added as separate tables:
 # [workspaces.another_project]

@@ -4,7 +4,7 @@
 
 DevBridge MCP is a self-hosted Model Context Protocol (MCP) server that gives compatible AI clients controlled access to explicitly registered development workspaces.
 
-> **Current status:** Workspace discovery, directory listing, and bounded UTF-8 text reads are implemented. On Windows, the MCP read/list path uses handle-relative traversal on the supported local NTFS profile. The trusted approval foundation, Windows approval UI, and create/replace previews exist, but no file mutation is currently executed through MCP. Process execution, remote access, and multi-client identity management are not enabled. This is not a production-hardened security release.
+> **Current status:** Workspace discovery, directory listing, and bounded UTF-8 text reads are implemented. Workspaces are read-only by default. On Windows, a workspace can explicitly opt in to new-file creation with `operations = ["directory.list", "file.read", "file.create"]`; this conditionally registers `prepare_create_file` and `commit_create_file`, both gated by the trusted local approval UI and commit-time revalidation. Replace, move, delete, process execution, remote access, and multi-client identity management are not enabled. This is not a production-hardened security release.
 
 ## Project goals
 
@@ -21,7 +21,7 @@ DevBridge MCP is a self-hosted Model Context Protocol (MCP) server that gives co
 - Official MCP Python SDK 2.3.0
 - TOML configuration
 - pytest
-- PyWin32 (Windows-only development dependency for approval IPC)
+- PyWin32 (Windows-only runtime dependency for trusted approval IPC)
 
 See the [official MCP Python SDK installation guide](https://py.sdk.modelcontextprotocol.io/get-started/installation/).
 
@@ -54,9 +54,11 @@ log_level = "INFO"
 [workspaces.project]
 root = "C:/Users/YourName/Projects/example"
 enabled = true
+# Optional: explicitly enable new-file creation on Windows only.
+# operations = ["directory.list", "file.read", "file.create"]
 ```
 
-Only explicitly configured, existing absolute local directories are registered. UNC/network roots, symbolic links, junctions, and reparse points are rejected. Do not register broad locations such as an entire user profile or drive.
+Omitting `operations` keeps the workspace read-only. `file.create` is Windows-only and requires an explicit trusted UI approval for every operation. Only explicitly configured, existing absolute local directories are registered. UNC/network roots, symbolic links, junctions, and reparse points are rejected. Do not register broad locations such as an entire user profile or drive.
 
 Start the local MCP server:
 
@@ -74,14 +76,16 @@ The server waits for an MCP host over STDIO. Standard output is reserved for pro
 | `list_workspaces` | Lists enabled workspaces from local configuration |
 | `list_directory(workspace, path="")` | Lists one directory level, capped at 200 entries |
 | `read_text_file(workspace, path)` | Reads UTF-8 text files up to 1 MiB |
+| `prepare_create_file(workspace, path, content)` | Windows only; previews a new file and requests trusted local approval when opted in |
+| `commit_create_file(request_id)` | Windows only; commits one previously approved request ID, with no mutable path/content arguments |
 
 Paths are relative to a named workspace and use forward slashes between components. Absolute paths, traversal, ambiguous separators, UNC paths, Windows alternate data streams, and trailing-dot/space names are rejected. Binary files, invalid UTF-8, and files over the configured limit are not readable.
 
 ## Security boundaries and disabled capabilities
 
-- Current MCP tools are read/list only. File creation, editing, replacement, moving, and deletion are not executed.
-- Create/replace previews can be bound to an internal approval record, but there is no commit path or mutating MCP tool yet.
-- The trusted Windows approval UI and IPC are implemented as internal components; their presence does not enable file mutations.
+- Without an explicit per-workspace `file.create` grant, the server exposes only read/list tools.
+- Opt-in `file.create` creates new files only; it cannot replace an existing target.
+- Every create requires trusted Windows UI approval, a one-time request ID, commit-time policy/fingerprint revalidation, and a durable transaction journal.
 - Shell/process execution and Git command execution are unavailable.
 - No remote listener, HTTP transport, or Cloudflare Tunnel is enabled.
 - Current identity is a server-created process-local STDIO context; independent multi-client authentication is not yet provided.
@@ -121,6 +125,7 @@ The script uses a temporary SQLite database and exercises Approve, Reject, and w
 - [Windows private state directory ACL](docs/PHASE2C_WINDOWS_PRIVATE_STATE_DIRECTORY.md)
 - [Journal-aware Windows create adapter](docs/PHASE2C_JOURNALLED_WINDOWS_CREATE_ADAPTER.md)
 - [Approved create application service](docs/PHASE2C_CREATE_APPLICATION_SERVICE.md)
+- [Opt-in Windows create tools and server lifecycle](docs/PHASE2C_SERVER_CREATE_OPT_IN.md)
 - [Windows create recovery process-interruption tests](docs/PHASE2C_WINDOWS_CREATE_RECOVERY_CRASH_TESTS.md)
 - [دفتر ثبت تراکنش و طبقه‌بندی بازیابی](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.fa.md)
 

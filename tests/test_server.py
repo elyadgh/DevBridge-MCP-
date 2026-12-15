@@ -2,10 +2,12 @@ import asyncio
 import json
 import sys
 
+import pytest
+
 from mcp import Client, StdioServerParameters
 
-from devbridge.config import Settings, WorkspaceSetting
-from devbridge.server import create_server
+from devbridge.config import ConfigurationError, Settings, WorkspaceSetting
+from devbridge.server import create_server, create_server_runtime
 
 
 def test_status_and_workspace_tools_are_registered_in_process() -> None:
@@ -94,3 +96,64 @@ def test_server_starts_over_stdio_as_a_subprocess() -> None:
             assert "stdio" in result.content[0].text
 
     asyncio.run(exercise())
+
+
+def test_file_create_opt_in_is_rejected_on_non_windows(monkeypatch, tmp_path) -> None:
+    if sys.platform == "win32":
+        pytest.skip("Windows create runtime is covered by the Windows integration test.")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    settings = Settings(
+        workspaces=(
+            WorkspaceSetting(
+                "project",
+                str(workspace),
+                True,
+                ("directory.list", "file.read", "file.create"),
+            ),
+        )
+    )
+    with pytest.raises(ConfigurationError, match="only by the Windows"):
+        create_server_runtime(settings)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows guarded create runtime integration test.")
+def test_create_tools_are_registered_only_after_explicit_workspace_opt_in(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    local_app_data = tmp_path / "LocalAppData"
+    local_app_data.mkdir()
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setenv("LOCALAPPDATA", str(local_app_data))
+    settings = Settings(
+        workspaces=(
+            WorkspaceSetting(
+                "project",
+                str(workspace),
+                True,
+                ("directory.list", "file.read", "file.create"),
+            ),
+        )
+    )
+    runtime = create_server_runtime(settings)
+
+    async def exercise() -> None:
+        async with Client(runtime.server, raise_exceptions=True) as client:
+            tools = await client.list_tools()
+            names = {tool.name for tool in tools.tools}
+            assert {"prepare_create_file", "commit_create_file"} <= names
+            status = await client.call_tool("get_server_status", {})
+            assert "phase-2c-approved-create" in status.content[0].text
+            assert '"file_create_enabled": "true"' in status.content[0].text
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        runtime.close()
+
+    assert runtime.journal is not None
+    assert runtime.journal._state_directory_guard.closed
+    assert runtime.approval_store is not None
+    assert runtime.approval_store._state_directory_guard.closed

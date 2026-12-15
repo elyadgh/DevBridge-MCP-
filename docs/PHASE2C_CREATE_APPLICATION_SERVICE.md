@@ -68,8 +68,8 @@ shutdown.
 
 ## Boundary
 
-This service is not wired into the MCP server. No create MCP tool is registered,
-and the default policy remains read-only. A later server-integration phase must
-add explicit per-workspace opt-in for FILE_CREATE, instantiate the services with
-the guarded databases, and expose only narrow preview/commit request IDs.
+The service is wired into the managed server runtime. Its two MCP tools are
+registered only when an enabled workspace explicitly opts in to FILE_CREATE.
+The default policy remains read-only, and non-Windows startup fails closed if
+file.create is requested. Commit accepts only the one-time request ID.
 Replace, move, delete, command execution, and remote transport remain disabled.

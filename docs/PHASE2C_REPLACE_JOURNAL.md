@@ -29,6 +29,7 @@ Recovery adds the explicit states `STAGE_CLEANUP_PENDING` and `RESTORED`.
 - **PREPARING:** intent is durable before the staging object is created. The original identity and old/new digests are already bound.
 - **STAGED:** the stage name is bound to a verified same-volume file HANDLE identity.
 - **READY:** same-HANDLE read-back verified the exact approved new digest and size.
+- **BACKUP_PRESERVE_PENDING:** durable intent is recorded before the original target HANDLE is renamed. Recovery distinguishes the pre-rename state (target original, backup absent) from the post-rename/pre-journal state (target absent, backup is the exact original).
 - **BACKUP_PRESERVED:** the backup HANDLE identity equals the original target identity, and absence of the original target name was confirmed relative to the held parent HANDLE.
 - **PUBLISHED:** the target name was reopened and verified to identify the exact staged object with the approved new digest and size.
 - **STAGE_CLEANUP_PENDING:** durable intent recorded before deleting the exact stage HANDLE. It allows recovery to distinguish a stage that remains from one whose deletion completed before a crash.
@@ -43,7 +44,7 @@ Transitions use SQLite `BEGIN IMMEDIATE`, conditional state updates, and an audi
 
 The journal only exposes incomplete records. It does not infer that a missing name is absent unless an external observer has completed a handle-relative observation. It never replays a rename, restores a backup, deletes a stage, or removes a backup.
 
-A separate pure recovery classifier and Windows HANDLE-based executor must be reviewed and tested before any recovery action is offered. Ambiguous identity, content, or namespace observations must result in manual review.
+A separate pure recovery classifier and Windows HANDLE-based executor exist. The executor is not yet exposed through the application service/MCP. Ambiguous identity, content, or namespace observations must result in manual review.
 
 ## Storage
 

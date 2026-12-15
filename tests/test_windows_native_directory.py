@@ -1,9 +1,11 @@
+import os
 import struct
 import sys
 from pathlib import Path
 
 import pytest
 
+from devbridge import windows_native_directory
 from devbridge.filesystem import ReadOnlyWorkspaceFiles
 from devbridge.windows_native_directory import parse_file_names_information
 from devbridge.workspaces import Workspace, WorkspaceRegistry
@@ -75,3 +77,57 @@ def test_windows_listing_preserves_the_200_entry_limit(tmp_path: Path) -> None:
     listing = ReadOnlyWorkspaceFiles(registry).list_directory("project")
     assert len(listing["entries"]) == 200
     assert listing["truncated"] is True
+
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native HANDLE race regression test")
+def test_windows_listing_stays_anchored_after_parent_path_is_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = tmp_path / "workspace"
+    parent = workspace / "parent"
+    moved_parent = workspace / "parent-held"
+    workspace.mkdir()
+    parent.mkdir()
+    (parent / "inside.txt").write_text("original", encoding="utf-8")
+
+    with windows_native_directory.WindowsDirectoryChain.open_workspace_root(
+        workspace, list_access=True
+    ) as chain:
+        chain.descend("parent")
+        original_query = windows_native_directory._query_names
+        swapped = False
+
+        def query_then_replace_path(handle: int, maximum: int):
+            nonlocal swapped
+            names, truncated = original_query(handle, maximum)
+            if not swapped:
+                # Replace the textual path after names are obtained but before
+                # each child is opened/classified. The held parent HANDLE must
+                # continue to identify the original directory object.
+                os.rename(parent, moved_parent)
+                parent.mkdir()
+                (parent / "decoy.txt").write_text("not-authorized", encoding="utf-8")
+                swapped = True
+            return names, truncated
+
+        monkeypatch.setattr(
+            windows_native_directory, "_query_names", query_then_replace_path
+        )
+
+        first = windows_native_directory.list_directory_from_chain(
+            chain, max_entries=200
+        )
+        assert swapped is True
+        assert first.entries == [
+            {"name": "inside.txt", "type": "file", "size": 8}
+        ]
+
+        # Repeat enumeration while the configured path resolves to the decoy.
+        for _ in range(25):
+            listing = windows_native_directory.list_directory_from_chain(
+                chain, max_entries=200
+            )
+            assert listing.entries == [
+                {"name": "inside.txt", "type": "file", "size": 8}
+            ]

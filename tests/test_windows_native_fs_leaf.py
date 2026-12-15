@@ -247,3 +247,32 @@ def test_existing_writer_prevents_read_handle_open(tmp_path):
         with WindowsDirectoryChain.open_workspace_root(tmp_path) as chain:
             with pytest.raises(OSError):
                 open_workspace_file(chain, "sample.bin")
+
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native HANDLE hard-link race regression test.")
+def test_held_read_handle_blocks_or_detects_hard_link_topology_change(tmp_path):
+    original = tmp_path / "original.txt"
+    alias = tmp_path / "alias.txt"
+    original.write_text("stable-content", encoding="utf-8")
+
+    with WindowsDirectoryChain.open_workspace_root(tmp_path) as chain:
+        with open_workspace_file(chain, "original.txt") as opened:
+            try:
+                os.link(original, alias)
+            except OSError as exc:
+                # The read handle intentionally omits FILE_SHARE_DELETE. NTFS
+                # may therefore deny the namespace operation while it is held.
+                if getattr(exc, "winerror", None) not in {5, 32, 33}:
+                    pytest.skip(f"Hard-link topology operation is unavailable: {exc}")
+                assert not alias.exists()
+                opened.verify_unchanged()
+            else:
+                # If the filesystem permits the link operation, the held-handle
+                # metadata recheck must notice the changed link count.
+                with pytest.raises(OSError, match="hard-link"):
+                    opened.verify_unchanged()
+
+        if alias.exists():
+            with pytest.raises(OSError, match="hard-link"):
+                open_workspace_file(chain, "alias.txt")

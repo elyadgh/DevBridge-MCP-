@@ -93,7 +93,9 @@ Paths are relative to a named workspace and use forward slashes between componen
 - Without explicit per-workspace mutation grants, the server exposes only read/list tools.
 - Opt-in `file.create` creates new files only; it cannot replace an existing target.
 - `file.replace` and `file.recover` are paired workspace grants. Every replacement and each subsequent recovery action has a distinct one-time approval.
-- Every create requires trusted Windows UI approval, a one-time request ID, commit-time policy/fingerprint revalidation, and a durable transaction journal.
+- Every create and replace requires trusted Windows UI approval, a one-time request ID, commit-time policy/fingerprint revalidation, and a durable transaction journal.
+- Replace is backup-then-publish, not atomic. The target name is briefly absent between two handle-relative no-replace renames. The original backup is retained; no automatic backup cleanup occurs.
+- Recovery never runs automatically at startup. Recovery candidates are listed and handled one action/approval at a time; ambiguous namespace states require manual review.
 - Shell/process execution and Git command execution are unavailable.
 - No remote listener, HTTP transport, or Cloudflare Tunnel is enabled.
 - Current identity is a server-created process-local STDIO context; independent multi-client authentication is not yet provided.

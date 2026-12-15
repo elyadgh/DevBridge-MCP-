@@ -397,3 +397,18 @@ def test_stage_cleanup_requires_explicit_absence_confirmation(tmp_path):
             stage_absence_confirmed=False,
         )
     assert journal.get(record.transaction_id).state is ReplaceState.STAGED
+
+
+def test_corrupt_recovery_record_with_unrelated_backup_identity_fails_closed(tmp_path):
+    journal = make_journal(tmp_path)
+    record = backup_record(journal)
+    db = sqlite3.connect(tmp_path / "state.sqlite3")
+    db.execute(
+        "UPDATE replace_transactions SET backup_file_id=? WHERE transaction_id=?",
+        ("f" * 32, record.transaction_id),
+    )
+    db.commit()
+    db.close()
+
+    with pytest.raises(ReplaceJournalError, match="corrupt"):
+        journal.get(record.transaction_id)

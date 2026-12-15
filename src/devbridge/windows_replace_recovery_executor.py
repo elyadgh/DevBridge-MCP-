@@ -75,6 +75,8 @@ def recovery_approval_binding(
         raise TypeError("A validated transaction and classifier decision are required.")
     if not isinstance(snapshot, WindowsReplaceRecoverySnapshot):
         raise TypeError("A WindowsReplaceRecoverySnapshot is required.")
+    if snapshot.closed:
+        raise WindowsReplaceRecoveryExecutionError("Closed snapshots cannot be approved for recovery.")
     if snapshot.completeness is not ObservationCompleteness.COMPLETE:
         raise WindowsReplaceRecoveryExecutionError("Incomplete observations cannot be approved for recovery.")
     if snapshot.parent_identity_chain != record.parent_identity_chain:
@@ -154,6 +156,8 @@ class WindowsReplaceRecoveryExecutor:
             raise WindowsReplaceRecoveryExecutionError("Held parent HANDLE chain changed.")
         if snapshot.parent_identity_chain != record.parent_identity_chain:
             raise WindowsReplaceRecoveryExecutionError("Snapshot parent HANDLE chain changed.")
+        if snapshot.closed:
+            raise WindowsReplaceRecoveryExecutionError("Closed namespace snapshots cannot be executed.")
         if snapshot.completeness is not ObservationCompleteness.COMPLETE:
             raise WindowsReplaceRecoveryExecutionError("Incomplete namespace observations cannot be executed.")
 

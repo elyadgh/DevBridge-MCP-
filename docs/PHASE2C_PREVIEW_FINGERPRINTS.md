@@ -14,8 +14,8 @@ register new MCP tools. It is not a filesystem commit-time race defense.
   parent-directory identities/metadata, target existence/type/metadata, and file
   content SHA-256 when present.
 - Symbolic links, reparse points, unsupported objects, files with multiple hard links,
-  invalid UTF-8, NUL/binary content, oversized resources, and unsafe relative paths
-  are rejected.
+  invalid UTF-8, NUL/binary content, oversized resources, unsafe relative paths, and
+  control characters in path components are rejected.
 - `FilePreviewService` creates bounded unified previews for create and replace only.
   The service never writes to disk and never invokes approval UI.
 - `PreparedFileOperation` keeps canonical approval arguments as immutable JSON text

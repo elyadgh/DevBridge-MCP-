@@ -60,7 +60,7 @@ enabled = true
 # operations = ["directory.list", "file.read", "file.replace", "file.recover"]
 ```
 
-Omitting `operations` keeps the workspace read-only. `file.create` is Windows-only and requires an explicit trusted UI approval for every operation. Only explicitly configured, existing absolute local directories are registered. UNC/network roots, symbolic links, junctions, and reparse points are rejected. Do not register broad locations such as an entire user profile or drive.
+Omitting `operations` keeps the workspace read-only. `file.create` is Windows-only and requires explicit trusted UI approval for every operation. `file.replace` and `file.recover` must be enabled together; each replacement and each recovery step requires its own trusted UI approval. Replacement is limited to UTF-8 text files, with a bounded preview, a 1 MiB original-file limit, and an 8 KiB replacement-content limit. Only explicitly configured, existing absolute local directories are registered. UNC/network roots, symbolic links, junctions, and reparse points are rejected. Do not register broad locations such as an entire user profile or drive.
 
 Start the local MCP server:
 

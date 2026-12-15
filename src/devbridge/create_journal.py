@@ -11,6 +11,7 @@ import re
 import secrets
 import sqlite3
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -19,7 +20,6 @@ from pathlib import Path
 MAX_ACTIVE_TRANSACTIONS = 256
 MAX_PARENT_DEPTH = 64
 MAX_IDENTITY_LENGTH = 256
-MAX_NOTE_LENGTH = 96
 STAGE_PREFIX = ".__devbridge_stage__"
 _STAGE_PATTERN = re.compile(r"^\.__devbridge_stage__[0-9a-f]{32}$")
 
@@ -63,7 +63,7 @@ class CreateTransactionJournal:
         self._clock = clock
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            with self._connect() as connection:
+            with self._connection() as connection:
                 connection.execute(
                     """
                     CREATE TABLE IF NOT EXISTS create_transactions (
@@ -133,6 +133,20 @@ class CreateTransactionJournal:
                 os.chmod(self._path, 0o600)
             except OSError as exc:
                 raise CreateJournalError("Could not restrict create journal permissions.") from exc
+
+    @contextmanager
+    def _connection(self):
+        connection = self._connect()
+        try:
+            yield connection
+            if connection.in_transaction:
+                connection.commit()
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+        finally:
+            connection.close()
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self._path, timeout=2.0, isolation_level=None)

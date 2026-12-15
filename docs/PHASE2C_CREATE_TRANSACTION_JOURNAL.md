@@ -1,4 +1,4 @@
-# Create-only transaction journal — PR #26
+# Create-only transaction journal — PR #27
 
 ## Status and scope
 
@@ -26,7 +26,7 @@ filesystem objects.
 
 ## Fail-closed rules
 
-- The journal has a maximum of 256 active/incomplete transactions.
+- The journal has a maximum of 256 active/incomplete transactions and 4,096 lifetime records; it fails closed at either limit.
 - Parent identity chains are bounded to 64 non-empty identity tokens.
 - Staging names must match the DevBridge prefix and 128-bit lowercase-hex suffix.
 - Target names must be a single safe Windows path component.

@@ -328,8 +328,8 @@ class ReplaceTransactionJournal:
         _digest_size(expected_new_sha256, expected_new_size_bytes, "new content")
         if not _STAGE.fullmatch(stage_name) or not _BACKUP.fullmatch(backup_name):
             raise ValueError("stage_name or backup_name is invalid.")
-        if len({target, stage_name, backup_name}) != 3:
-            raise ValueError("target, stage and backup names must be distinct.")
+        if len({target.casefold(), stage_name.casefold(), backup_name.casefold()}) != 3:
+            raise ValueError("target, stage and backup names must be distinct, including case-insensitive collisions.")
         expected_volume = int(parent_identity_chain[-1].split(":", 1)[0], 16)
         if original_identity.volume_serial != expected_volume:
             raise ReplaceJournalConflict("Original target is not on the parent directory volume.")
@@ -466,8 +466,12 @@ class ReplaceTransactionJournal:
         )
 
     def mark_aborted(self, transaction_id: str, *, original_identity: CreateFileIdentity,
+                     observed_old_sha256: str, observed_old_size_bytes: int,
                      target_absence_confirmed: bool = False, stage_cleanup_identity: CreateFileIdentity | None = None):
+        _digest_size(observed_old_sha256, observed_old_size_bytes, "observed old content")
         record = self.get(transaction_id)
+        if (observed_old_sha256, observed_old_size_bytes) != (record.expected_old_sha256, record.expected_old_size_bytes):
+            raise ReplaceJournalConflict("Original target content changed.")
         if record.state is ReplaceState.PREPARING:
             if original_identity != record.original_identity:
                 raise ReplaceJournalConflict("Original target identity changed.")
@@ -495,7 +499,7 @@ class ReplaceTransactionJournal:
         if not isinstance(reason, ReplaceReason):
             raise ValueError("A known ReplaceReason is required.")
         record = self.get(transaction_id)
-        if record.state in (ReplaceState.ABORTED, ReplaceState.CLEANUP_PENDING):
+        if record.state in (ReplaceState.ABORTED, ReplaceState.CLEANUP_PENDING, ReplaceState.RECOVERY_REQUIRED):
             raise ReplaceJournalConflict("This transaction state cannot be reclassified automatically.")
         return self._transition(
             transaction_id, (record.state,), ReplaceState.RECOVERY_REQUIRED,

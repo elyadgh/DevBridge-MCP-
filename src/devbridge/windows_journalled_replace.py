@@ -17,8 +17,8 @@ from devbridge.replace_journal import (
     ReplaceState,
     ReplaceTransactionJournal,
 )
-from devbridge.windows_native_api import MAX_CREATE_BYTES, WindowsNativeFilesystemError
-from devbridge.windows_native_fs_create import WindowsStagedFile
+from devbridge.windows_native_api import WindowsNativeFilesystemError
+from devbridge.windows_native_fs_create import MAX_CREATE_BYTES, WindowsStagedFile
 from devbridge.windows_native_fs_replace_spike import WindowsReplaceTarget
 from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
 
@@ -73,7 +73,11 @@ class WindowsJournalledReplaceAdapter:
                 )
 
             with WindowsReplaceTarget.open_relative(parent, record.target_name) as original:
-                original_identity, old_size, old_links = original.inspect()
+                original_identity_native, old_size, old_links = original.inspect()
+                original_identity = CreateFileIdentity(
+                    original_identity_native.volume_serial,
+                    original_identity_native.file_id.hex(),
+                )
                 old_bytes = original.read_bytes()
                 old_digest = hashlib.sha256(old_bytes).hexdigest()
                 if (
@@ -127,7 +131,7 @@ class WindowsJournalledReplaceAdapter:
                     backup_identity_native, backup_size, backup_links = original.inspect()
                     backup_bytes = original.read_bytes()
                     if (
-                        backup_identity_native != original_identity
+                        backup_identity_native != original_identity_native
                         or backup_size != old_size
                         or backup_links != 1
                         or backup_bytes != old_bytes

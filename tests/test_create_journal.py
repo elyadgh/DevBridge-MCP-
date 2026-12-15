@@ -411,3 +411,25 @@ def test_aborted_after_cleanup_requires_confirmed_target_absence(tmp_path):
         )
 
     assert store.get(staged.transaction_id).state is CreateTransactionState.STAGED
+
+
+def test_unsigned_64_bit_volume_serial_round_trips_through_sqlite(tmp_path: Path):
+    store = CreateTransactionJournal(tmp_path / "create.sqlite3")
+    volume_serial = 0xFEDCBA9876543210
+    parent_chain = (
+        f"{volume_serial:016x}:" + "1" * 32,
+        f"{volume_serial:016x}:" + "2" * 32,
+    )
+    record = store.create(
+        workspace="project",
+        relative_path="new.txt",
+        stage_name=".__devbridge_stage__" + secrets.token_hex(16),
+        parent_identity_chain=parent_chain,
+        expected_sha256=CONTENT_SHA256,
+        expected_size_bytes=len(CONTENT),
+    )
+    expected = CreateFileIdentity(volume_serial, "a" * 32)
+
+    staged = store.mark_stage_created(record.transaction_id, stage_identity=expected)
+
+    assert staged.stage_identity == expected

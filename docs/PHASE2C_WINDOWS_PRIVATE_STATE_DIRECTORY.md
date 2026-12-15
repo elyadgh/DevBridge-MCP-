@@ -50,7 +50,7 @@ during which SQLite uses the database and its sidecar files.
 ## Integration boundary
 
 This adapter is not called automatically by the MCP server and does not enable
-file creation. The create journal can be opened through the guarded factory,
-but the create adapter, approval service, commit validation, and MCP mutation
-tool are still not connected. A production create flow must use the guarded
+file creation by itself. The journal-aware Windows create adapter exists, but the
+application service, trusted approval flow, commit-validation orchestration, and
+MCP mutation tool are still not connected. A production create flow must use the guarded
 factory and keep the journal guard alive until the service is shut down.

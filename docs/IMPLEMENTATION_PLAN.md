@@ -185,3 +185,14 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Keep content reading isolated from MCP until application-layer authorization, UTF-8 decoding, and bounded-output integration are reviewed.
 
 **Current boundary:** The native leaf spike can return bounded bytes from its existing held file handle. PR #17 CI completed successfully (Windows: 196 passed; Ubuntu: 168 passed, 28 Windows-only skips). This is not an immutable snapshot guarantee and is not connected to MCP or approval services. Ordinary write/delete opens are blocked by the read handle's share mode, but mapped-section and filesystem-filter behavior is outside the current proof. No mutations are implemented.
+
+
+### PR #18 — Shared Windows native API declarations and ABI validation
+
+- [x] Centralize ctypes structures, NTSTATUS constants, Win32/NTDLL signatures, handle-information queries, file identity extraction, and path-component validation in `windows_native_api.py`.
+- [x] Replace private cross-module ctypes structure imports in the leaf reader with named shared declarations.
+- [x] Route resolver volume checks through the shared native API loader.
+- [x] Add Windows ABI structure-size checks for 32-bit and 64-bit pointer layouts and portable path-validation tests.
+- [ ] Validate the final PR on Windows and Ubuntu CI before merge.
+
+**Current boundary:** This is an internal refactor and ABI guard only. It adds no MCP tool, no UTF-8 service, no approval integration, and no file mutation. The native filesystem spike remains experimental and Windows-only.

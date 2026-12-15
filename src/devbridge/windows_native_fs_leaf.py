@@ -5,44 +5,42 @@ This module is an isolated security spike. It does not expose MCP tools or write
 from __future__ import annotations
 
 import ctypes
-import os
 import sys
 from dataclasses import dataclass
 
 from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
-from devbridge.windows_native_fs_spike import (
-    FILE_OPEN,
-    FILE_OPEN_REPARSE_POINT,
-    FILE_SHARE_DELETE,
-    FILE_SHARE_READ,
-    FILE_SHARE_WRITE,
-    FILE_SYNCHRONOUS_IO_NONALERT,
+from devbridge.windows_native_api import (
     FILE_ATTRIBUTE_REPARSE_POINT,
     FILE_INFO_CLASS_ATTRIBUTE_TAG,
     FILE_INFO_CLASS_ID,
     FILE_INFO_CLASS_STANDARD,
+    FILE_OPEN,
+    FILE_OPEN_REPARSE_POINT,
+    FILE_READ_ATTRIBUTES,
+    FILE_SHARE_READ,
+    FILE_SYNCHRONOUS_IO_NONALERT,
     OBJ_CASE_INSENSITIVE,
     SYNCHRONIZE,
+    STATUS_END_OF_FILE,
+    FileAttributeTagInfo,
+    FileIdInfo,
+    FileStandardInfo,
+    IoStatusBlock,
+    ObjectAttributes,
+    UnicodeString,
     WindowsFileIdentity,
     WindowsNativeFilesystemError,
-    _FileAttributeTagInfo,
-    _FileIdInfo,
-    _FileStandardInfo,
-    _ObjectAttributes,
-    _UnicodeString,
-    _IoStatusBlock,
-    _windows_api,
+    query_handle_info,
+    validate_component,
+    windows_api,
 )
-from devbridge.windows_native_fs_spike import validate_component
 
 FILE_READ_DATA = 0x0001
-FILE_READ_ATTRIBUTES = 0x0080
 
 # The content API is deliberately bounded. The 1 MiB file cap matches the
 # portable read_text_file policy; each native read is further limited to 64 KiB.
 MAX_FILE_READ_SIZE = 1024 * 1024
 MAX_READ_CHUNK_SIZE = 64 * 1024
-STATUS_END_OF_FILE = ctypes.c_long(0xC0000011).value
 
 
 def parse_relative_file_path(path: str) -> tuple[tuple[str, ...], str]:
@@ -88,24 +86,24 @@ class WindowsOpenedFile:
             raise OSError("Windows native file opening is available only on Windows.")
         validate_component(leaf_name)
         parent_chain._ensure_open()
-        _, ntdll = _windows_api()
+        _, ntdll = windows_api()
 
         name_buffer = ctypes.create_unicode_buffer(leaf_name)
         name_bytes = len(leaf_name.encode("utf-16-le", errors="strict"))
-        name = _UnicodeString(
+        name = UnicodeString(
             name_bytes,
             name_bytes + 2,
             ctypes.cast(name_buffer, ctypes.c_void_p).value,
         )
-        attributes = _ObjectAttributes(
-            ctypes.sizeof(_ObjectAttributes),
+        attributes = ObjectAttributes(
+            ctypes.sizeof(ObjectAttributes),
             parent_chain._handles[-1]._handle,
             ctypes.pointer(name),
             OBJ_CASE_INSENSITIVE,
             None,
             None,
         )
-        io_status = _IoStatusBlock()
+        io_status = IoStatusBlock()
         new_handle = ctypes.c_void_p()
         status = ntdll.NtCreateFile(
             ctypes.byref(new_handle),
@@ -131,23 +129,9 @@ class WindowsOpenedFile:
         return cls(new_handle.value)
 
     def _inspect(self) -> WindowsOpenedFileInfo:
-        kernel32, _ = _windows_api()
-        attrs = _FileAttributeTagInfo()
-        standard = _FileStandardInfo()
-        identity = _FileIdInfo()
-        for info_class, value in (
-            (FILE_INFO_CLASS_ATTRIBUTE_TAG, attrs),
-            (FILE_INFO_CLASS_STANDARD, standard),
-            (FILE_INFO_CLASS_ID, identity),
-        ):
-            ok = kernel32.GetFileInformationByHandleEx(
-                ctypes.c_void_p(self._handle),
-                info_class,
-                ctypes.byref(value),
-                ctypes.sizeof(value),
-            )
-            if not ok:
-                raise ctypes.WinError(ctypes.get_last_error())
+        attrs = query_handle_info(self._handle, FILE_INFO_CLASS_ATTRIBUTE_TAG, FileAttributeTagInfo)
+        standard = query_handle_info(self._handle, FILE_INFO_CLASS_STANDARD, FileStandardInfo)
+        identity = query_handle_info(self._handle, FILE_INFO_CLASS_ID, FileIdInfo)
 
         if attrs.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT:
             raise WindowsNativeFilesystemError("Reparse-point leaf files are forbidden.")
@@ -200,9 +184,9 @@ class WindowsOpenedFile:
         if offset >= before.size:
             return b""
 
-        _, ntdll = _windows_api()
+        _, ntdll = windows_api()
         buffer = ctypes.create_string_buffer(max_bytes)
-        io_status = _IoStatusBlock()
+        io_status = IoStatusBlock()
         byte_offset = ctypes.c_longlong(offset)
         status = ntdll.NtReadFile(
             ctypes.c_void_p(self._handle),
@@ -252,7 +236,7 @@ class WindowsOpenedFile:
     def close(self) -> None:
         if self._closed:
             return
-        kernel32, _ = _windows_api()
+        kernel32, _ = windows_api()
         handle, self._handle = self._handle, 0
         self._closed = True
         if not kernel32.CloseHandle(ctypes.c_void_p(handle)):

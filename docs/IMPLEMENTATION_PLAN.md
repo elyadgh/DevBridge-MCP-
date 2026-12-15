@@ -248,3 +248,15 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Only after these gates, integrate journal transitions into the create-only adapter and then the trusted-approval/MCP create path.
 
 **Boundary:** PR #26 adds journal persistence and a decision planner only. No filesystem cleanup, restart-time mutation, approval replay, MCP create tool, or Windows journal ACL setup is included. Unknown/moved stage files and conflicting observations require manual review. No power-loss durability guarantee is claimed.
+
+
+### PR #28 — Verify approved content during READY-state recovery
+
+- [x] Extend recovery file observations with SHA-256 and byte length read from the same held file HANDLE.
+- [x] Require READY target reconciliation to match the approved digest and size before marking publication.
+- [x] Require READY stage cleanup decisions to match the approved digest and size before requesting exact-handle cleanup.
+- [x] Reject incomplete or malformed content observations and add regression tests for same-identity content changes.
+- [ ] Implement the Windows recovery executor; it must obtain observations through held parent/file HANDLEs and perform no path-based deletion.
+- [ ] Add process-termination injection tests and review Windows state-directory ACLs before connecting recovery to live create operations.
+
+**Boundary:** This checkpoint hardens the pure classifier only. It does not open Windows files, delete stages, change journal state, consume approvals, or register an MCP create tool.

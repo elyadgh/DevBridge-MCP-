@@ -29,6 +29,7 @@ def begin(journal):
         parent_identity_chain=("volume:1", "file:parent"),
         stage_name=".__devbridge_stage__0123456789abcdef0123456789abcdef",
         target_name="new.txt",
+        content=b"approved content",
     )
 
 
@@ -117,6 +118,7 @@ def test_rejects_unsafe_names_before_persisting(tmp_path: Path, stage_name, targ
             parent_identity_chain=("volume:1",),
             stage_name=stage_name,
             target_name=target_name,
+            content=b"approved content",
         )
 
 
@@ -128,6 +130,7 @@ def test_rejects_empty_or_unbounded_parent_identity_chain(tmp_path: Path):
             parent_identity_chain=(),
             stage_name=".__devbridge_stage__0123456789abcdef0123456789abcdef",
             target_name="new.txt",
+            content=b"approved content",
         )
 
 
@@ -142,6 +145,7 @@ def test_duplicate_stage_name_is_rejected_without_reusing_transaction(tmp_path: 
             parent_identity_chain=("volume:1", "file:parent"),
             stage_name=first.stage_name,
             target_name="another.txt",
+            content=b"another approved content",
         )
 
 
@@ -166,4 +170,5 @@ def test_lifetime_record_limit_fails_closed(tmp_path: Path, monkeypatch):
             parent_identity_chain=("volume:1", "file:parent"),
             stage_name=".__devbridge_stage__fedcba9876543210fedcba9876543210",
             target_name="second.txt",
+            content=b"second approved content",
         )

@@ -20,6 +20,8 @@ def make_payload() -> dict[str, object]:
         "display": {
             "operation": "write_text_file",
             "target": "src/example.py",
+            "effect": "Creates one new text file.",
+            "resource_fingerprint": "f" * 64,
             "workspace": "repo",
             "client_id": "client-1",
             "session_id": "session-1",

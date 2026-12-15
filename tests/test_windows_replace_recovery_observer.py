@@ -247,8 +247,21 @@ def test_observer_rejects_hard_linked_target_as_unsafe_observation(tmp_path):
         pytest.skip(f"Hard-link creation unavailable on this Windows runner: {exc}")
 
     with WindowsDirectoryChain.open_workspace_root(root, deny_delete_share=True) as parent:
-        with WindowsReplaceTarget.open_relative(parent, TARGET) as opened:
-            native_identity, _, _ = opened.inspect()
+        from devbridge.windows_native_api import FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, SYNCHRONIZE, file_identity, windows_api
+        from devbridge.windows_replace_recovery_observer import _open_relative_optional
+
+        handle, status = _open_relative_optional(
+            parent,
+            TARGET,
+            access=FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+            share=FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        )
+        assert handle is not None
+        try:
+            native_identity = file_identity(handle)
+        finally:
+            kernel32, _ = windows_api()
+            kernel32.CloseHandle(handle)
         identity = CreateFileIdentity(native_identity.volume_serial, native_identity.file_id.hex())
         _journal, record = make_journal_record(tmp_path, parent, identity)
 

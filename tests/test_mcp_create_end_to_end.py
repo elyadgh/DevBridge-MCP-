@@ -71,7 +71,7 @@ def test_mcp_create_round_trip_uses_approved_content_and_never_overwrites(
                     {
                         "workspace": "project",
                         "path": "nested/created.txt",
-                        "content": "approved content\\nسلام",
+                        "content": "approved content\nسلام",
                     },
                 )
             )
@@ -85,7 +85,7 @@ def test_mcp_create_round_trip_uses_approved_content_and_never_overwrites(
                 )
             )
             target = workspace / "nested" / "created.txt"
-            assert target.read_bytes() == "approved content\\nسلام".encode("utf-8")
+            assert target.read_bytes() == "approved content\nسلام".encode("utf-8")
             assert committed["path"] == "nested/created.txt"
             assert committed["size_bytes"] == len(target.read_bytes())
 
@@ -96,7 +96,7 @@ def test_mcp_create_round_trip_uses_approved_content_and_never_overwrites(
                 )
             )
             assert replay["error"] == "approval_invalid"
-            assert target.read_bytes() == "approved content\\nسلام".encode("utf-8")
+            assert target.read_bytes() == "approved content\nسلام".encode("utf-8")
 
             collision = _payload(
                 await client.call_tool(
@@ -109,7 +109,7 @@ def test_mcp_create_round_trip_uses_approved_content_and_never_overwrites(
                 )
             )
             assert "error" in collision
-            assert target.read_bytes() == "approved content\\nسلام".encode("utf-8")
+            assert target.read_bytes() == "approved content\nسلام".encode("utf-8")
 
     try:
         asyncio.run(exercise())

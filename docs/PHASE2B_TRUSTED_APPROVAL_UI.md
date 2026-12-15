@@ -2,13 +2,15 @@
 
 ## Status and scope
 
-This document defines the security architecture for the next implementation increment. It is a design checkpoint, not an implementation claim.
+This document records the security architecture and implementation boundary for Phase 2B.
 
-Current state:
-- Phase 2A provides a persistent SQLite state machine.
-- `ApprovalStore.decide()` remains an internal method with no authenticated caller.
-- No trusted approval UI, IPC endpoint, approval decision adapter, or file mutation tool exists.
-- The MCP server must remain read-only until the UI/IPC boundary is implemented and tested.
+Implementation status on the current draft branch:
+- The platform-independent decision protocol exists in `approval_protocol.py`.
+- The Windows adapter and Tkinter child UI exist in `windows_approval_ipc.py` and `approval_ui.py`.
+- The adapter is an internal API; it is not wired into an application service or exposed through MCP.
+- Windows integration tests cover the explicit DACL, remote-client rejection flag, real pipe connection, PID binding, and impersonated SID checks. Their GitHub Actions result must be checked before treating them as passing.
+- No file mutation or process-execution tool exists. The MCP server remains read-only.
+- No end-to-end interactive desktop approval has been verified yet.
 
 Phase 2B must deliver a separately running, user-controlled approval surface. The AI client must not be able to approve its own request by calling an MCP tool, crafting a tool argument, replaying a message, or injecting instructions into workspace content.
 
@@ -25,7 +27,7 @@ Proposed components:
 5. **Decision verifier** — accepts a decision only from the expected UI child process and only for the exact pending request. It then calls `ApprovalStore.decide()` internally.
 6. **Audit path** — records the existing approval lifecycle metadata; never log file contents, credentials, or raw IPC authentication material.
 
-The first implementation should use a lightweight standard-library desktop UI (Tkinter) and a Windows-specific named-pipe adapter. Do not add a web server, browser UI, local TCP listener, or external cloud dependency for local approval.
+The implementation uses a lightweight standard-library desktop UI (Tkinter) and a Windows-specific named-pipe adapter backed by pinned PyWin32 312 on Windows. Do not add a web server, browser UI, local TCP listener, or external cloud dependency for local approval.
 
 ## IPC authentication and process binding
 
@@ -34,10 +36,10 @@ The Windows adapter must enforce all of the following before accepting a decisio
 - Create a cryptographically random pipe name per approval interaction; never use a predictable global pipe name.
 - Create the pipe with an explicit DACL granting access only to the current interactive user's SID and SYSTEM. Do not rely on an undocumented/default DACL.
 - Set `PIPE_REJECT_REMOTE_CLIENTS`; the pipe is local-only.
-- Permit exactly one connection and one bounded request/response exchange.
+- Permit exactly one connection and one bounded decision message plus acknowledgement.
 - Launch the UI as a dedicated child process and retain its process handle/PID.
 - After connection, obtain the connecting process ID from the pipe handle and require an exact match with the still-running UI child PID. Do not trust a PID supplied in the JSON message.
-- Verify the connected client's Windows user SID by impersonating the pipe client and inspecting its token; require the expected interactive user.
+- Read the first bounded message, then impersonate the pipe client and inspect its token; require the expected interactive user SID. The PID is checked before reading; the SID is checked after the first read because Windows impersonation uses the client context associated with the last pipe message read.
 - Deliver the per-launch capability secret and request payload to the child over the child process's private stdin pipe, never in command-line arguments, environment variables, logs, or a workspace file.
 - Use a fresh nonce and an HMAC-authenticated, bounded response. Bind the response to the request ID, nonce, decision, and protocol version. Compare MACs in constant time.
 - Reject duplicate JSON keys, unknown fields, oversized frames, invalid UTF-8, malformed JSON, stale nonces, unexpected request IDs, and any second response.
@@ -108,6 +110,16 @@ Fail closed and leave the operation unexecuted if:
 
 The operation executor must independently revalidate workspace authorization, path containment, and resource state immediately before any future mutation. A UI approval is not a substitute for those checks.
 
+## Current implementation gaps
+
+- The adapter is not yet called by an approval application service. There is no server-managed client/session identity provider, and no MCP request can create or decide an approval.
+- The caller must construct `ApprovalPresentation` from trusted server-side data. No file preview generator or resource-fingerprint calculator is wired yet.
+- The UI/IPC path has not been exercised in an interactive Windows desktop session. The current Windows CI test validates real local named-pipe behavior, but it does not click the Tkinter buttons.
+- The remote-client test currently verifies that the created pipe mode includes `PIPE_REJECT_REMOTE_CLIENTS`; it is not a two-machine network integration test.
+- Same-user malware with sufficient ability to inspect or tamper with the launched UI process remains outside this boundary's protection.
+
+Keep the MCP server read-only and do not add mutations until these gaps and the tests below are closed.
+
 ## Required security tests before enabling mutations
 
 ### Protocol tests (platform-independent)
@@ -120,7 +132,7 @@ The operation executor must independently revalidate workspace authorization, pa
 
 ### Windows integration tests
 - Pipe DACL excludes unrelated users and grants only the intended SID plus SYSTEM.
-- Remote named-pipe clients are rejected.
+- The pipe is created with `PIPE_REJECT_REMOTE_CLIENTS`; a two-machine remote-client rejection test remains desirable.
 - A different same-user process cannot impersonate the launched UI PID.
 - Wrong user SID and wrong PID are rejected even with a valid-looking message.
 - UI child stdin is private; the capability secret is absent from argv, environment, logs, and workspace files.

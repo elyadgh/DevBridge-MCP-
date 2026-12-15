@@ -18,6 +18,7 @@ from pathlib import Path
 
 
 MAX_ACTIVE_TRANSACTIONS = 256
+MAX_TOTAL_TRANSACTIONS = 4096
 MAX_PARENT_DEPTH = 64
 MAX_IDENTITY_LENGTH = 256
 STAGE_PREFIX = ".__devbridge_stage__"
@@ -244,6 +245,11 @@ class CreateTransactionJournal:
         try:
             with self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
+                total = connection.execute(
+                    "SELECT COUNT(*) FROM create_transactions"
+                ).fetchone()[0]
+                if total >= MAX_TOTAL_TRANSACTIONS:
+                    raise CreateJournalError("Create journal lifetime record limit reached.")
                 active = connection.execute(
                     "SELECT COUNT(*) FROM create_transactions WHERE state IN (?, ?, ?)",
                     (

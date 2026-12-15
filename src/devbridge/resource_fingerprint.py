@@ -44,6 +44,8 @@ def _path_parts(relative_path: str) -> tuple[str, ...]:
     parts = tuple(relative_path.split("/"))
     if any(part in ("", ".", "..") for part in parts):
         raise DomainError(ErrorCode.PERMISSION_DENIED, "Path traversal and empty components are not allowed.")
+    if any(any(ord(char) < 0x20 or ord(char) == 0x7F for char in part) for part in parts):
+        raise DomainError(ErrorCode.INVALID_ARGUMENT, "Control characters are not allowed in path components.")
     if any(":" in part or part.endswith((".", " ")) for part in parts):
         raise DomainError(ErrorCode.PERMISSION_DENIED, "Alternate streams and ambiguous path names are not allowed.")
     return parts

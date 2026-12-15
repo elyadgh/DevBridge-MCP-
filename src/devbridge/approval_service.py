@@ -75,6 +75,8 @@ class ApprovalService:
         ttl_seconds: int = 120,
     ) -> ApprovalRecord:
         """Bind only server-generated preview material to the persisted approval."""
+        if not isinstance(context, ApprovalContext):
+            raise TypeError("context must be a server-created ApprovalContext.")
         if not isinstance(prepared, PreparedFileOperation):
             raise TypeError("prepared must be a server-generated PreparedFileOperation.")
         if prepared.workspace != context.workspace:

@@ -11,6 +11,7 @@ from devbridge.windows_approval_ipc import (
     _create_server_pipe,
     _pipe_mode,
     _read_one_message,
+    _write_ack,
     _verify_client_pid,
     _verify_client_sid,
     _wait_for_connection,
@@ -62,7 +63,7 @@ def test_real_named_pipe_checks_launched_pid_and_impersonated_sid() -> None:
         with pytest.raises(ApprovalIPCError, match="not the launched"):
             _verify_client_pid(pipe, expected_pid=child.pid + 1, modules=modules)
         _verify_client_pid(pipe, expected_pid=child.pid, modules=modules)
-        frame = _read_one_message(pipe, modules)
+        frame = _read_one_message(pipe, process_handle, 10000, modules)
         assert frame == b"probe"
         token = win32security.OpenProcessToken(
             win32api.GetCurrentProcess(), win32security.TOKEN_QUERY
@@ -74,7 +75,7 @@ def test_real_named_pipe_checks_launched_pid_and_impersonated_sid() -> None:
         finally:
             win32api.CloseHandle(token)
         _verify_client_sid(pipe, expected_sid=expected_sid, modules=modules)
-        win32file.WriteFile(pipe, b"OK")
+        _write_ack(pipe, process_handle, 10000, modules)
         assert child.wait(timeout=10) == 0
     finally:
         if child.poll() is None:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 
@@ -8,6 +9,7 @@ import pytest
 from devbridge.windows_native_fs_create import (
     MAX_CREATE_BYTES,
     WindowsCreateOnlyAdapter,
+    WindowsRecoveryFile,
     WindowsStagedFile,
     _parse_workspace_relative_path,
 )
@@ -252,3 +254,139 @@ def test_path_substitution_during_commit_is_blocked_by_held_parent_chain(tmp_pat
 
     assert (parent / "new.txt").read_bytes() == b"safe"
     assert not moved.exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native recovery HANDLE integration test.")
+def test_recovery_file_hashes_same_handle_and_deletes_exact_stage(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    stage_name = ".__devbridge_stage__" + "a" * 32
+    content = "recovery محتوى".encode("utf-8")
+
+    with WindowsDirectoryChain.open_workspace_root(root, deny_delete_share=True) as parent:
+        with WindowsStagedFile.create_relative(parent, stage_name) as staged:
+            staged.write_all(content)
+            staged.flush()
+            expected_identity, expected_size, links = staged.inspect()
+            assert expected_size == len(content)
+            assert links == 1
+
+        with WindowsRecoveryFile.open_relative(
+            parent, stage_name, delete_access=True
+        ) as recovered:
+            assert recovered is not None
+            identity, size, digest = recovered.read_digest()
+            assert identity == expected_identity
+            assert size == len(content)
+            assert digest == hashlib.sha256(content).hexdigest()
+            recovered.mark_delete(expected_identity)
+
+    assert not (root / stage_name).exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native recovery HANDLE integration test.")
+def test_recovery_open_returns_none_only_for_confirmed_missing_name(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    with WindowsDirectoryChain.open_workspace_root(root) as parent:
+        assert WindowsRecoveryFile.open_relative(parent, "missing.txt") is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native recovery HANDLE integration test.")
+def test_recovery_read_only_handle_cannot_mark_target_for_deletion(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    target = root / "user-file.txt"
+    target.write_bytes(b"user data")
+
+    with WindowsDirectoryChain.open_workspace_root(root) as parent:
+        with WindowsRecoveryFile.open_relative(
+            parent, target.name, delete_access=False
+        ) as opened:
+            assert opened is not None
+            identity, _, _ = opened.inspect()
+            with pytest.raises(OSError, match="DELETE access"):
+                opened.mark_delete(identity)
+
+    assert target.read_bytes() == b"user data"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native recovery HANDLE integration test.")
+def test_recovery_open_rejects_hardlinked_files(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    source = root / "source.txt"
+    source.write_bytes(b"shared data")
+    alias = root / "alias.txt"
+    os.link(source, alias)
+
+    with WindowsDirectoryChain.open_workspace_root(root) as parent:
+        with pytest.raises(OSError, match="hard-link"):
+            WindowsRecoveryFile.open_relative(parent, source.name)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native recovery HANDLE race regression test.")
+def test_recovery_open_uses_held_parent_handle_after_textual_path_substitution(tmp_path):
+    root = tmp_path / "workspace"
+    parent_path = root / "parent"
+    moved_path = root / "moved-parent"
+    parent_path.mkdir(parents=True)
+    stage_name = ".__devbridge_stage__" + "b" * 32
+    original = b"original-stage"
+    decoy = b"decoy-stage"
+
+    with WindowsDirectoryChain.open_workspace_root(root) as parent:
+        parent.descend("parent")
+        with WindowsStagedFile.create_relative(parent, stage_name) as staged:
+            staged.write_all(original)
+            staged.flush()
+            original_identity, _, _ = staged.inspect()
+
+        os.rename(parent_path, moved_path)
+        parent_path.mkdir()
+        (parent_path / stage_name).write_bytes(decoy)
+
+        with WindowsRecoveryFile.open_relative(
+            parent, stage_name, delete_access=True
+        ) as recovered:
+            assert recovered is not None
+            identity, size, digest = recovered.read_digest()
+            assert identity == original_identity
+            assert size == len(original)
+            assert digest == hashlib.sha256(original).hexdigest()
+            recovered.mark_delete(original_identity)
+
+    assert not (moved_path / stage_name).exists()
+    assert (parent_path / stage_name).read_bytes() == decoy
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native recovery hard-link race regression test.")
+def test_recovery_cleanup_rechecks_hardlink_topology_after_open(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    source = root / "stage.bin"
+    source.write_bytes(b"stage bytes")
+    alias = root / "alias.bin"
+
+    with WindowsDirectoryChain.open_workspace_root(root) as parent:
+        with WindowsRecoveryFile.open_relative(
+            parent, source.name, delete_access=True
+        ) as opened:
+            assert opened is not None
+            identity, _, _ = opened.inspect()
+            try:
+                os.link(source, alias)
+            except OSError:
+                # The held HANDLE may prevent the hard-link operation entirely.
+                pass
+            if alias.exists():
+                with pytest.raises(OSError, match="hard-link"):
+                    opened.mark_delete(identity)
+            else:
+                opened.mark_delete(identity)
+
+    if alias.exists():
+        assert source.read_bytes() == b"stage bytes"
+        assert alias.read_bytes() == b"stage bytes"
+    else:
+        assert not source.exists()

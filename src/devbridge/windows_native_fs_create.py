@@ -29,6 +29,7 @@ from devbridge.windows_native_api import (
     INVALID_HANDLE_VALUE,
     OBJ_CASE_INSENSITIVE,
     STATUS_END_OF_FILE,
+    STATUS_OBJECT_NAME_NOT_FOUND,
     SYNCHRONIZE,
     FileAttributeTagInfo,
     FileIdInfo,
@@ -318,6 +319,166 @@ class WindowsStagedFile:
             raise ctypes.WinError(ctypes.get_last_error())
 
     def __enter__(self) -> "WindowsStagedFile":
+        self._ensure_open()
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.close()
+
+
+class WindowsRecoveryFile:
+    """Owns an existing file HANDLE opened relative to a held parent directory.
+
+    The open is no-follow and read-only to other processes. A stage handle may
+    additionally request DELETE access so cleanup can target this exact object.
+    """
+
+    __slots__ = ("_handle", "_closed", "_delete_access")
+
+    def __init__(self, handle: int, *, delete_access: bool) -> None:
+        self._handle = int(handle)
+        self._closed = False
+        self._delete_access = delete_access
+
+    @classmethod
+    def open_relative(
+        cls,
+        parent: WindowsDirectoryChain,
+        component: str,
+        *,
+        delete_access: bool = False,
+    ) -> "WindowsRecoveryFile | None":
+        """Open one existing leaf by held-parent HANDLE; None means confirmed name absence."""
+        if sys.platform != "win32":
+            raise OSError("Windows recovery file handles are available only on Windows.")
+        if not isinstance(delete_access, bool):
+            raise TypeError("delete_access must be a boolean.")
+        parent._ensure_open()
+        validate_component(component)
+        name_buffer, name, attributes = _relative_object_attributes(
+            parent._handles[-1]._handle, component
+        )
+        _, ntdll = windows_api()
+        io_status = IoStatusBlock()
+        handle = ctypes.c_void_p()
+        desired_access = FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE
+        if delete_access:
+            desired_access |= DELETE
+        status = ntdll.NtCreateFile(
+            ctypes.byref(handle),
+            desired_access,
+            ctypes.byref(attributes),
+            ctypes.byref(io_status),
+            None,
+            0,
+            FILE_SHARE_READ,
+            FILE_OPEN,
+            FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE,
+            None,
+            0,
+        )
+        if status == STATUS_OBJECT_NAME_NOT_FOUND:
+            return None
+        if status < 0:
+            raise WindowsNativeFilesystemError(
+                f"Handle-relative recovery open failed with NTSTATUS 0x{status & 0xFFFFFFFF:08X}."
+            )
+        if not handle.value or handle.value == INVALID_HANDLE_VALUE:
+            raise WindowsNativeFilesystemError("Recovery open returned an invalid file HANDLE.")
+        result = cls(int(handle.value), delete_access=delete_access)
+        try:
+            result.inspect()
+        except BaseException:
+            result.close()
+            raise
+        return result
+
+    def _ensure_open(self) -> None:
+        if self._closed:
+            raise WindowsNativeFilesystemError("Recovery file HANDLE is already closed.")
+
+    def inspect(self) -> tuple[WindowsFileIdentity, int, int]:
+        self._ensure_open()
+        return _inspect_regular_file(self._handle)
+
+    def read_digest(self) -> tuple[WindowsFileIdentity, int, str]:
+        """Hash bounded content from this same HANDLE and recheck its metadata."""
+        identity_before, size_before, links_before = self.inspect()
+        _, ntdll = windows_api()
+        chunks: list[bytes] = []
+        offset = 0
+        while offset < size_before:
+            requested = min(MAX_NATIVE_WRITE, size_before - offset)
+            buffer = ctypes.create_string_buffer(requested)
+            io_status = IoStatusBlock()
+            byte_offset = ctypes.c_longlong(offset)
+            status = ntdll.NtReadFile(
+                ctypes.c_void_p(self._handle),
+                None,
+                None,
+                None,
+                ctypes.byref(io_status),
+                buffer,
+                requested,
+                ctypes.byref(byte_offset),
+                None,
+            )
+            if status == STATUS_END_OF_FILE:
+                break
+            if status < 0:
+                raise WindowsNativeFilesystemError(
+                    f"Recovery read failed with NTSTATUS 0x{status & 0xFFFFFFFF:08X}."
+                )
+            count = int(io_status.Information)
+            if count <= 0 or count > requested:
+                raise WindowsNativeFilesystemError("Recovery read returned an invalid byte count.")
+            chunks.append(ctypes.string_at(buffer, count))
+            offset += count
+        content = b"".join(chunks)
+        if len(content) != size_before:
+            raise WindowsNativeFilesystemError("Recovery read did not return the complete file.")
+        identity_after, size_after, links_after = self.inspect()
+        if (
+            identity_after != identity_before
+            or size_after != size_before
+            or links_after != links_before
+        ):
+            raise WindowsNativeFilesystemError("Recovery file metadata changed during same-HANDLE read.")
+        return identity_before, size_before, hashlib.sha256(content).hexdigest()
+
+    def mark_delete(self, expected_identity: WindowsFileIdentity) -> None:
+        """Mark only this exact, single-link file object for deletion."""
+        self._ensure_open()
+        if not self._delete_access:
+            raise WindowsNativeFilesystemError("This recovery HANDLE was not opened with DELETE access.")
+        if not isinstance(expected_identity, WindowsFileIdentity):
+            raise TypeError("expected_identity must be a Windows file identity.")
+        identity, _, links = self.inspect()
+        if identity != expected_identity:
+            raise WindowsNativeFilesystemError("Recovery cleanup HANDLE identity does not match the journal.")
+        if links != 1:
+            raise WindowsNativeFilesystemError("Recovery cleanup refuses a file with multiple hard links.")
+        kernel32, _ = windows_api()
+        disposition = ctypes.c_ubyte(1)
+        ok = kernel32.SetFileInformationByHandle(
+            ctypes.c_void_p(self._handle),
+            FILE_INFO_CLASS_DISPOSITION,
+            ctypes.byref(disposition),
+            ctypes.sizeof(disposition),
+        )
+        if not ok:
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        kernel32, _ = windows_api()
+        handle, self._handle = self._handle, 0
+        self._closed = True
+        if not kernel32.CloseHandle(ctypes.c_void_p(handle)):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def __enter__(self) -> "WindowsRecoveryFile":
         self._ensure_open()
         return self
 

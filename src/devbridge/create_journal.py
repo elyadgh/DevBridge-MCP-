@@ -21,7 +21,7 @@ MAX_PARENT_DEPTH = 64
 MAX_IDENTITY_LENGTH = 256
 MAX_NOTE_LENGTH = 96
 STAGE_PREFIX = ".__devbridge_stage__"
-_STAGE_PATTERN = re.compile(r"^\\.__devbridge_stage__[0-9a-f]{32}$")
+_STAGE_PATTERN = re.compile(r"^\.__devbridge_stage__[0-9a-f]{32}$")
 
 
 class CreateJournalError(RuntimeError):

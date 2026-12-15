@@ -44,13 +44,20 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 
 ### Phase 2B — Trusted approval surface and mutation preview
 - [x] Define the Windows-first trusted UI/IPC threat model and protocol boundary in `docs/PHASE2B_TRUSTED_APPROVAL_UI.md`.
-- [ ] Implement a separately authenticated local approval UI/IPC; AI clients cannot approve requests.
-- [ ] Display exact operation, target, arguments, preview/diff, and impact.
-- [ ] Revalidate server-managed client/session/workspace authorization.
-- [ ] Compute resource fingerprints from the actual resource state.
-- [ ] Revalidate path and resource state immediately before mutation.
+- [x] Implement the platform-independent versioned HMAC decision protocol and strict frame validation.
+- [x] Add a Windows-first named-pipe adapter with explicit current-user/SYSTEM DACL, one instance, message mode, remote-client rejection flag, launched-child PID check, and impersonated SID check.
+- [x] Add a separate Tkinter child UI with explicit Approve/Reject controls, expiry countdown, plain-text operation details, and close-window rejection behavior.
+- [x] Add an internal `ApprovalService` that persists exact request bindings and invokes the trusted UI adapter.
+- [x] Add Windows-only real named-pipe integration tests for DACL, PID, and SID checks.
+- [x] Complete Windows and Ubuntu CI for the current implementation branch (Ubuntu: 79 passed, 3 Windows-only skips; Windows: 82 passed).
+- [x] Add a manual Windows desktop smoke-test script that performs no filesystem/process operation.
+- [ ] Run the Tkinter smoke test interactively on a Windows desktop, including close-window rejection and expiry.
+- [ ] Wire the adapter into an internal approval application service; do not register an MCP approval tool.
+- [ ] Add a server-managed client/session identity provider and enforce workspace grants.
+- [ ] Compute resource fingerprints and previews from actual resources in the application layer.
+- [ ] Revalidate the complete authorization and resource binding immediately before any future mutation.
 
-**Design checkpoint:** Architecture is documented on the Phase 2B branch for review. This is a design deliverable only; no trusted UI, IPC endpoint, approval decision adapter, or mutation tool is implemented yet.
+**Current boundary:** The protocol, Windows IPC adapter, Tkinter UI child, and internal `ApprovalService` are present on the draft PR branch. The service is not wired into the MCP server and there is no server-managed identity provider. No file mutation or process-execution tools exist. The MCP server remains read-only. Windows CI results and interactive desktop behavior must be verified before treating the approval boundary as complete.
 
 ### Phase 2C — Carefully scoped file operations (not implemented)
 - [ ] Add create/edit/move operations with preview/diff and atomic replacement.

@@ -412,3 +412,73 @@ def test_corrupt_recovery_record_with_unrelated_backup_identity_fails_closed(tmp
 
     with pytest.raises(ReplaceJournalError, match="corrupt"):
         journal.get(record.transaction_id)
+
+
+def test_stage_cleanup_pending_is_durable_and_recovery_candidate(tmp_path):
+    journal = make_journal(tmp_path)
+    record = ready_record(journal)
+    pending = journal.mark_stage_cleanup_pending(
+        record.transaction_id,
+        stage_identity=STAGE,
+    )
+    assert pending.state is ReplaceState.STAGE_CLEANUP_PENDING
+    assert pending.stage_identity == STAGE
+    assert pending.backup_identity is None
+    assert journal.list_recovery_candidates() == (pending,)
+
+
+def test_restored_state_requires_original_content_and_both_names_absent(tmp_path):
+    journal = make_journal(tmp_path)
+    record = backup_record(journal)
+    record = journal.mark_stage_cleanup_pending(
+        record.transaction_id,
+        stage_identity=STAGE,
+    )
+    with pytest.raises(ReplaceJournalConflict, match="exact original"):
+        journal.mark_restored(
+            record.transaction_id,
+            restored_target_identity=STAGE,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
+            backup_absence_confirmed=True,
+            stage_absence_confirmed=True,
+        )
+    with pytest.raises(ValueError, match="Both backup and stage absence"):
+        journal.mark_restored(
+            record.transaction_id,
+            restored_target_identity=ORIGINAL,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
+            backup_absence_confirmed=True,
+            stage_absence_confirmed=False,
+        )
+    restored = journal.mark_restored(
+        record.transaction_id,
+        restored_target_identity=ORIGINAL,
+        observed_old_sha256=OLD_HASH,
+        observed_old_size_bytes=len(OLD),
+        backup_absence_confirmed=True,
+        stage_absence_confirmed=True,
+    )
+    assert restored.state is ReplaceState.RESTORED
+    assert restored.stage_identity is None
+    assert restored.backup_identity is None
+    assert journal.list_recovery_candidates() == ()
+
+
+def test_stage_cleanup_pending_cannot_abort_while_backup_is_preserved(tmp_path):
+    journal = make_journal(tmp_path)
+    record = backup_record(journal)
+    pending = journal.mark_stage_cleanup_pending(
+        record.transaction_id,
+        stage_identity=STAGE,
+    )
+    with pytest.raises(ReplaceJournalConflict, match="preserved backup"):
+        journal.mark_aborted(
+            pending.transaction_id,
+            original_identity=ORIGINAL,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
+            stage_cleanup_identity=STAGE,
+            stage_absence_confirmed=True,
+        )

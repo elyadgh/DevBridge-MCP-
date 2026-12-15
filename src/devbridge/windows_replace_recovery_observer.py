@@ -44,6 +44,9 @@ from devbridge.windows_native_api import (
 from devbridge.windows_native_fs_create import DELETE, _relative_object_attributes
 from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
 
+FILE_INFO_CLASS_DISPOSITION = 4
+FILE_INFO_CLASS_RENAME = 10
+
 class WindowsReplaceObservationError(RuntimeError):
     """The replacement namespace could not be observed completely and safely."""
 

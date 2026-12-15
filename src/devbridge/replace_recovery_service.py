@@ -115,6 +115,31 @@ class ReplaceRecoveryApplicationService:
         self._approval_slots_in_flight = 0
         self._closed = False
 
+    def list_recovery_candidates(
+        self,
+        *,
+        request_context: RequestContext,
+        workspace: str,
+    ) -> tuple[dict[str, object], ...]:
+        """List journalled recovery candidates for one explicitly authorized workspace."""
+        self._require_open()
+        self._identity.require_active(request_context)
+        registered = self._registry.get(workspace)
+        self._authorize(request_context, registered.name)
+        return tuple(
+            {
+                "transaction_id": record.transaction_id,
+                "workspace": record.workspace,
+                "path": record.relative_path,
+                "state": record.state.value,
+                "recovery_reason": record.recovery_reason,
+                "created_at": record.created_at,
+                "updated_at": record.updated_at,
+            }
+            for record in self._journal.list_recovery_candidates()
+            if record.workspace == registered.name
+        )
+
     def prepare_and_request_approval(
         self,
         *,

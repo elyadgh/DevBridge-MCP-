@@ -358,3 +358,35 @@ def test_recovery_open_uses_held_parent_handle_after_textual_path_substitution(t
 
     assert not (moved_path / stage_name).exists()
     assert (parent_path / stage_name).read_bytes() == decoy
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native recovery hard-link race regression test.")
+def test_recovery_cleanup_rechecks_hardlink_topology_after_open(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    source = root / "stage.bin"
+    source.write_bytes(b"stage bytes")
+    alias = root / "alias.bin"
+
+    with WindowsDirectoryChain.open_workspace_root(root) as parent:
+        with WindowsRecoveryFile.open_relative(
+            parent, source.name, delete_access=True
+        ) as opened:
+            assert opened is not None
+            identity, _, _ = opened.inspect()
+            try:
+                os.link(source, alias)
+            except OSError:
+                # The held HANDLE may prevent the hard-link operation entirely.
+                pass
+            if alias.exists():
+                with pytest.raises(OSError, match="hard-link"):
+                    opened.mark_delete(identity)
+            else:
+                opened.mark_delete(identity)
+
+    if alias.exists():
+        assert source.read_bytes() == b"stage bytes"
+        assert alias.read_bytes() == b"stage bytes"
+    else:
+        assert not source.exists()

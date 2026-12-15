@@ -35,7 +35,7 @@ FILE_INFO_CLASS_ID: Final = 18
 INVALID_HANDLE_VALUE: Final = ctypes.c_void_p(-1).value
 
 _RESERVED_DOS_NAME = re.compile(
-    r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?$", re.IGNORECASE
+    r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$", re.IGNORECASE
 )
 
 

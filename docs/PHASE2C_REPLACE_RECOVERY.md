@@ -24,6 +24,7 @@ Each file observation includes the exact volume/file identity, link count, repar
 | STAGED / READY | Original intact; exact journalled stage present; backup absent | REMOVE_EXACT_STAGE |
 | BACKUP_PRESERVED | Exact original backup intact; target absent; exact stage remains | REMOVE_EXACT_STAGE first |
 | BACKUP_PRESERVED | Exact original backup intact; target and stage absent | RESTORE_ORIGINAL_BACKUP |
+| BACKUP_PRESERVED | Original target restored; exact stage remains; backup absent | REMOVE_EXACT_STAGE first |
 | BACKUP_PRESERVED | Original target restored; backup and stage absent | MARK_RESTORED |
 | STAGE_CLEANUP_PENDING | Exact stage remains | REMOVE_EXACT_STAGE |
 | STAGE_CLEANUP_PENDING | Original target intact; stage absent; no backup | ABORT_NO_STAGE |

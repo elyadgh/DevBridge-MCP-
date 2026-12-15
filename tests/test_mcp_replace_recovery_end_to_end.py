@@ -178,7 +178,7 @@ def _create_interrupted_backup_transaction(runtime, workspace):
         record = runtime.replace_journal.mark_ready(
             record.transaction_id,
             stage_identity=stage_identity,
-            observed_sha256=__import__("hashlib").sha256(NEW).hexdigest(),
+            observed_sha256=hashlib.sha256(NEW).hexdigest(),
             observed_size_bytes=len(NEW),
         )
         record = runtime.replace_journal.mark_backup_preserve_pending(

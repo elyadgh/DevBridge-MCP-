@@ -47,4 +47,4 @@ No decision consumes the original file-replacement approval. Recovery authorizat
 
 ## Non-goals
 
-The classifier does not prove that the caller's HANDLE observations are truthful; the future Windows observer must establish that contract. It does not implement crash recovery, cleanup, backup retention, automatic startup replay, or power-loss durability. Until a HANDLE-based executor and process-crash tests exist, all proposed actions remain recommendations only.
+The classifier does not prove that the caller's HANDLE observations are truthful; the future Windows observer must establish that contract. It does not implement crash recovery, cleanup, backup retention, automatic startup replay, or power-loss durability. A HANDLE-based executor now exists, but process-termination tests and application-service/MCP integration remain required before any recovery action is exposed.

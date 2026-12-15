@@ -52,7 +52,6 @@ FILE_CREATE: Final = 0x00000002
 FILE_ATTRIBUTE_DIRECTORY: Final = 0x00000010
 OBJ_CASE_INSENSITIVE: Final = 0x00000040
 FILE_NON_DIRECTORY_FILE: Final = 0x00000040
-FILE_INFO_CLASS_DISPOSITION: Final = 4
 ACL_SIZE_INFORMATION_CLASS: Final = 2
 ACCESS_ALLOWED_ACE_TYPE: Final = 0
 OBJECT_INHERIT_ACE: Final = 0x01
@@ -251,11 +250,12 @@ def _security_descriptor_for_user(user_sid: str) -> ctypes.c_void_p:
 def _verify_private_acl(handle: int, user_sid_string: str, *, inherited_file: bool) -> None:
     kernel32, _ntdll, advapi = _security_api()
     user_sid = _sid_from_string(user_sid_string)
-    system_sid = _sid_from_string("S-1-5-18")
+    system_sid = None
     security_descriptor = ctypes.c_void_p()
     owner = ctypes.c_void_p()
     dacl = ctypes.c_void_p()
     try:
+        system_sid = _sid_from_string("S-1-5-18")
         result = advapi.GetSecurityInfo(
             ctypes.c_void_p(handle),
             SE_FILE_OBJECT,
@@ -335,7 +335,7 @@ def _verify_private_acl(handle: int, user_sid_string: str, *, inherited_file: bo
             kernel32.LocalFree(security_descriptor)
         if user_sid.value:
             kernel32.LocalFree(user_sid)
-        if system_sid.value:
+        if system_sid is not None and system_sid.value:
             kernel32.LocalFree(system_sid)
 
 
@@ -359,7 +359,7 @@ def _relative_name_attributes(parent_handle: int, component: str, security_descr
 
 
 def _open_state_directory(parent_handle: int, component: str, descriptor=None) -> WindowsDirectoryHandle:
-    _kernel32, ntdll, _advapi = _security_api()
+    _kernel32, ntdll = windows_api()
     _buffer, _name, attributes = _relative_name_attributes(parent_handle, component, descriptor)
     io_status = IoStatusBlock()
     handle = ctypes.c_void_p()
@@ -396,12 +396,8 @@ def _open_state_directory(parent_handle: int, component: str, descriptor=None) -
         )
     if not handle.value:
         raise WindowsNativeFilesystemError("Private state directory open returned an empty HANDLE.")
-    try:
-        return WindowsDirectoryHandle(int(handle.value))
-    except BaseException:
-        kernel32, _ = windows_api()
-        kernel32.CloseHandle(handle)
-        raise
+    # WindowsDirectoryHandle closes the raw HANDLE itself if constructor validation fails.
+    return WindowsDirectoryHandle(int(handle.value))
 
 
 class WindowsPrivateStateDirectory:

@@ -90,8 +90,9 @@ Paths are relative to a named workspace and use forward slashes between componen
 
 ## Security boundaries and disabled capabilities
 
-- Without an explicit per-workspace `file.create` grant, the server exposes only read/list tools.
+- Without explicit per-workspace mutation grants, the server exposes only read/list tools.
 - Opt-in `file.create` creates new files only; it cannot replace an existing target.
+- `file.replace` and `file.recover` are paired workspace grants. Every replacement and each subsequent recovery action has a distinct one-time approval.
 - Every create requires trusted Windows UI approval, a one-time request ID, commit-time policy/fingerprint revalidation, and a durable transaction journal.
 - Shell/process execution and Git command execution are unavailable.
 - No remote listener, HTTP transport, or Cloudflare Tunnel is enabled.

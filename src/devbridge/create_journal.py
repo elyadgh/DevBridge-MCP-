@@ -203,28 +203,66 @@ class CreateTransactionJournal:
         }:
             raise ValueError(f"{field} uses a reserved Windows device name.")
 
-    @staticmethod
-    def _record(row: sqlite3.Row) -> CreateTransaction:
+    @classmethod
+    def _record(cls, row: sqlite3.Row) -> CreateTransaction:
         try:
             chain = json.loads(row["parent_identity_chain"])
             state = CreateTransactionState(row["state"])
-        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            transaction_id = row["transaction_id"]
+            workspace = row["workspace"]
+            stage_name = row["stage_name"]
+            target_name = row["target_name"]
+            content_sha256 = row["content_sha256"]
+            content_size = row["content_size"]
+            stage_identity = row["stage_identity"]
+            created_at = float(row["created_at"])
+            updated_at = float(row["updated_at"])
+            note = row["note"]
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             raise CreateJournalError("Create journal record is corrupt; refusing recovery.") from exc
-        if not isinstance(chain, list) or not all(isinstance(item, str) for item in chain):
+        if (
+            not isinstance(chain, list)
+            or not chain
+            or len(chain) > MAX_PARENT_DEPTH
+            or not all(isinstance(item, str) and item for item in chain)
+        ):
             raise CreateJournalError("Create journal identity chain is corrupt.")
+        try:
+            cls._require_text(transaction_id, "transaction_id", 128)
+            cls._require_text(workspace, "workspace")
+            cls._require_component(target_name, "target_name")
+            if not isinstance(stage_name, str) or not _STAGE_PATTERN.fullmatch(stage_name):
+                raise ValueError("Invalid staging name.")
+            for identity in chain:
+                cls._require_text(identity, "parent identity")
+            if (
+                not isinstance(content_sha256, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", content_sha256)
+                or not isinstance(content_size, int)
+                or isinstance(content_size, bool)
+                or not 0 <= content_size <= 8 * 1024
+            ):
+                raise ValueError("Invalid approved content binding.")
+            if stage_identity is not None:
+                cls._require_text(stage_identity, "stage identity")
+            if state is CreateTransactionState.PUBLISHED and stage_identity is None:
+                raise ValueError("Published transaction has no staged identity.")
+            cls._require_text(note, "note", 96) if note else None
+        except (TypeError, ValueError) as exc:
+            raise CreateJournalError("Create journal record failed integrity validation.") from exc
         return CreateTransaction(
-            transaction_id=row["transaction_id"],
-            workspace=row["workspace"],
+            transaction_id=transaction_id,
+            workspace=workspace,
             parent_identity_chain=tuple(chain),
-            stage_name=row["stage_name"],
-            target_name=row["target_name"],
-            content_sha256=row["content_sha256"],
-            content_size=int(row["content_size"]),
+            stage_name=stage_name,
+            target_name=target_name,
+            content_sha256=content_sha256,
+            content_size=content_size,
             state=state,
-            created_at=float(row["created_at"]),
-            updated_at=float(row["updated_at"]),
-            stage_identity=row["stage_identity"],
-            note=row["note"],
+            created_at=created_at,
+            updated_at=updated_at,
+            stage_identity=stage_identity,
+            note=note,
         )
 
     def begin(

@@ -13,11 +13,8 @@ import sys
 from dataclasses import dataclass, field
 from typing import Final
 
-from devbridge.windows_native_fs_spike import (
-    WindowsDirectoryHandle,
-    WindowsNativeFilesystemError,
-    validate_component,
-)
+from devbridge.windows_native_fs_spike import WindowsDirectoryHandle
+from devbridge.windows_native_api import WindowsNativeFilesystemError, validate_component
 
 DRIVE_FIXED: Final = 3
 SUPPORTED_FILESYSTEM: Final = "NTFS"

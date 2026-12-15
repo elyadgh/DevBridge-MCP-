@@ -12,6 +12,7 @@ from devbridge.create_journal import (
 )
 from devbridge.create_recovery import (
     FileObservation,
+    ObservationCompleteness,
     RecoveryAction,
     classify_create_recovery,
 )
@@ -77,12 +78,20 @@ def observed(identity=STAGE_IDENTITY, *, links=1, reparse=False, directory=False
     return FileObservation(identity, links, reparse, directory)
 
 
-def classify(record, *, parent=PARENT_CHAIN, stage=None, target=None):
+def classify(
+    record,
+    *,
+    parent=PARENT_CHAIN,
+    stage=None,
+    target=None,
+    completeness=ObservationCompleteness.COMPLETE,
+):
     return classify_create_recovery(
         record,
         observed_parent_identity_chain=parent,
         stage=stage,
         target=target,
+        observation_completeness=completeness,
     )
 
 
@@ -246,3 +255,16 @@ def test_published_target_with_unexpected_stage_name_requires_review(tmp_path):
     decision = classify(record, stage=observed(OTHER_IDENTITY), target=observed())
 
     assert decision.action is RecoveryAction.MANUAL_REVIEW
+
+
+def test_incomplete_handle_observation_never_means_absent(tmp_path):
+    record = make_transaction(tmp_path, CreateTransactionState.PREPARING)
+    decision = classify(
+        record,
+        stage=None,
+        target=None,
+        completeness=ObservationCompleteness.INCOMPLETE,
+    )
+
+    assert decision.action is RecoveryAction.MANUAL_REVIEW
+    assert "absence is not established" in decision.reason

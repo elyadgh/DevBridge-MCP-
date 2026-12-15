@@ -16,6 +16,11 @@ from devbridge.create_journal import (
 )
 
 
+class ObservationCompleteness(StrEnum):
+    COMPLETE = "complete"
+    INCOMPLETE = "incomplete"
+
+
 class RecoveryAction(StrEnum):
     NO_ACTION = "no_action"
     ABORT_NO_STAGE = "abort_no_stage"
@@ -69,10 +74,17 @@ def classify_create_recovery(
     observed_parent_identity_chain: tuple[str, ...],
     stage: FileObservation | None,
     target: FileObservation | None,
+    observation_completeness: ObservationCompleteness,
 ) -> RecoveryDecision:
-    """Classify recovery using exact identities; unknown/malformed observations fail closed."""
+    """Classify only after authoritative handle-relative observations; lookup errors fail closed."""
     expected = transaction.stage_identity
 
+    if observation_completeness is not ObservationCompleteness.COMPLETE:
+        return RecoveryDecision(
+            RecoveryAction.MANUAL_REVIEW,
+            "One or more stage/target lookups were incomplete or failed; absence is not established.",
+            expected,
+        )
     if observed_parent_identity_chain != transaction.parent_identity_chain:
         return RecoveryDecision(
             RecoveryAction.MANUAL_REVIEW,

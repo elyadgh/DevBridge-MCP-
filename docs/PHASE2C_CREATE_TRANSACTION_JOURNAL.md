@@ -44,7 +44,11 @@ version. Each state change and audit event is committed together.
 ## Recovery classification
 
 The classifier accepts observations that must be acquired through no-follow
-file HANDLEs opened relative to the exact held parent HANDLE. It compares the
+file HANDLEs opened relative to the exact held parent HANDLE. The caller must pass
+ObservationCompleteness.COMPLETE only after both stage and target lookups completed
+successfully; an API error, access denial, or unknown status must be INCOMPLETE.
+A missing name may be represented as None only after the native lookup authoritatively
+confirmed absence. The classifier compares the
 complete parent identity chain, the recorded stage file identity, and the
 observed stage/target identities.
 

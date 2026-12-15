@@ -239,8 +239,8 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [x] Add a bounded SQLite journal with PREPARING, STAGED, READY, PUBLISHED, ABORTED, and RECOVERY_REQUIRED states.
 - [x] Persist the parent identity chain, random stage name, exact stage file identity, approved content digest, and byte count; never persist file content or approval tokens.
 - [x] Enforce atomic transitions, audit events, a 4,096-record limit, and a 128-unresolved-transaction limit.
-- [x] Require a same-volume stage identity and exact target identity checks before READY/PUBLISHED/ABORTED transitions.
-- [x] Add a pure recovery classifier that never deletes, writes, replays, or consumes approvals.
+- [x] Require a same-volume stage identity, exact target identity for publication, and exact cleanup/target checks before post-stage abort.
+- [x] Add a pure recovery classifier that never deletes, writes, replays, or consumes approvals; incomplete handle lookups are distinct from confirmed absence.
 - [x] Add English and Persian recovery documentation.
 - [ ] Implement a Windows recovery executor that enumerates/opens stage and target names relative to held parent HANDLEs and deletes only an exact identity match.
 - [ ] Add process-interruption injection tests around each journal and filesystem boundary.

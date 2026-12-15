@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import secrets
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -32,7 +33,7 @@ def create_record(store: CreateTransactionJournal):
     return store.create(
         workspace="project",
         relative_path="src/new_file.py",
-        stage_name=STAGE_NAME,
+        stage_name=".__devbridge_stage__" + secrets.token_hex(16),
         parent_identity_chain=PARENT_CHAIN,
         expected_sha256=CONTENT_SHA256,
         expected_size_bytes=len(CONTENT),

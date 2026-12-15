@@ -50,7 +50,8 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Add an internal `ApprovalService` that persists exact request bindings and invokes the trusted UI adapter.
 - [x] Add Windows-only real named-pipe integration tests for DACL, PID, and SID checks.
 - [x] Complete Windows and Ubuntu CI for the current implementation branch (Ubuntu: 79 passed, 3 Windows-only skips; Windows: 82 passed).
-- [ ] Exercise the Tkinter UI interactively on a Windows desktop, including close-window rejection and expiry.
+- [x] Add a manual Windows desktop smoke-test script that performs no filesystem/process operation.
+- [ ] Run the Tkinter smoke test interactively on a Windows desktop, including close-window rejection and expiry.
 - [ ] Wire the adapter into an internal approval application service; do not register an MCP approval tool.
 - [ ] Add a server-managed client/session identity provider and enforce workspace grants.
 - [ ] Compute resource fingerprints and previews from actual resources in the application layer.

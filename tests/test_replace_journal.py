@@ -240,6 +240,8 @@ def test_abort_is_not_allowed_after_original_backup_was_moved(tmp_path):
         journal.mark_aborted(
             record.transaction_id,
             original_identity=ORIGINAL,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
             stage_cleanup_identity=STAGE,
         )
     assert journal.get(record.transaction_id).state is ReplaceState.BACKUP_PRESERVED

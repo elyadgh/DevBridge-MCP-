@@ -42,12 +42,15 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 
 **Scope boundary:** No trusted UI, authenticated approval IPC, mutation tools, preview/diff, process execution, or multi-client identity provider is included. The internal decision method is only an integration seam and is not itself a trusted-user boundary.
 
-### Phase 2B — Trusted approval surface and mutation preview (not implemented)
+### Phase 2B — Trusted approval surface and mutation preview
+- [x] Define the Windows-first trusted UI/IPC threat model and protocol boundary in `docs/PHASE2B_TRUSTED_APPROVAL_UI.md`.
 - [ ] Implement a separately authenticated local approval UI/IPC; AI clients cannot approve requests.
 - [ ] Display exact operation, target, arguments, preview/diff, and impact.
 - [ ] Revalidate server-managed client/session/workspace authorization.
 - [ ] Compute resource fingerprints from the actual resource state.
 - [ ] Revalidate path and resource state immediately before mutation.
+
+**Design checkpoint:** Architecture is documented on the Phase 2B branch for review. This is a design deliverable only; no trusted UI, IPC endpoint, approval decision adapter, or mutation tool is implemented yet.
 
 ### Phase 2C — Carefully scoped file operations (not implemented)
 - [ ] Add create/edit/move operations with preview/diff and atomic replacement.

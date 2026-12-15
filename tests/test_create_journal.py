@@ -1,4 +1,5 @@
 from pathlib import Path
+import hashlib
 import sqlite3
 
 import pytest
@@ -40,6 +41,8 @@ def test_begin_persists_intent_before_any_stage_identity(tmp_path: Path):
     assert record.state is CreateTransactionState.PREPARED
     assert record.stage_identity is None
     assert record.parent_identity_chain == ("volume:1", "file:parent")
+    assert record.content_sha256 == hashlib.sha256(b"approved content").hexdigest()
+    assert record.content_size == len(b"approved content")
     assert [event["event"] for event in journal.events(record.transaction_id)] == ["prepared"]
 
 
@@ -171,4 +174,17 @@ def test_lifetime_record_limit_fails_closed(tmp_path: Path, monkeypatch):
             stage_name=".__devbridge_stage__fedcba9876543210fedcba9876543210",
             target_name="second.txt",
             content=b"second approved content",
+        )
+
+
+@pytest.mark.parametrize("content", [b"\\xff", b"text\\x00binary", b"x" * (8 * 1024 + 1)])
+def test_rejects_invalid_or_oversized_content(tmp_path: Path, content: bytes):
+    journal = CreateTransactionJournal(tmp_path / "create.sqlite3")
+    with pytest.raises(ValueError):
+        journal.begin(
+            workspace="project",
+            parent_identity_chain=("volume:1",),
+            stage_name=".__devbridge_stage__0123456789abcdef0123456789abcdef",
+            target_name="new.txt",
+            content=content,
         )

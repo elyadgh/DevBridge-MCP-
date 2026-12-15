@@ -154,6 +154,7 @@ class CreateTransactionJournal:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("PRAGMA busy_timeout = 2000")
+        connection.execute("PRAGMA synchronous = FULL")
         return connection
 
     @staticmethod

@@ -177,7 +177,7 @@ def test_lifetime_record_limit_fails_closed(tmp_path: Path, monkeypatch):
         )
 
 
-@pytest.mark.parametrize("content", [b"\\xff", b"text\\x00binary", b"x" * (8 * 1024 + 1)])
+@pytest.mark.parametrize("content", [b"\xff", b"text\x00binary", b"x" * (8 * 1024 + 1)])
 def test_rejects_invalid_or_oversized_content(tmp_path: Path, content: bytes):
     journal = CreateTransactionJournal(tmp_path / "create.sqlite3")
     with pytest.raises(ValueError):

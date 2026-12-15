@@ -33,6 +33,20 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _IDENTITY_TOKEN = re.compile(r"^[0-9a-f]{16}:[0-9a-f]{32}$")
 _FILE_ID = re.compile(r"^[0-9a-f]{32}$")
 
+def _sqlite_int64_from_uint64(value: int) -> int:
+    """Encode an unsigned Windows volume serial in SQLite's signed INTEGER range."""
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 0xFFFFFFFFFFFFFFFF:
+        raise ValueError("value must be an unsigned 64-bit integer.")
+    return value if value <= 0x7FFFFFFFFFFFFFFF else value - 0x10000000000000000
+
+
+def _uint64_from_sqlite_int64(value: int) -> int:
+    """Decode the reversible two's-complement representation used by SQLite."""
+    if not isinstance(value, int) or isinstance(value, bool) or not -0x8000000000000000 <= value <= 0x7FFFFFFFFFFFFFFF:
+        raise ValueError("Stored volume serial is outside SQLite's signed 64-bit range.")
+    return value if value >= 0 else value + 0x10000000000000000
+
+
 
 class CreateJournalError(RuntimeError):
     """The create journal is unavailable, corrupt, or outside its supported schema."""
@@ -290,7 +304,7 @@ class CreateTransactionJournal:
             file_id = row["stage_file_id_hex"]
             if (volume is None) != (file_id is None):
                 raise ValueError("partial stage identity.")
-            identity = CreateFileIdentity(int(volume), file_id) if volume is not None else None
+            identity = CreateFileIdentity(_uint64_from_sqlite_int64(int(volume)), file_id) if volume is not None else None
             parents, target_name = _validate_relative_path(row["relative_path"])
             if target_name != row["target_name"]:
                 raise ValueError("target name does not match relative path.")
@@ -461,7 +475,7 @@ class CreateTransactionJournal:
             event="stage_identity_recorded",
             detail="handle_identity_bound",
             update={
-                "stage_volume_serial": stage_identity.volume_serial,
+                "stage_volume_serial": _sqlite_int64_from_uint64(stage_identity.volume_serial),
                 "stage_file_id_hex": stage_identity.file_id_hex,
                 "recovery_reason": None,
             },

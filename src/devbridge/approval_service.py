@@ -7,8 +7,6 @@ constructed by a future server-managed identity provider, never from model argum
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable
-
 from devbridge.approvals import ApprovalRecord, ApprovalState, ApprovalStore
 from devbridge.windows_approval_ipc import (
     ApprovalPresentation,
@@ -39,12 +37,6 @@ class ApprovalContext:
                 raise ValueError(f"Approval context {name} is invalid.")
 
 
-DecisionAdapter = Callable[
-    [ApprovalStore, ApprovalRecord, ApprovalPresentation],
-    ApprovalRecord,
-]
-
-
 class ApprovalService:
     """Create a bound pending record and obtain a trusted local decision.
 
@@ -53,14 +45,8 @@ class ApprovalService:
     Those responsibilities belong to future application services and adapters.
     """
 
-    def __init__(
-        self,
-        store: ApprovalStore,
-        *,
-        decision_adapter: DecisionAdapter = request_trusted_approval,
-    ) -> None:
+    def __init__(self, store: ApprovalStore) -> None:
         self._store = store
-        self._decision_adapter = decision_adapter
 
     def request(
         self,
@@ -88,7 +74,7 @@ class ApprovalService:
             ttl_seconds=ttl_seconds,
         )
         try:
-            return self._decision_adapter(self._store, record, presentation)
+            return request_trusted_approval(self._store, record, presentation)
         except Exception:
             # An adapter failure must never leave a request in an approvable state.
             try:

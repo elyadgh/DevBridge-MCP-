@@ -252,7 +252,7 @@ class _OpenedRecoveryFile:
             is_reparse_point=reparse,
             is_directory=directory,
             content_sha256=sha256,
-            content_size_bytes=size,
+            content_size_bytes=size if sha256 is not None else None,
             delete_pending=delete_pending,
         )
 

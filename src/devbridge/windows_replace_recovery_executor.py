@@ -176,11 +176,18 @@ class WindowsReplaceRecoveryExecutor:
         if decision.action is RecoveryAction.ABORT_NO_STAGE:
             if snapshot.target is None:
                 raise WindowsReplaceRecoveryExecutionError("ABORT_NO_STAGE requires the original target.")
+            abort_binding = {}
+            if record.state is ReplaceState.STAGE_CLEANUP_PENDING:
+                abort_binding = {
+                    "stage_cleanup_identity": record.stage_identity,
+                    "stage_absence_confirmed": True,
+                }
             updated = journal.mark_aborted(
                 record.transaction_id,
                 original_identity=snapshot.target.identity,
                 observed_old_sha256=snapshot.target.content_sha256,
                 observed_old_size_bytes=snapshot.target.content_size_bytes,
+                **abort_binding,
             )
             return WindowsReplaceRecoveryOutcome(
                 record.transaction_id, decision.action, updated.state, decision.reason

@@ -180,8 +180,8 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [x] Enforce a 1 MiB total file policy and 64 KiB maximum per native read.
 - [x] Use read-only sharing to deny ordinary concurrent write/delete opens while the leaf handle is held; fail closed when an incompatible writer is already open.
 - [x] Recheck handle-derived identity, size, and link count before and after each read; discard data if observed metadata changes.
-- [ ] Validate native read and sharing behavior in Windows CI; Linux CI cannot validate native Windows API calls.
+- [x] Validate native read and sharing behavior in CI (Windows: 196 passed; Ubuntu: 168 passed, 28 Windows-only skips).
 - [ ] Decide whether a higher layer needs a stronger snapshot contract before any MCP exposure.
 - [ ] Keep content reading isolated from MCP until application-layer authorization, UTF-8 decoding, and bounded-output integration are reviewed.
 
-**Current boundary:** The native leaf spike can return bounded bytes from its existing held file handle. This is not an immutable snapshot guarantee and is not connected to MCP or approval services. Ordinary write/delete opens are blocked by the read handle's share mode, but mapped-section and filesystem-filter behavior is outside the current proof. No mutations are implemented.
+**Current boundary:** The native leaf spike can return bounded bytes from its existing held file handle. PR #17 CI completed successfully (Windows: 196 passed; Ubuntu: 168 passed, 28 Windows-only skips). This is not an immutable snapshot guarantee and is not connected to MCP or approval services. Ordinary write/delete opens are blocked by the read handle's share mode, but mapped-section and filesystem-filter behavior is outside the current proof. No mutations are implemented.

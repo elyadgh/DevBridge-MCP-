@@ -4,7 +4,7 @@
 
 The replacement journal is an additive state machine stored in the same protected SQLite database as the create-only journal. It does not reuse or reinterpret create transaction rows.
 
-The journal is currently a standalone service. It is not registered in MCP and is not wired to the Windows replace spike, approval consumption, or recovery executor. It does not perform filesystem operations.
+The journal is a standalone service and is not registered in MCP. The Windows recovery executor now exists as a separate component, but the application service that requests/consumes trusted recovery approvals is not yet connected. The journal itself does not perform filesystem operations.
 
 ## Persisted binding
 

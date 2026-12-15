@@ -182,7 +182,7 @@ class CreateTransactionJournal:
     def _require_text(value: str, field: str, limit: int = MAX_IDENTITY_LENGTH) -> None:
         if (
             not isinstance(value, str)
-            or not value
+            or not value.strip()
             or len(value) > limit
             or any(ord(char) < 0x20 for char in value)
         ):

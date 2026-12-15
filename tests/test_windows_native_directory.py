@@ -4,11 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from devbridge.windows_native_directory import (
-    list_directory_from_chain,
-    parse_file_names_information,
-)
-from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
+from devbridge.filesystem import ReadOnlyWorkspaceFiles
+from devbridge.windows_native_directory import parse_file_names_information
+from devbridge.workspaces import Workspace, WorkspaceRegistry
 
 
 def _record(name: str, next_offset: int = 0) -> bytes:

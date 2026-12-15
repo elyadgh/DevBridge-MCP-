@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 
@@ -277,7 +278,7 @@ def test_recovery_file_hashes_same_handle_and_deletes_exact_stage(tmp_path):
             identity, size, digest = recovered.read_digest()
             assert identity == expected_identity
             assert size == len(content)
-            assert digest == __import__("hashlib").sha256(content).hexdigest()
+            assert digest == hashlib.sha256(content).hexdigest()
             recovered.mark_delete(expected_identity)
 
     assert not (root / stage_name).exists()
@@ -352,7 +353,7 @@ def test_recovery_open_uses_held_parent_handle_after_textual_path_substitution(t
             identity, size, digest = recovered.read_digest()
             assert identity == original_identity
             assert size == len(original)
-            assert digest == __import__("hashlib").sha256(original).hexdigest()
+            assert digest == hashlib.sha256(original).hexdigest()
             recovered.mark_delete(original_identity)
 
     assert not (moved_path / stage_name).exists()

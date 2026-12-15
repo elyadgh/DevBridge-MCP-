@@ -33,6 +33,7 @@ OLD_HASH = hashlib.sha256(OLD).hexdigest()
 NEW_HASH = hashlib.sha256(NEW).hexdigest()
 CLIENT = "test-client"
 SESSION = "test-session"
+POLICY_VERSION = "test-policy-version"
 
 
 def setup_transaction(tmp_path):
@@ -90,7 +91,7 @@ def preserve_original(parent, journal, record, original):
 
 
 def consume_recovery_approval(tmp_path, record, decision, snapshot):
-    arguments, fingerprint = recovery_approval_binding(record, decision, snapshot)
+    arguments, fingerprint = recovery_approval_binding(record, decision, snapshot, policy_version=POLICY_VERSION)
     store = ApprovalStore(tmp_path / "approvals.sqlite3")
     pending = store.create_request(
         client_id=CLIENT,
@@ -135,6 +136,7 @@ def test_executor_aborts_preparing_transaction_only_with_consumed_approval(tmp_p
                 consumed_approval=approval,
                 expected_client_id=CLIENT,
                 expected_session_id=SESSION,
+                expected_policy_version=POLICY_VERSION,
             )
         assert outcome.resulting_state is ReplaceState.ABORTED
         assert journal.get(record.transaction_id).state is ReplaceState.ABORTED

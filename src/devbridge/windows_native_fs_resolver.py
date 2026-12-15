@@ -147,6 +147,15 @@ class WindowsDirectoryChain:
         return len(self._handles) - 1
 
     @property
+    def identity_chain(self) -> tuple[str, ...]:
+        """Return stable volume/file-ID tokens for every held directory handle."""
+        self._ensure_open()
+        return tuple(
+            f"{handle.identity.volume_serial:016x}:{handle.identity.file_id.hex()}"
+            for handle in self._handles
+        )
+
+    @property
     def closed(self) -> bool:
         return self._closed
 

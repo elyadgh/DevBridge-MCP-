@@ -80,6 +80,11 @@ The server waits for an MCP host over STDIO. Standard output is reserved for pro
 | `read_text_file(workspace, path)` | Reads UTF-8 text files up to 1 MiB |
 | `prepare_create_file(workspace, path, content)` | Windows only; previews a new file and requests trusted local approval when opted in |
 | `commit_create_file(request_id)` | Windows only; commits one previously approved request ID, with no mutable path/content arguments |
+| `prepare_replace_file(workspace, path, content)` | Windows only; previews replacing an existing UTF-8 text file and requests approval |
+| `commit_replace_file(request_id)` | Windows only; commits one approved replacement and retains the original backup |
+| `list_replace_recovery_candidates(workspace)` | Lists unfinished replacement transactions in one authorized workspace |
+| `prepare_file_recovery(transaction_id)` | Requests separate approval for one server-classified recovery action |
+| `commit_file_recovery(request_id)` | Executes one approved recovery step; path/action arguments are not accepted |
 
 Paths are relative to a named workspace and use forward slashes between components. Absolute paths, traversal, ambiguous separators, UNC paths, Windows alternate data streams, and trailing-dot/space names are rejected. Binary files, invalid UTF-8, and files over the configured limit are not readable.
 

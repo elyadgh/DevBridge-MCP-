@@ -28,12 +28,14 @@ class ApprovalIPCError(RuntimeError):
 class ApprovalPresentation:
     """Plain-text context displayed to the user; never supplied by an MCP caller."""
     target: str
+    effect: str
     preview: str
     impact: str
 
     def __post_init__(self) -> None:
         for name, value, limit in (
             ("target", self.target, 4096),
+            ("effect", self.effect, 2048),
             ("preview", self.preview, 64 * 1024),
             ("impact", self.impact, 8192),
         ):
@@ -191,6 +193,8 @@ def _ui_payload(record: ApprovalRecord, presentation: ApprovalPresentation, nonc
         "display": {
             "operation": record.operation,
             "target": presentation.target,
+            "effect": presentation.effect,
+            "resource_fingerprint": record.resource_fingerprint,
             "workspace": record.workspace,
             "client_id": record.client_id,
             "session_id": record.session_id,
@@ -261,8 +265,12 @@ def request_trusted_approval(
                 return store.get_request(record.request_id)
             return store.decide(record.request_id, approved=False)
 
+        if process.poll() is not None:
+            raise ApprovalIPCError("The approval UI process exited before sending its decision.")
         _verify_client_pid(pipe, expected_pid=process.pid, modules=modules)
         frame = _read_one_message(pipe, modules)
+        if process.poll() is not None:
+            raise ApprovalIPCError("The approval UI process exited before verification completed.")
         _verify_client_sid(pipe, expected_sid=expected_sid, modules=modules)
         decision = verify_decision_frame(
             frame, secret=secret, expected_request_id=record.request_id,

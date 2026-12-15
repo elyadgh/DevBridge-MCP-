@@ -52,14 +52,15 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Complete Windows and Ubuntu CI for the current implementation branch (Ubuntu: 79 passed, 3 Windows-only skips; Windows: 82 passed).
 - [x] Add a manual Windows desktop smoke-test script that performs no filesystem/process operation.
 - [ ] Run the Tkinter smoke test interactively on a Windows desktop, including close-window rejection and expiry.
-- [ ] Wire the adapter into an internal approval application service; do not register an MCP approval tool.
+- [x] Wire the trusted UI adapter through the internal `ApprovalService`; do not register an MCP approval tool.
 - [x] Add a server-managed process-scoped local identity provider and enforce explicit read-only workspace grants with a default-deny policy. Per-client authentication remains deferred to Phase 4.
-- [ ] Compute resource fingerprints and previews from actual resources in the application layer.
+- [x] Compute bounded create/replace previews and resource fingerprints from actual workspace resources in the application layer (preview-only; no writes).
 - [ ] Revalidate the complete authorization and resource binding immediately before any future mutation.
 
-**Current boundary:** The protocol, Windows IPC adapter, Tkinter UI child, and internal `ApprovalService` are implemented. A process-scoped local STDIO identity provider and default-deny read-only workspace policy are now integrated with the existing read tools. This is not authenticated vendor identity or multi-client isolation. The approval service is not wired into mutations; no file mutation or process-execution tools exist. The MCP server remains read-only. Windows CI results and interactive desktop behavior must be verified before treating the approval boundary as complete.
+**Current boundary:** The protocol, Windows IPC adapter, Tkinter UI child, internal `ApprovalService`, process-scoped local STDIO identity, default-deny read-only workspace policy, and read-only preview/fingerprint services are implemented. Prepared create/replace previews can be bound to an approval record, but no mutation is executed and no new MCP tool is registered. This is not authenticated vendor identity or multi-client isolation. Fingerprints detect observed state changes but do not eliminate TOCTOU races at a future commit boundary. The interactive Windows desktop smoke test remains outstanding.
 
-### Phase 2C — Carefully scoped file operations (not implemented)
+### Phase 2C — Preview foundation implemented; mutations not implemented
+- [x] Add read-only resource fingerprinting and bounded create/replace preview generation; bind prepared material into the internal approval service.
 - [ ] Add create/edit/move operations with preview/diff and atomic replacement.
 - [ ] Add recovery/backup behavior and crash-interruption tests.
 - [ ] Add delete with separate explicit target and impact confirmation.

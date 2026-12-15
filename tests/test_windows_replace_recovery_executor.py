@@ -350,3 +350,34 @@ def test_executor_rejects_approval_from_different_client(tmp_path):
         assert journal.get(record.transaction_id).state is ReplaceState.PREPARING
     finally:
         parent.close()
+
+
+def test_executor_reconciles_backup_rename_after_crash_with_separate_approval(tmp_path):
+    root, parent, journal, record, original = setup_transaction(tmp_path)
+    try:
+        record, _stage_identity = create_ready_stage(parent, journal, record)
+        record = journal.mark_backup_preserve_pending(
+            record.transaction_id,
+            stage_identity=record.stage_identity,
+        )
+        with WindowsReplaceTarget.open_relative(parent, TARGET) as target:
+            target.rename_no_replace(parent, BACKUP)
+
+        with observe_replace_namespace(parent, record) as snapshot:
+            decision = get_decision(record, parent, snapshot)
+            assert decision.action is RecoveryAction.MARK_BACKUP_PRESERVED
+            approval = consume_recovery_approval(tmp_path, record, decision, snapshot)
+            outcome = WindowsReplaceRecoveryExecutor().execute(
+                journal, record, parent, snapshot, decision,
+                consumed_approval=approval,
+                expected_client_id=CLIENT,
+                expected_session_id=SESSION,
+                expected_policy_version=POLICY_VERSION,
+            )
+        assert outcome.resulting_state is ReplaceState.BACKUP_PRESERVED
+        assert journal.get(record.transaction_id).backup_identity == original
+        assert not (root / TARGET).exists()
+        assert (root / BACKUP).read_bytes() == OLD
+        assert (root / STAGE).read_bytes() == NEW
+    finally:
+        parent.close()

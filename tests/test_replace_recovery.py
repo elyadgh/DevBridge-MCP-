@@ -50,11 +50,12 @@ def make_record(tmp_path, state: ReplaceState):
     if state in (
         ReplaceState.STAGED, ReplaceState.READY, ReplaceState.BACKUP_PRESERVED,
         ReplaceState.PUBLISHED, ReplaceState.CLEANUP_PENDING, ReplaceState.RECOVERY_REQUIRED,
+        ReplaceState.STAGE_CLEANUP_PENDING, ReplaceState.RESTORED,
     ):
         record = journal.mark_stage_created(record.transaction_id, stage_identity=STAGE)
     if state in (
         ReplaceState.READY, ReplaceState.BACKUP_PRESERVED, ReplaceState.PUBLISHED,
-        ReplaceState.CLEANUP_PENDING,
+        ReplaceState.CLEANUP_PENDING, ReplaceState.STAGE_CLEANUP_PENDING, ReplaceState.RESTORED,
     ):
         record = journal.mark_ready(
             record.transaction_id,
@@ -71,6 +72,31 @@ def make_record(tmp_path, state: ReplaceState):
             observed_old_sha256=OLD_HASH,
             observed_old_size_bytes=len(OLD),
             target_absence_confirmed=True,
+        )
+    if state is ReplaceState.STAGE_CLEANUP_PENDING:
+        record = journal.mark_stage_cleanup_pending(
+            record.transaction_id,
+            stage_identity=STAGE,
+        )
+    if state is ReplaceState.RESTORED:
+        record = journal.mark_backup_preserved(
+            record.transaction_id,
+            backup_identity=ORIGINAL,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
+            target_absence_confirmed=True,
+        )
+        record = journal.mark_stage_cleanup_pending(
+            record.transaction_id,
+            stage_identity=STAGE,
+        )
+        record = journal.mark_restored(
+            record.transaction_id,
+            restored_target_identity=ORIGINAL,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
+            backup_absence_confirmed=True,
+            stage_absence_confirmed=True,
         )
     if state is ReplaceState.PUBLISHED:
         record = journal.mark_published(
@@ -216,7 +242,7 @@ def test_changed_original_target_content_requires_review(tmp_path):
     assert decision.action is RecoveryAction.MANUAL_REVIEW
 
 
-def test_backup_preserved_gap_can_recommend_explicit_original_restore(tmp_path):
+def test_backup_preserved_gap_with_stage_recommends_exact_stage_cleanup_first(tmp_path):
     record = make_record(tmp_path, ReplaceState.BACKUP_PRESERVED)
     decision = classify(
         record,
@@ -224,8 +250,19 @@ def test_backup_preserved_gap_can_recommend_explicit_original_restore(tmp_path):
         stage=observation(STAGE, digest=NEW_HASH, size=len(NEW)),
         backup=observation(),
     )
-    assert decision.action is RecoveryAction.RESTORE_ORIGINAL_BACKUP
+    assert decision.action is RecoveryAction.REMOVE_EXACT_STAGE
     assert decision.expected_backup_identity == ORIGINAL
+
+
+def test_backup_preserved_gap_with_stage_absent_can_recommend_original_restore(tmp_path):
+    record = make_record(tmp_path, ReplaceState.BACKUP_PRESERVED)
+    decision = classify(
+        record,
+        target=None,
+        stage=None,
+        backup=observation(),
+    )
+    assert decision.action is RecoveryAction.RESTORE_ORIGINAL_BACKUP
 
 
 def test_backup_preserved_after_publish_can_reconcile_without_replaying_rename(tmp_path):
@@ -383,3 +420,149 @@ def test_observation_requires_digest_and_size_as_a_pair():
 def test_invalid_observation_type_fails_closed():
     with pytest.raises(TypeError):
         ReplaceFileObservation(identity=object(), link_count=1)
+
+
+def test_backup_preserved_original_already_restored_can_reconcile_journal(tmp_path):
+    record = make_record(tmp_path, ReplaceState.BACKUP_PRESERVED)
+    decision = classify(
+        record,
+        target=observation(),
+        stage=None,
+        backup=None,
+    )
+    assert decision.action is RecoveryAction.MARK_RESTORED
+
+
+def test_stage_cleanup_pending_with_stage_present_retries_exact_stage_cleanup(tmp_path):
+    record = make_record(tmp_path, ReplaceState.STAGE_CLEANUP_PENDING)
+    decision = classify(
+        record,
+        target=observation(),
+        stage=observation(STAGE, digest=NEW_HASH, size=len(NEW)),
+        backup=None,
+    )
+    assert decision.action is RecoveryAction.REMOVE_EXACT_STAGE
+
+
+def test_stage_cleanup_pending_with_stage_absent_can_abort_before_backup(tmp_path):
+    record = make_record(tmp_path, ReplaceState.STAGE_CLEANUP_PENDING)
+    decision = classify(record, target=observation(), stage=None, backup=None)
+    assert decision.action is RecoveryAction.ABORT_NO_STAGE
+
+
+def test_stage_cleanup_pending_after_backup_with_stage_absent_can_restore(tmp_path):
+    journal = ReplaceTransactionJournal(tmp_path / "replace.sqlite3")
+    record = journal.create(
+        workspace="project",
+        relative_path="config/settings.txt",
+        stage_name=STAGE_NAME,
+        backup_name=BACKUP_NAME,
+        parent_identity_chain=PARENT,
+        original_identity=ORIGINAL,
+        expected_old_sha256=OLD_HASH,
+        expected_old_size_bytes=len(OLD),
+        expected_new_sha256=NEW_HASH,
+        expected_new_size_bytes=len(NEW),
+    )
+    record = journal.mark_stage_created(record.transaction_id, stage_identity=STAGE)
+    record = journal.mark_ready(
+        record.transaction_id,
+        stage_identity=STAGE,
+        observed_sha256=NEW_HASH,
+        observed_size_bytes=len(NEW),
+    )
+    record = journal.mark_backup_preserved(
+        record.transaction_id,
+        backup_identity=ORIGINAL,
+        observed_old_sha256=OLD_HASH,
+        observed_old_size_bytes=len(OLD),
+        target_absence_confirmed=True,
+    )
+    record = journal.mark_stage_cleanup_pending(record.transaction_id, stage_identity=STAGE)
+    decision = classify(
+        record,
+        target=None,
+        stage=None,
+        backup=observation(),
+    )
+    assert decision.action is RecoveryAction.RESTORE_ORIGINAL_BACKUP
+
+
+def test_restored_transaction_with_original_only_needs_no_action(tmp_path):
+    record = make_record(tmp_path, ReplaceState.RESTORED)
+    decision = classify(record, target=observation(), stage=None, backup=None)
+    assert decision.action is RecoveryAction.NO_ACTION
+
+
+def test_cleanup_pending_can_remove_exact_partial_stage_by_identity(tmp_path):
+    journal = ReplaceTransactionJournal(tmp_path / "replace.sqlite3")
+    record = journal.create(
+        workspace="project",
+        relative_path="config/settings.txt",
+        stage_name=STAGE_NAME,
+        backup_name=BACKUP_NAME,
+        parent_identity_chain=PARENT,
+        original_identity=ORIGINAL,
+        expected_old_sha256=OLD_HASH,
+        expected_old_size_bytes=len(OLD),
+        expected_new_sha256=NEW_HASH,
+        expected_new_size_bytes=len(NEW),
+    )
+    record = journal.mark_stage_created(record.transaction_id, stage_identity=STAGE)
+    record = journal.mark_stage_cleanup_pending(record.transaction_id, stage_identity=STAGE)
+    decision = classify(
+        record,
+        target=observation(),
+        stage=observation(STAGE, digest=None, size=None),
+        backup=None,
+    )
+    assert decision.action is RecoveryAction.REMOVE_EXACT_STAGE
+
+
+def test_stage_cleanup_pending_with_restored_original_reconciles_journal(tmp_path):
+    journal = ReplaceTransactionJournal(tmp_path / "replace.sqlite3")
+    record = journal.create(
+        workspace="project",
+        relative_path="config/settings.txt",
+        stage_name=STAGE_NAME,
+        backup_name=BACKUP_NAME,
+        parent_identity_chain=PARENT,
+        original_identity=ORIGINAL,
+        expected_old_sha256=OLD_HASH,
+        expected_old_size_bytes=len(OLD),
+        expected_new_sha256=NEW_HASH,
+        expected_new_size_bytes=len(NEW),
+    )
+    record = journal.mark_stage_created(record.transaction_id, stage_identity=STAGE)
+    record = journal.mark_ready(
+        record.transaction_id,
+        stage_identity=STAGE,
+        observed_sha256=NEW_HASH,
+        observed_size_bytes=len(NEW),
+    )
+    record = journal.mark_backup_preserved(
+        record.transaction_id,
+        backup_identity=ORIGINAL,
+        observed_old_sha256=OLD_HASH,
+        observed_old_size_bytes=len(OLD),
+        target_absence_confirmed=True,
+    )
+    record = journal.mark_stage_cleanup_pending(record.transaction_id, stage_identity=STAGE)
+    decision = classify(
+        record,
+        target=observation(),
+        stage=None,
+        backup=None,
+    )
+    assert decision.action is RecoveryAction.MARK_RESTORED
+
+
+def test_backup_preserved_original_restored_with_stage_remaining_cleans_exact_stage(tmp_path):
+    record = make_record(tmp_path, ReplaceState.BACKUP_PRESERVED)
+    decision = classify(
+        record,
+        target=observation(),
+        stage=observation(STAGE, digest=NEW_HASH, size=len(NEW)),
+        backup=None,
+    )
+    assert decision.action is RecoveryAction.REMOVE_EXACT_STAGE

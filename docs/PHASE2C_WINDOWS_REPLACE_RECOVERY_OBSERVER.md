@@ -2,7 +2,7 @@
 
 ## Status
 
-This component observes a replacement transaction namespace through Windows file HANDLEs. It is read-only. It is not connected to MCP, the replacement commit service, an approval workflow, or a recovery executor.
+This component observes a replacement transaction namespace through Windows file HANDLEs. It is read-only. It is not connected to MCP or the application service. A separate approval-bound recovery executor now consumes its snapshots, but the trusted recovery approval request/commit flow is not yet connected.
 
 ## Observation protocol
 
@@ -23,7 +23,7 @@ Only STATUS_OBJECT_NAME_NOT_FOUND is treated as confirmed absence. Access denied
 
 The snapshot pins each present file object and its current name by retaining a HANDLE that denies new delete sharing. The held parent directory chain must remain open for the entire observation and any subsequent reviewed operation.
 
-The observer does not provide an atomic multi-name filesystem snapshot. A file can appear at a previously absent name after the final absence check. Therefore every future executor must use handle-relative no-replace operations and revalidate the exact held object immediately before acting. In particular, restoring the original backup must fail rather than overwrite a target that appeared after observation.
+The observer does not provide an atomic multi-name filesystem snapshot. A file can appear at a previously absent name after the final absence check. Therefore the recovery executor uses handle-relative no-replace operations and revalidate the exact held object immediately before acting. In particular, restoring the original backup must fail rather than overwrite a target that appeared after observation.
 
 The observer does not itself delete, rename, restore, update the journal, or consume any approval. It does not close the caller-owned parent chain.
 
@@ -33,8 +33,7 @@ The observer hashes regular, single-link files up to 1 MiB. Larger files or file
 
 ## Remaining gates
 
-- Add adversarial Windows tests for sharing violations, reparse objects, and namespace changes around the second absence check.
-- Design a separate explicit recovery authorization, distinct from the original replace approval.
-- Implement a minimal executor that can only remove the exact stage HANDLE or restore the exact original backup to a confirmed-absent target using no-replace semantics.
+- Expand adversarial Windows tests for sharing violations, reparse objects, and namespace changes around the second absence check.
+- Connect the executor to an application service that requests and consumes a separate explicit recovery authorization, distinct from the original replace approval.
 - Add subprocess termination tests around each recovery action and journal transition.
 - Keep MCP Replace and automatic startup recovery disabled until every gate passes.

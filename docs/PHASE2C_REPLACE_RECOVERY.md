@@ -2,7 +2,7 @@
 
 ## Status
 
-The recovery classifier is a pure decision component. It is not connected to MCP, the replace adapter, approval consumption, or an executor. It does not open paths or mutate files.
+The recovery classifier is a pure decision component. It does not connect to MCP or the application service and does not open paths or mutate files. A separate approval-bound Windows executor consumes its decisions, but is not yet exposed through MCP.
 
 ## Input contract
 
@@ -22,10 +22,16 @@ Each file observation includes the exact volume/file identity, link count, repar
 |---|---|---|
 | PREPARING | Original target and old content intact; stage/backup absent | ABORT_NO_STAGE |
 | STAGED / READY | Original intact; exact journalled stage present; backup absent | REMOVE_EXACT_STAGE |
-| BACKUP_PRESERVED | Exact original backup intact; target absent | RESTORE_ORIGINAL_BACKUP |
+| BACKUP_PRESERVED | Exact original backup intact; target absent; exact stage remains | REMOVE_EXACT_STAGE first |
+| BACKUP_PRESERVED | Exact original backup intact; target and stage absent | RESTORE_ORIGINAL_BACKUP |
+| BACKUP_PRESERVED | Original target restored; exact stage remains; backup absent | REMOVE_EXACT_STAGE first |
+| BACKUP_PRESERVED | Original target restored; backup and stage absent | MARK_RESTORED |
+| STAGE_CLEANUP_PENDING | Exact stage remains | REMOVE_EXACT_STAGE |
+| STAGE_CLEANUP_PENDING | Original target intact; stage absent; no backup | ABORT_NO_STAGE |
+| STAGE_CLEANUP_PENDING | Original backup intact; target and stage absent | RESTORE_ORIGINAL_BACKUP |
 | BACKUP_PRESERVED | Exact new target and exact original backup both verified | MARK_PUBLISHED |
 | PUBLISHED | Exact new target and original backup verified; stage absent | KEEP_PUBLISHED |
-| ABORTED | Original target intact; stage/backup absent | NO_ACTION |
+| ABORTED / RESTORED | Original target intact; stage/backup absent | NO_ACTION |
 | CLEANUP_PENDING / RECOVERY_REQUIRED | Any state | MANUAL_REVIEW |
 
 The table is intentionally conservative. Missing expected identities, changed parent chains, content mismatches, unexpected names, hard links, reparse points, directories, delete-pending files, or incomplete observations result in MANUAL_REVIEW.
@@ -42,4 +48,4 @@ No decision consumes the original file-replacement approval. Recovery authorizat
 
 ## Non-goals
 
-The classifier does not prove that the caller's HANDLE observations are truthful; the future Windows observer must establish that contract. It does not implement crash recovery, cleanup, backup retention, automatic startup replay, or power-loss durability. Until a HANDLE-based executor and process-crash tests exist, all proposed actions remain recommendations only.
+The classifier does not prove that the caller's HANDLE observations are truthful; the future Windows observer must establish that contract. It does not implement crash recovery, cleanup, backup retention, automatic startup replay, or power-loss durability. A HANDLE-based executor now exists, but process-termination tests and application-service/MCP integration remain required before any recovery action is exposed.

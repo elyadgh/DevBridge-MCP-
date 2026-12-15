@@ -38,10 +38,14 @@ from devbridge.windows_native_api import (
     WindowsNativeFilesystemError,
     file_identity,
     query_handle_info,
+    validate_component,
     windows_api,
 )
 from devbridge.windows_native_fs_create import DELETE, _relative_object_attributes
 from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
+
+FILE_INFO_CLASS_DISPOSITION = 4
+FILE_INFO_CLASS_RENAME = 10
 
 class WindowsReplaceObservationError(RuntimeError):
     """The replacement namespace could not be observed completely and safely."""
@@ -55,6 +59,58 @@ class WindowsObservedReplaceFile:
     handle: int
     observation: ReplaceFileObservation
     _closed: bool = field(default=False, init=False, repr=False)
+
+    def mark_delete(self) -> None:
+        """Mark only the object represented by this exact DELETE-capable HANDLE."""
+        if self._closed:
+            raise WindowsReplaceObservationError("Observed file HANDLE is closed.")
+        kernel32, _ = windows_api()
+        disposition = ctypes.c_ubyte(1)
+        if not kernel32.SetFileInformationByHandle(
+            ctypes.c_void_p(self.handle),
+            FILE_INFO_CLASS_DISPOSITION,
+            ctypes.byref(disposition),
+            ctypes.sizeof(disposition),
+        ):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def rename_no_replace(self, parent: WindowsDirectoryChain, new_name: str) -> None:
+        """Rename this exact file HANDLE relative to a held parent; never replace a name."""
+        if self._closed:
+            raise WindowsReplaceObservationError("Observed file HANDLE is closed.")
+        parent._ensure_open()
+        if parent.identity.volume_serial != self.observation.identity.volume_serial:
+            raise WindowsReplaceObservationError("Recovery rename cannot cross volumes.")
+        from devbridge.windows_native_api import IoStatusBlock
+        validate_component(new_name)
+        filename = new_name.encode("utf-16-le", errors="strict")
+        pointer_size = ctypes.sizeof(ctypes.c_void_p)
+        root_offset = (1 + pointer_size - 1) // pointer_size * pointer_size
+        length_offset = root_offset + pointer_size
+        name_offset = length_offset + ctypes.sizeof(ctypes.c_ulong)
+        total_size = name_offset + len(filename)
+        info = ctypes.create_string_buffer(total_size)
+        ctypes.c_ubyte.from_buffer(info, 0).value = 0
+        ctypes.cast(
+            ctypes.addressof(info) + root_offset,
+            ctypes.POINTER(ctypes.c_void_p),
+        ).contents.value = parent._handles[-1]._handle
+        ctypes.c_uint32.from_buffer(info, length_offset).value = len(filename)
+        ctypes.memmove(ctypes.addressof(info) + name_offset, filename, len(filename))
+        _, ntdll = windows_api()
+        io_status = IoStatusBlock()
+        status = ntdll.NtSetInformationFile(
+            ctypes.c_void_p(self.handle),
+            ctypes.byref(io_status),
+            ctypes.cast(info, ctypes.c_void_p),
+            total_size,
+            FILE_INFO_CLASS_RENAME,
+        )
+        if status < 0:
+            raise WindowsNativeFilesystemError(
+                f"Recovery no-replace rename failed with NTSTATUS 0x{status & 0xFFFFFFFF:08X}."
+            )
+        self.name = new_name
 
     def close(self) -> None:
         if self._closed:
@@ -97,6 +153,10 @@ class WindowsReplaceRecoverySnapshot:
     @property
     def backup(self) -> ReplaceFileObservation | None:
         return self.backup_file.observation if self.backup_file is not None else None
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
 
     def close(self) -> None:
         if self._closed:

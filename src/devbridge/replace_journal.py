@@ -45,7 +45,9 @@ class ReplaceState(StrEnum):
     STAGED = "staged"
     READY = "ready"
     BACKUP_PRESERVED = "backup_preserved"
+    STAGE_CLEANUP_PENDING = "stage_cleanup_pending"
     PUBLISHED = "published"
+    RESTORED = "restored"
     CLEANUP_PENDING = "cleanup_pending"
     ABORTED = "aborted"
     RECOVERY_REQUIRED = "recovery_required"
@@ -140,8 +142,8 @@ class ReplaceTransactionJournal:
 
     _ACTIVE = (
         ReplaceState.PREPARING, ReplaceState.STAGED, ReplaceState.READY,
-        ReplaceState.BACKUP_PRESERVED, ReplaceState.CLEANUP_PENDING,
-        ReplaceState.RECOVERY_REQUIRED,
+        ReplaceState.BACKUP_PRESERVED, ReplaceState.STAGE_CLEANUP_PENDING,
+        ReplaceState.CLEANUP_PENDING, ReplaceState.RECOVERY_REQUIRED,
     )
 
     def __init__(self, database_path: str | os.PathLike[str], *, clock: Callable[[], float] = time.time):
@@ -302,7 +304,8 @@ class ReplaceTransactionJournal:
             if stage is not None and stage == original:
                 raise ValueError("stage identity cannot equal the original target identity")
             if state in (ReplaceState.STAGED, ReplaceState.READY, ReplaceState.BACKUP_PRESERVED,
-                         ReplaceState.PUBLISHED, ReplaceState.CLEANUP_PENDING) and stage is None:
+                         ReplaceState.STAGE_CLEANUP_PENDING, ReplaceState.PUBLISHED,
+                         ReplaceState.CLEANUP_PENDING) and stage is None:
                 raise ValueError("state requires stage identity")
             if backup is not None and backup != original:
                 raise ValueError("backup identity must always equal the exact original target identity")
@@ -310,10 +313,12 @@ class ReplaceTransactionJournal:
                          ReplaceState.CLEANUP_PENDING) and backup is None:
                 raise ValueError("state requires exact original backup identity")
             if state in (ReplaceState.PREPARING, ReplaceState.STAGED, ReplaceState.READY,
-                         ReplaceState.ABORTED) and backup is not None:
-                raise ValueError("backup identity is impossible before backup preservation")
-            if state is ReplaceState.PREPARING and stage is not None:
-                raise ValueError("PREPARING cannot contain a stage identity")
+                         ReplaceState.ABORTED, ReplaceState.RESTORED) and backup is not None:
+                raise ValueError("backup identity is impossible in this state")
+            if state in (ReplaceState.PREPARING, ReplaceState.RESTORED) and stage is not None:
+                raise ValueError("This state cannot contain a stage identity")
+            if state is ReplaceState.RESTORED and (stage is not None or backup is not None):
+                raise ValueError("RESTORED must have no remaining stage or backup identity")
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             raise ReplaceJournalError("Replace journal record is corrupt; recovery must stop.") from exc
         return ReplaceTransaction(
@@ -394,8 +399,8 @@ class ReplaceTransactionJournal:
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_ACTIVE:
             raise ValueError("limit is outside the supported range.")
         states = (ReplaceState.PREPARING, ReplaceState.STAGED, ReplaceState.READY,
-                  ReplaceState.BACKUP_PRESERVED, ReplaceState.CLEANUP_PENDING,
-                  ReplaceState.RECOVERY_REQUIRED)
+                  ReplaceState.BACKUP_PRESERVED, ReplaceState.STAGE_CLEANUP_PENDING,
+                  ReplaceState.CLEANUP_PENDING, ReplaceState.RECOVERY_REQUIRED)
         db = self._connect()
         try:
             rows = db.execute(
@@ -474,6 +479,60 @@ class ReplaceTransactionJournal:
             "published_target_verified", {"recovery_reason": None},
         )
 
+    def mark_stage_cleanup_pending(self, transaction_id: str, *, stage_identity: CreateFileIdentity):
+        _identity(stage_identity, "stage_identity", required=True)
+        record = self.get(transaction_id)
+        if record.state not in (
+            ReplaceState.STAGED, ReplaceState.READY, ReplaceState.BACKUP_PRESERVED
+        ):
+            raise ReplaceJournalConflict("Only STAGED, READY or BACKUP_PRESERVED can enter stage cleanup.")
+        if stage_identity != record.stage_identity:
+            raise ReplaceJournalConflict("Cleanup intent must bind the exact journalled stage identity.")
+        return self._transition(
+            transaction_id,
+            (record.state,),
+            ReplaceState.STAGE_CLEANUP_PENDING,
+            "exact_stage_cleanup_authorized",
+            {"recovery_reason": None},
+        )
+
+    def mark_restored(
+        self,
+        transaction_id: str,
+        *,
+        restored_target_identity: CreateFileIdentity,
+        observed_old_sha256: str,
+        observed_old_size_bytes: int,
+        backup_absence_confirmed: bool,
+        stage_absence_confirmed: bool,
+    ):
+        _identity(restored_target_identity, "restored_target_identity", required=True)
+        _digest_size(observed_old_sha256, observed_old_size_bytes, "observed restored content")
+        record = self.get(transaction_id)
+        if record.state not in (ReplaceState.BACKUP_PRESERVED, ReplaceState.STAGE_CLEANUP_PENDING):
+            raise ReplaceJournalConflict("Only BACKUP_PRESERVED or STAGE_CLEANUP_PENDING can become RESTORED.")
+        if restored_target_identity != record.original_identity:
+            raise ReplaceJournalConflict("Restored target is not the exact original file identity.")
+        if (observed_old_sha256, observed_old_size_bytes) != (
+            record.expected_old_sha256, record.expected_old_size_bytes
+        ):
+            raise ReplaceJournalConflict("Restored target content differs from the original.")
+        if backup_absence_confirmed is not True or stage_absence_confirmed is not True:
+            raise ValueError("Both backup and stage absence must be confirmed before RESTORED.")
+        return self._transition(
+            transaction_id,
+            (record.state,),
+            ReplaceState.RESTORED,
+            "original_restored_and_verified",
+            {
+                "stage_volume": None,
+                "stage_file_id": None,
+                "backup_volume": None,
+                "backup_file_id": None,
+                "recovery_reason": None,
+            },
+        )
+
     def mark_cleanup_pending(self, transaction_id: str):
         record = self.get(transaction_id)
         if record.state is not ReplaceState.PUBLISHED:
@@ -503,9 +562,11 @@ class ReplaceTransactionJournal:
             if stage_cleanup_identity is not None or stage_absence_confirmed:
                 raise ValueError("PREPARING cannot have a stage cleanup identity or stage absence claim.")
             expected = (ReplaceState.PREPARING,)
-        elif record.state in (ReplaceState.STAGED, ReplaceState.READY):
+        elif record.state in (ReplaceState.STAGED, ReplaceState.READY, ReplaceState.STAGE_CLEANUP_PENDING):
             if original_identity != record.original_identity:
                 raise ReplaceJournalConflict("Original target identity changed.")
+            if record.backup_identity is not None:
+                raise ReplaceJournalConflict("A transaction with a preserved backup cannot be aborted.")
             if stage_cleanup_identity != record.stage_identity:
                 raise ReplaceJournalConflict("Abort requires cleanup of the exact staged HANDLE.")
             if stage_absence_confirmed is not True:

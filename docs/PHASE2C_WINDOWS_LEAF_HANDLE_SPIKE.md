@@ -71,4 +71,4 @@ Policy enforced by the method:
 
 This share-mode policy improves consistency for ordinary Win32 file opens but is not a snapshot guarantee. It does not prove immutability against every pre-existing mapped section, filesystem filter, kernel component, or storage fault. The API returns bytes only; strict UTF-8 decoding belongs in a higher application layer and is not wired to MCP.
 
-Windows CI must validate the native `NtReadFile` call and sharing behavior. Linux validates portable parsing only. No content-read MCP tool, approval integration, or mutation is added.
+PR #17 CI completed successfully: Windows / Python 3.12 reported 196 passed; Ubuntu reported 168 passed and 28 Windows-only skips. The Windows run validates the native `NtReadFile` call and ordinary sharing behavior on the hosted runner; Linux validates portable parsing only. This is not a manual desktop test or a universal snapshot guarantee. No content-read MCP tool, approval integration, or mutation is added.

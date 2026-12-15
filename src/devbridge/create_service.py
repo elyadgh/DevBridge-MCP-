@@ -134,6 +134,14 @@ class CreateApplicationService:
         )
 
         with self._lock:
+            now = self._clock()
+            expired_ids = [
+                request_id
+                for request_id, entry in self._approved.items()
+                if now >= entry.expires_at
+            ]
+            for expired_id in expired_ids:
+                del self._approved[expired_id]
             if len(self._approved) + self._approval_slots_in_flight >= MAX_APPROVED_PREVIEWS:
                 raise DomainError(
                     ErrorCode.RESOURCE_LIMIT,

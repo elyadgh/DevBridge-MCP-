@@ -56,10 +56,31 @@ class ApprovalRecord:
     decision_at: float | None
 
 
+def _validate_json_value(value: object) -> None:
+    if value is None or isinstance(value, (str, bool, int)):
+        return
+    if isinstance(value, float):
+        if not __import__("math").isfinite(value):
+            raise ValueError("Operation arguments must contain only finite JSON numbers.")
+        return
+    if isinstance(value, list):
+        for item in value:
+            _validate_json_value(item)
+        return
+    if isinstance(value, dict):
+        if any(not isinstance(key, str) for key in value):
+            raise ValueError("JSON object keys must be strings.")
+        for item in value.values():
+            _validate_json_value(item)
+        return
+    raise ValueError("Operation arguments must contain only JSON values.")
+
+
 def canonicalize_arguments(arguments: dict[str, object]) -> str:
     """Return deterministic JSON for an exact operation-argument binding."""
     if not isinstance(arguments, dict):
         raise ValueError("Operation arguments must be a JSON object.")
+    _validate_json_value(arguments)
     try:
         encoded = json.dumps(
             arguments,
@@ -213,13 +234,17 @@ class ApprovalStore:
     def _record(row: sqlite3.Row) -> ApprovalRecord:
         try:
             arguments = json.loads(row["arguments_json"])
-        except (TypeError, json.JSONDecodeError) as exc:
+        except (TypeError, json.JSONDecodeError, ValueError) as exc:
             raise ApprovalStoreError("Approval record is corrupt; refusing to use it.") from exc
         if not isinstance(arguments, dict):
             raise ApprovalStoreError("Approval arguments are corrupt; refusing to use them.")
+        try:
+            state = ApprovalState(row["state"])
+        except ValueError as exc:
+            raise ApprovalStoreError("Approval state is corrupt; refusing to use it.") from exc
         return ApprovalRecord(
             request_id=row["request_id"],
-            state=ApprovalState(row["state"]),
+            state=state,
             client_id=row["client_id"],
             session_id=row["session_id"],
             workspace=row["workspace"],
@@ -303,7 +328,10 @@ class ApprovalStore:
                 ).fetchone()
                 if row is None:
                     raise ApprovalConflict("Approval request does not exist.")
-                state = ApprovalState(row["state"])
+                try:
+                    state = ApprovalState(row["state"])
+                except ValueError as exc:
+                    raise ApprovalStoreError("Approval state is corrupt; refusing to use it.") from exc
                 if state in (ApprovalState.PENDING, ApprovalState.APPROVED) and now >= row["expires_at"]:
                     connection.execute(
                         "UPDATE approvals SET state = ?, decision_at = ?, decision_reason = ? "
@@ -473,13 +501,15 @@ class ApprovalStore:
 
     def audit_events(self, request_id: str) -> list[dict[str, object]]:
         self._require_text(request_id, "request_id", 128)
+        connection = self._connect()
         try:
-            with self._connect() as connection:
-                rows = connection.execute(
-                    "SELECT event, state, occurred_at, detail FROM approval_audit "
-                    "WHERE request_id = ? ORDER BY id",
-                    (request_id,),
-                ).fetchall()
+            rows = connection.execute(
+                "SELECT event, state, occurred_at, detail FROM approval_audit "
+                "WHERE request_id = ? ORDER BY id",
+                (request_id,),
+            ).fetchall()
             return [dict(row) for row in rows]
         except sqlite3.Error as exc:
             raise ApprovalStoreError("Could not read approval audit events.") from exc
+        finally:
+            connection.close()

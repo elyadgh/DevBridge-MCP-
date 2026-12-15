@@ -17,6 +17,7 @@ from devbridge.file_preview import FilePreviewService
 from devbridge.identity import LocalIdentityProvider
 from devbridge.resource_fingerprint import ResourceFingerprintService
 from devbridge.workspaces import Workspace, WorkspaceRegistry
+from devbridge.windows_native_api import WindowsFileIdentity
 
 
 PARENT_CHAIN = ("0000000000000001:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",)
@@ -38,6 +39,7 @@ class FakeJournalledAdapter:
         )
         journal.mark_published(transaction_id, published_identity=identity)
         return SimpleNamespace(
+            identity=WindowsFileIdentity(1, bytes.fromhex("b" * 32)),
             size_bytes=len(content),
             sha256=hashlib.sha256(content).hexdigest(),
         )

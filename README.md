@@ -115,6 +115,7 @@ The script uses a temporary SQLite database and exercises Approve, Reject, and w
 - [Phase 2B trusted approval UI/IPC design](docs/PHASE2B_TRUSTED_APPROVAL_UI.md)
 - [Windows handle-relative filesystem adapter design](docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md)
 - [Windows create-only staged publication spike](docs/PHASE2C_WINDOWS_CREATE_ONLY_STAGED_PUBLICATION.md)
+- [Create transaction journal and recovery classification](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.md)
 
 ## High-level roadmap
 

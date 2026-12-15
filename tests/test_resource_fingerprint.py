@@ -91,3 +91,40 @@ def test_missing_parent_is_not_created(tmp_path):
     with pytest.raises(DomainError):
         service.inspect_file("project", "missing/new.txt", policy_version="p", allow_missing=True)
     assert not (tmp_path / "missing").exists()
+
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows native parent HANDLE identity test")
+def test_windows_snapshot_binds_the_held_parent_identity_chain(tmp_path):
+    (tmp_path / "src").mkdir()
+    service = service_for(tmp_path)
+
+    first = service.inspect_file(
+        "project", "src/new.py", policy_version="p", allow_missing=True
+    )
+    second = service.inspect_file(
+        "project", "src/new.py", policy_version="p", allow_missing=True
+    )
+
+    assert len(first.parent_handle_identities) >= 3  # volume root, workspace root, src
+    assert first.parent_handle_identities == second.parent_handle_identities
+    assert first.fingerprint == second.fingerprint
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows native parent HANDLE identity test")
+def test_windows_parent_replacement_changes_the_approval_fingerprint(tmp_path):
+    parent = tmp_path / "src"
+    parent.mkdir()
+    service = service_for(tmp_path)
+
+    before = service.inspect_file(
+        "project", "src/new.py", policy_version="p", allow_missing=True
+    )
+    parent.rename(tmp_path / "src-held")
+    parent.mkdir()
+    after = service.inspect_file(
+        "project", "src/new.py", policy_version="p", allow_missing=True
+    )
+
+    assert before.parent_handle_identities != after.parent_handle_identities
+    assert before.fingerprint != after.fingerprint

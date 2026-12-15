@@ -55,11 +55,13 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Wire the trusted UI adapter through the internal `ApprovalService`; do not register an MCP approval tool.
 - [x] Add a server-managed process-scoped local identity provider and enforce explicit read-only workspace grants with a default-deny policy. Per-client authentication remains deferred to Phase 4.
 - [x] Compute bounded create/replace previews and resource fingerprints from actual workspace resources in the application layer (preview-only; no writes).
-- [ ] Revalidate the complete authorization and resource binding immediately before any future mutation.
+- [x] Add a platform-independent pre-commit gate that revalidates identity, workspace authorization, policy version, and resource fingerprint, then consumes the exact approval. This is not race-free filesystem commit protection.
 
 **Current boundary:** The protocol, Windows IPC adapter, Tkinter UI child, internal `ApprovalService`, process-scoped local STDIO identity, default-deny read-only workspace policy, and read-only preview/fingerprint services are implemented. Prepared create/replace previews can be bound to an approval record, but no mutation is executed and no new MCP tool is registered. This is not authenticated vendor identity or multi-client isolation. Fingerprints detect observed state changes but do not eliminate TOCTOU races at a future commit boundary. The interactive Windows desktop smoke test remains outstanding.
 
-### Phase 2C — Preview foundation implemented; mutations not implemented
+### Phase 2C — Preview and pre-commit validation implemented; mutations not implemented
+- [x] Add commit-time authorization/policy/resource revalidation and exact approval consumption.
+- [ ] Implement handle-relative filesystem adapters and crash-safe create/replace operations.
 - [x] Add read-only resource fingerprinting and bounded create/replace preview generation; bind prepared material into the internal approval service.
 - [ ] Add create/edit/move operations with preview/diff and atomic replacement.
 - [ ] Add recovery/backup behavior and crash-interruption tests.

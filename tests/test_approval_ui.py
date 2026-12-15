@@ -68,7 +68,7 @@ def test_rejects_oversized_payload(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_rejects_non_finite_expiry(monkeypatch: pytest.MonkeyPatch) -> None:
     payload = make_payload()
     payload["expires_at"] = float("inf")
-    with pytest.raises(ValueError, match="expiry"):
+    with pytest.raises(ValueError, match="Non-finite"):
         read_payload(monkeypatch, json.dumps(payload).encode())
 
 

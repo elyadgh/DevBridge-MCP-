@@ -13,9 +13,9 @@ from devbridge.windows_native_fs_resolver import (
 @pytest.mark.parametrize(
     ("path", "expected_root", "expected_parts"),
     [
-        ("C:\\\\", "C:\\\\", ()),
-        (r"C:\\Users\\dev\\repo", "C:\\\\", ("Users", "dev", "repo")),
-        ("D:\\\\work\\\\project\\\\", "D:\\\\", ("work", "project")),
+        ("C:\\", "C:\\", ()),
+        (r"C:\Users\dev\repo", "C:\\", ("Users", "dev", "repo")),
+        ("D:\\work\\project\\", "D:\\", ("work", "project")),
     ],
 )
 def test_parses_plain_absolute_drive_paths(path, expected_root, expected_parts):
@@ -26,17 +26,17 @@ def test_parses_plain_absolute_drive_paths(path, expected_root, expected_parts):
     "path",
     [
         "",
-        "relative\\\\repo",
-        r"C:relative\\repo",
-        r"\\\\server\\\\share\\\\repo",
-        r"\\\\?\\\\C:\\\\repo",
-        r"\\\\.\\\\C:\\\\repo",
+        "relative\\repo",
+        r"C:relative\repo",
+        r"\\server\share\repo",
+        r"\\?\C:\repo",
+        r"\\.\C:\repo",
         "C:/repo",
-        r"C:\\\\one\\\\\\\\two",
-        r"C:\\\\one\\\\..\\\\two",
-        r"C:\\\\one\\\\.\\\\two",
-        r"C:\\\\one\\\\file:stream",
-        r"C:\\\\one\\\\CON.txt",
+        r"C:\one\\two",
+        r"C:\one\..\two",
+        r"C:\one\.\two",
+        r"C:\one\file:stream",
+        r"C:\one\CON.txt",
     ],
 )
 def test_rejects_noncanonical_or_unsafe_root_paths(path):

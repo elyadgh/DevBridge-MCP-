@@ -196,3 +196,16 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Validate the final PR on Windows and Ubuntu CI before merge.
 
 **Current boundary:** This is an internal refactor and ABI guard only. It adds no MCP tool, no UTF-8 service, no approval integration, and no file mutation. The native filesystem spike remains experimental and Windows-only.
+
+
+### PR #19 — Authorized bounded UTF-8 text-read application service
+
+- [x] Add a transport-independent text-read service that requires the server-owned request context and an explicit `FILE_READ` workspace grant before filesystem access.
+- [x] Add a Windows reader that opens the workspace through held directory handles and reads the same leaf HANDLE using bounded `NtReadFile` calls.
+- [x] Add a portable descriptor-based reader for Linux CI and development; it is not the Windows security boundary.
+- [x] Enforce 1 MiB encoded size, 64 KiB native read chunks, strict UTF-8, NUL rejection, and an independent decoded-character limit.
+- [x] Reject short Windows reads instead of returning partial text as success.
+- [ ] Validate Windows and Ubuntu CI before merge.
+- [ ] Review the Windows reader against manual desktop behavior before MCP registration.
+
+**Boundary:** no MCP tool registration, no file mutation, no approval consumption, and no remote transport in this PR.

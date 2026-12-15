@@ -247,8 +247,6 @@ def test_abort_is_not_allowed_after_original_backup_was_moved(tmp_path):
             original_identity=ORIGINAL,
             observed_old_sha256=OLD_HASH,
             observed_old_size_bytes=len(OLD),
-            observed_old_sha256=OLD_HASH,
-            observed_old_size_bytes=len(OLD),
             stage_cleanup_identity=STAGE,
         )
     assert journal.get(record.transaction_id).state is ReplaceState.BACKUP_PRESERVED
@@ -272,6 +270,7 @@ def test_prepublication_abort_requires_exact_original_and_exact_stage_cleanup(tm
         observed_old_sha256=OLD_HASH,
         observed_old_size_bytes=len(OLD),
         stage_cleanup_identity=STAGE,
+        stage_absence_confirmed=True,
     )
     assert aborted.state is ReplaceState.ABORTED
     assert aborted.stage_identity == STAGE

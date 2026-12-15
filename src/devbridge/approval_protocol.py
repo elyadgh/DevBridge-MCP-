@@ -77,7 +77,7 @@ def sign_decision(
     _require_secret(secret)
     request_id = _require_field(request_id, "request_id")
     nonce = _require_field(nonce, "nonce")
-    if decision not in _DECISIONS:
+    if not isinstance(decision, str) or decision not in _DECISIONS:
         raise DecisionProtocolError("The decision must be approve or reject.")
 
     payload = _canonical_payload(

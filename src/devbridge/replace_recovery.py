@@ -248,9 +248,14 @@ def classify_replace_recovery(
         if backup is None:
             if (
                 target_is_original
-                and stage is None
                 and _matches_content(target, record.expected_old_sha256, record.expected_old_size_bytes)
             ):
+                if stage is not None:
+                    return RecoveryDecision(
+                        RecoveryAction.REMOVE_EXACT_STAGE,
+                        "The original is restored; remove only the exact remaining stage before journal reconciliation.",
+                        record.original_identity, record.stage_identity, record.backup_identity,
+                    )
                 return RecoveryDecision(
                     RecoveryAction.MARK_RESTORED,
                     "The exact original is back at the target name and the backup/stage names are absent; reconcile the journal only.",

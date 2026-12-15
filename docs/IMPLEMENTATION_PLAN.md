@@ -47,6 +47,7 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Implement the platform-independent versioned HMAC decision protocol and strict frame validation.
 - [x] Add a Windows-first named-pipe adapter with explicit current-user/SYSTEM DACL, one instance, message mode, remote-client rejection flag, launched-child PID check, and impersonated SID check.
 - [x] Add a separate Tkinter child UI with explicit Approve/Reject controls, expiry countdown, plain-text operation details, and close-window rejection behavior.
+- [x] Add an internal `ApprovalService` that persists exact request bindings and invokes the trusted UI adapter.
 - [x] Add Windows-only real named-pipe integration tests for DACL, PID, and SID checks.
 - [ ] Complete Windows and Ubuntu CI for the current implementation branch.
 - [ ] Exercise the Tkinter UI interactively on a Windows desktop, including close-window rejection and expiry.

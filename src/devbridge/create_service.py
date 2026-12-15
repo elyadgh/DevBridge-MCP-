@@ -141,6 +141,7 @@ class CreateApplicationService:
             self._approval_slots_in_flight += 1
 
         record: ApprovalRecord | None = None
+        binding_valid = False
         try:
             record = self._approval_service.request_prepared(
                 context=context,
@@ -153,10 +154,16 @@ class CreateApplicationService:
                 or record.operation != "file.create"
             ):
                 raise CreateApplicationError("Approval result does not match the server-owned create request.")
+            binding_valid = True
         finally:
             with self._lock:
                 self._approval_slots_in_flight -= 1
-                if record is not None and record.state is ApprovalState.APPROVED:
+                if (
+                    not self._closed
+                    and binding_valid
+                    and record is not None
+                    and record.state is ApprovalState.APPROVED
+                ):
                     self._approved[record.request_id] = _ApprovedPreview(
                         prepared=prepared,
                         client_id=context.client_id,

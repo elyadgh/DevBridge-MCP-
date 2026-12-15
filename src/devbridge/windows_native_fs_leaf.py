@@ -16,7 +16,8 @@ from devbridge.windows_native_api import (
     FILE_INFO_CLASS_STANDARD,
     FILE_OPEN,
     FILE_OPEN_REPARSE_POINT,
-        FILE_SHARE_READ,
+    FILE_READ_ATTRIBUTES,
+    FILE_SHARE_READ,
     FILE_SYNCHRONOUS_IO_NONALERT,
     OBJ_CASE_INSENSITIVE,
     SYNCHRONIZE,
@@ -235,7 +236,7 @@ class WindowsOpenedFile:
     def close(self) -> None:
         if self._closed:
             return
-        kernel32, _ = _windows_api()
+        kernel32, _ = windows_api()
         handle, self._handle = self._handle, 0
         self._closed = True
         if not kernel32.CloseHandle(ctypes.c_void_p(handle)):

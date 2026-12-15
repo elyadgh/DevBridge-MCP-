@@ -2,7 +2,8 @@
 
 This module resolves a configured local NTFS workspace path from the volume root.
 Every directory component is opened relative to the previously held directory handle.
-It is read-only and is not connected to MCP or any mutation service.
+It is read-only unless a caller explicitly requests non-delete-sharing directory
+anchors for a short, bounded operation. It is not connected to MCP mutations.
 """
 from __future__ import annotations
 
@@ -77,8 +78,6 @@ def _parse_absolute_local_path(path: str | os.PathLike[str]) -> tuple[str, tuple
     if len(drive) != 2 or drive[1] != ":" or not tail.startswith("\\"):
         raise ValueError("Drive-relative, UNC and device paths are forbidden.")
 
-    # Remove one optional trailing separator, but do not normalize or collapse
-    # repeated separators: ambiguous/empty components must be rejected.
     if tail.endswith("\\"):
         tail = tail[:-1]
     if tail == "\\" or tail == "":
@@ -99,21 +98,31 @@ class WindowsDirectoryChain:
     volume: WindowsVolumeProfile
     _handles: list[WindowsDirectoryHandle] = field(repr=False)
     list_access: bool = False
+    deny_delete_share: bool = False
     _closed: bool = field(default=False, init=False, repr=False)
 
     @classmethod
     def open_workspace_root(
-        cls, path: str | os.PathLike[str], *, list_access: bool = False
+        cls,
+        path: str | os.PathLike[str],
+        *,
+        list_access: bool = False,
+        deny_delete_share: bool = False,
     ) -> "WindowsDirectoryChain":
         drive_root, components = _parse_absolute_local_path(path)
         volume = _inspect_volume(drive_root)
         handles: list[WindowsDirectoryHandle] = []
         try:
+            # The volume-root handle is an anchor, not a renameable workspace path.
             current = WindowsDirectoryHandle.open_root(drive_root, list_access=list_access)
             handles.append(current)
             expected_volume = current.identity.volume_serial
             for component in components:
-                child = current.open_child_directory(component, list_access=list_access)
+                child = current.open_child_directory(
+                    component,
+                    list_access=list_access,
+                    deny_delete_share=deny_delete_share,
+                )
                 try:
                     if child.identity.volume_serial != expected_volume:
                         raise WindowsNativeFilesystemError(
@@ -127,7 +136,12 @@ class WindowsDirectoryChain:
                     raise
                 handles.append(child)
                 current = child
-            return cls(volume=volume, _handles=handles, list_access=list_access)
+            return cls(
+                volume=volume,
+                _handles=handles,
+                list_access=list_access,
+                deny_delete_share=deny_delete_share,
+            )
         except BaseException:
             for handle in reversed(handles):
                 try:
@@ -164,7 +178,9 @@ class WindowsDirectoryChain:
         self._ensure_open()
         validate_component(component)
         child = self._handles[-1].open_child_directory(
-            component, list_access=self.list_access
+            component,
+            list_access=self.list_access,
+            deny_delete_share=self.deny_delete_share,
         )
         try:
             if child.identity.volume_serial != self._handles[0].identity.volume_serial:

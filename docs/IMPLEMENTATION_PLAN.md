@@ -51,13 +51,13 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Add Windows-only real named-pipe integration tests for DACL, PID, and SID checks.
 - [x] Complete Windows and Ubuntu CI for the current implementation branch (Ubuntu: 79 passed, 3 Windows-only skips; Windows: 82 passed).
 - [x] Add a manual Windows desktop smoke-test script that performs no filesystem/process operation.
-- [ ] Run the Tkinter smoke test interactively on a Windows desktop, including close-window rejection and expiry.
+- [x] User reports completing the Tkinter smoke test interactively on Windows, including the decision paths; this remains user-reported and has not been independently observed in CI.
 - [x] Wire the trusted UI adapter through the internal `ApprovalService`; do not register an MCP approval tool.
 - [x] Add a server-managed process-scoped local identity provider and enforce explicit read-only workspace grants with a default-deny policy. Per-client authentication remains deferred to Phase 4.
 - [x] Compute bounded create/replace previews and resource fingerprints from actual workspace resources in the application layer (preview-only; no writes).
 - [x] Add a platform-independent pre-commit gate that revalidates identity, workspace authorization, policy version, and resource fingerprint, then consumes the exact approval. This is not race-free filesystem commit protection.
 
-**Current boundary:** The protocol, Windows IPC adapter, Tkinter UI child, internal `ApprovalService`, process-scoped local STDIO identity, default-deny read-only workspace policy, and read-only preview/fingerprint services are implemented. Prepared create/replace previews can be bound to an approval record, but no mutation is executed and no new MCP tool is registered. This is not authenticated vendor identity or multi-client isolation. Fingerprints detect observed state changes but do not eliminate TOCTOU races at a future commit boundary. The interactive Windows desktop smoke test remains outstanding.
+**Current boundary:** The protocol, Windows IPC adapter, Tkinter UI child, internal `ApprovalService`, process-scoped local STDIO identity, default-deny read-only workspace policy, and read-only preview/fingerprint services are implemented. Prepared create/replace previews can be bound to an approval record, but no mutation is executed and no new MCP tool is registered. This is not authenticated vendor identity or multi-client isolation. Fingerprints detect observed state changes but do not eliminate TOCTOU races at a future commit boundary. The user reports completing the interactive Windows desktop smoke test; this is user-reported and has not been independently observed in CI.
 
 ### Phase 2C — Windows native-handle spike in progress; mutations remain disabled
 
@@ -67,18 +67,18 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Add an isolated, read-only Windows native API spike for one-component relative directory opens, handle-derived file IDs, reparse rejection and deterministic handle closure.
 - [x] Validate the native spike in Windows CI and inspect actual Windows results; PR #15 CI: Windows 184 passed; Ubuntu 168 passed, 16 Windows-only skips.
 - [x] Add a read-only held-handle workspace-root component walker and fixed-NTFS profile gate (PR #14; isolated, not wired into MCP).
-- [x] Route Windows directory listing through NtQueryDirectoryFile on a held directory HANDLE and classify each child through a relative open with FILE_OPEN_REPARSE_POINT (PR #21; CI passed, merge pending).
+- [x] Route Windows directory listing through NtQueryDirectoryFile on a held directory HANDLE and classify each child through a relative open with FILE_OPEN_REPARSE_POINT (PR #21 merged; post-merge Windows and Ubuntu CI succeeded).
 - [x] Add handle-relative leaf-file opening and regular-file hard-link checks (PR #15; read-only and isolated from MCP).
 - [x] Validate deterministic adversarial parent-directory replacement and reparse-point swap regressions added in PR #16 (Windows CI: 187 passed; Ubuntu: 168 passed, 19 Windows-only skips).
 - [x] Add deterministic directory-path replacement and held-read-handle hard-link topology regressions (PR #22; Windows CI: 237 passed, 1 skipped; Ubuntu: 205 passed, 33 skipped). PR #22 merged to main; post-merge Windows and Ubuntu CI both succeeded.
-- [ ] Bind create previews to the exact Windows parent-directory HANDLE identity chain and revalidate it before any create publication (PR #23 in progress).
+- [x] Bind create previews to the exact Windows parent-directory HANDLE identity chain and revalidate it before any create publication (PR #23 merged; Windows and Ubuntu CI succeeded).
 - [ ] Resolve and test the exact replacement-target pinning strategy (including sharing/oplock behavior); if not proven, keep replace disabled.
-- [ ] Validate create-only exclusive staging/publication and process-crash recovery.
+- [ ] Complete process-crash recovery, orphan-stage reconciliation, and interruption tests before MCP create integration.
 - [ ] Add recovery/backup behavior and crash-interruption tests with precisely scoped durability claims.
-- [ ] Run the trusted approval UI smoke test on an interactive Windows desktop.
+- [x] User reports completing the trusted approval UI smoke test on an interactive Windows desktop; this is user-reported, not independently verified by CI.
 - [ ] Keep all mutation tools disabled until every relevant security gate passes.
 
-**Current boundary:** Windows MCP text reads and directory listings now use the handle-relative workspace resolver on the supported local fixed NTFS profile. Directory names are enumerated with NtQueryDirectoryFile against the held directory HANDLE; each child is opened relative to that same parent handle with FILE_OPEN_REPARSE_POINT for metadata classification. FILE_LIST_DIRECTORY access is requested only for the listing operation; text reads retain the narrower directory access mask. The portable non-Windows listing path remains path/scandir based and does not provide the same handle-relative guarantee. No file mutation, process execution, or remote transport is enabled. PR #21 adds native directory-listing integration and parser tests; CI passed (Windows: 235 passed, 1 skipped; Ubuntu: 205 passed, 31 skipped). PR #22 adds deterministic Windows regressions for directory-path replacement during listing and hard-link topology changes while a read HANDLE is held; CI passed (Windows: 237 passed, 1 skipped; Ubuntu: 205 passed, 33 skipped). The user reports completing the manual Windows smoke tests. Randomized/concurrent race stress remains outstanding; see the latest PR checkpoints for user-reported manual validation. See docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md and docs/PHASE2C_WINDOWS_HANDLE_DIRECTORY_LISTING.md.
+**Current boundary:** Windows MCP text reads and directory listings now use the handle-relative workspace resolver on the supported local fixed NTFS profile. Directory names are enumerated with NtQueryDirectoryFile against the held directory HANDLE; each child is opened relative to that same parent handle with FILE_OPEN_REPARSE_POINT for metadata classification. FILE_LIST_DIRECTORY access is requested only for the listing operation; text reads retain the narrower directory access mask. The portable non-Windows listing path remains path/scandir based and does not provide the same handle-relative guarantee. No file mutation, process execution, or remote transport is enabled. PR #21 adds native directory-listing integration and parser tests; its post-merge Windows and Ubuntu CI succeeded. PR #22 adds deterministic Windows regressions for directory-path replacement during listing and hard-link topology changes while a read HANDLE is held; its PR CI and post-merge main CI succeeded. The user reports completing the manual Windows smoke tests. Randomized/concurrent race stress remains outstanding; see the latest PR checkpoints for user-reported manual validation. See docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md and docs/PHASE2C_WINDOWS_HANDLE_DIRECTORY_LISTING.md.
 
 Acceptance: AI cannot approve its own request; replayed, expired, altered, cross-session, or stale approvals are rejected; mutations require valid trusted-user approval; the filesystem commit must be anchored to held directory/object handles; interrupted writes do not silently corrupt files; unsupported semantics fail closed.
 
@@ -214,3 +214,20 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Review the Windows reader against manual desktop behavior before MCP registration.
 
 **Boundary:** no MCP tool registration, no file mutation, no approval consumption, and no remote transport in this PR.
+
+
+### PR #25 — Windows create-only staged publication (isolated adapter)
+
+- [x] Add an isolated create-only adapter for local fixed NTFS using a held parent HANDLE chain.
+- [x] Bind commit to the exact parent identity chain produced by the PR #23 preview binding.
+- [x] Create a random same-directory staging object with exclusive FILE_CREATE; never open or truncate an existing name.
+- [x] Write through the held file HANDLE, flush, read back exact approved bytes, and verify handle-derived identity and metadata.
+- [x] Publish using NtSetInformationFile(FileRenameInformation) with the held parent HANDLE and ReplaceIfExists=FALSE; the equivalent SetFileInformationByHandle call returned ERROR_INVALID_PARAMETER for a non-null RootDirectory on the Windows CI runner.
+- [x] Deny delete sharing on renameable parent directory handles during the bounded publication operation.
+- [x] Add Windows integration tests for create success, nesting, existing-target preservation, stale parent identity, injected write/flush failures, target-creation race, and directory rename denial.
+- [ ] Add bounded transaction journaling, orphan-stage detection, and startup recovery. A process termination can still leave a random stage file.
+- [ ] Add process-interruption tests and validate Windows 10/11 behavior under ACL, sharing, and concurrent-creator scenarios.
+- [ ] Only after recovery and review, integrate with CommitValidationService and a trusted approval request, then register one create-only MCP tool.
+
+**Boundary:** The adapter is isolated from MCP and approval consumption. It does not expose a create tool and does not activate any filesystem mutation for clients. Random stage names may briefly appear in directory listings, and read sharing currently permits a local process to read a stage object while it is being written. Process-crash recovery is not implemented. Replace, move, delete, process execution, and remote access remain disabled.
+

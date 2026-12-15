@@ -61,9 +61,12 @@ class WindowsDirectoryHandle:
 
     @classmethod
     def open_root(
-        cls, path: str | os.PathLike[str], *, list_access: bool = False
+        cls,
+        path: str | os.PathLike[str],
+        *,
+        list_access: bool = False,
     ) -> "WindowsDirectoryHandle":
-        """Open the configured root itself without following a reparse point at the leaf."""
+        """Open the local drive root. The workspace path is walked by held child handles."""
         kernel32, _ = windows_api()
         raw_path = os.fspath(path)
         drive, _ = ntpath.splitdrive(raw_path) if isinstance(raw_path, str) else ("", "")
@@ -83,8 +86,8 @@ class WindowsDirectoryHandle:
             desired_access,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             None,
-            3,  # OPEN_EXISTING
-            0x02000000 | FILE_OPEN_REPARSE_POINT,  # BACKUP_SEMANTICS | OPEN_REPARSE_POINT
+            3,
+            0x02000000 | FILE_OPEN_REPARSE_POINT,
             None,
         )
         if handle in (None, INVALID_HANDLE_VALUE):
@@ -105,7 +108,11 @@ class WindowsDirectoryHandle:
             raise WindowsNativeFilesystemError("Directory handle is already closed.")
 
     def open_child_directory(
-        self, component: str, *, list_access: bool = False
+        self,
+        component: str,
+        *,
+        list_access: bool = False,
+        deny_delete_share: bool = False,
     ) -> "WindowsDirectoryHandle":
         """Open one child relative to this held directory handle, then inspect its HANDLE."""
         self._ensure_open()
@@ -131,6 +138,9 @@ class WindowsDirectoryHandle:
         desired_access = FILE_READ_ATTRIBUTES | FILE_TRAVERSE | SYNCHRONIZE
         if list_access:
             desired_access |= FILE_LIST_DIRECTORY
+        share_access = FILE_SHARE_READ | FILE_SHARE_WRITE
+        if not deny_delete_share:
+            share_access |= FILE_SHARE_DELETE
         status = ntdll.NtCreateFile(
             ctypes.byref(new_handle),
             desired_access,
@@ -138,7 +148,7 @@ class WindowsDirectoryHandle:
             ctypes.byref(io_status),
             None,
             0,
-            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            share_access,
             FILE_OPEN,
             FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
             None,

@@ -12,7 +12,7 @@ only.
 
 Before a future adapter creates a staging object, it must persist a
 `PREPARED` record containing the workspace name, exact parent HANDLE identity
-chain, random staging name, and final leaf name.
+chain, random staging name, final leaf name, and the approved content's SHA-256 digest and byte length (without storing the content).
 
 After the adapter creates the stage and obtains its identity from the held
 HANDLE, it may persist `STAGE_IDENTIFIED` with that exact identity. After the
@@ -28,6 +28,7 @@ filesystem objects.
 
 - The journal has a maximum of 256 active/incomplete transactions and 4,096 lifetime records; it fails closed at either limit.
 - Parent identity chains are bounded to 64 non-empty identity tokens.
+- Approved content is strict UTF-8 text, contains no NUL, is capped at 8 KiB, and is bound by SHA-256 plus byte length.
 - Staging names must match the DevBridge prefix and 128-bit lowercase-hex suffix.
 - Target names must be a single safe Windows path component.
 - State transitions are ordered and exact; replay, unknown IDs, and mismatched

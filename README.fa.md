@@ -56,6 +56,8 @@ root = "C:/Users/YourName/Projects/example"
 enabled = true
 # اختیاری: فعال‌سازی صریح ایجاد فایل جدید فقط در ویندوز
 # operations = ["directory.list", "file.read", "file.create"]
+# اختیاری: جایگزینی فایل موجود همراه با فعال‌سازی هم‌زمان بازیابی
+# operations = ["directory.list", "file.read", "file.replace", "file.recover"]
 ```
 
 اگر `operations` حذف شود، workspace فقط‌خواندنی می‌ماند. `file.create` فقط در ویندوز فعال می‌شود و برای هر عملیات به تأیید صریح رابط مورداعتماد نیاز دارد. فقط مسیرهای مطلق، محلی و موجودی را ثبت کنید. ریشه‌های شبکه‌ای/UNC، لینک‌های نمادین، junctionها و reparse pointها پذیرفته نمی‌شوند. از ثبت مسیرهای بسیار گسترده مانند کل پوشهٔ کاربر یا کل درایو خودداری کنید.

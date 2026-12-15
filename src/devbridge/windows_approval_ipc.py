@@ -170,17 +170,72 @@ def _verify_client_sid(pipe: Any, *, expected_sid: Any, modules: tuple[Any, ...]
             win32security.RevertToSelf()
 
 
-def _read_one_message(pipe: Any, modules: tuple[Any, ...]) -> bytes:
-    win32file, winerror = modules[4], modules[7]
+def _read_one_message(
+    pipe: Any,
+    process_handle: Any,
+    timeout_ms: int,
+    modules: tuple[Any, ...],
+) -> bytes:
+    pywintypes, win32api, _, win32event, win32file, win32pipe, _, winerror = modules
+    event = win32event.CreateEvent(None, True, False, None)
+    overlapped = pywintypes.OVERLAPPED()
+    overlapped.hEvent = event
+    buffer = win32file.AllocateReadBuffer(MAX_FRAME_BYTES + 1)
     try:
-        status, data = win32file.ReadFile(pipe, MAX_FRAME_BYTES + 1)
-    except Exception as exc:
-        raise ApprovalIPCError("Could not read the approval UI response.") from exc
-    if status == winerror.ERROR_MORE_DATA or len(data) > MAX_FRAME_BYTES:
-        raise ApprovalIPCError("The approval UI response exceeded the frame limit.")
-    if status not in (0, None) or not data:
-        raise ApprovalIPCError("The approval UI response was empty or incomplete.")
-    return data
+        try:
+            status, result_buffer = win32file.ReadFile(pipe, buffer, overlapped)
+        except Exception as exc:
+            raise ApprovalIPCError("Could not read the approval UI response.") from exc
+        if status == winerror.ERROR_MORE_DATA:
+            raise ApprovalIPCError("The approval UI response exceeded the frame limit.")
+        if status == winerror.ERROR_IO_PENDING:
+            wait_result = win32event.WaitForMultipleObjects(
+                (event, process_handle), False, max(0, timeout_ms)
+            )
+            if wait_result != win32event.WAIT_OBJECT_0:
+                raise ApprovalIPCError("The approval UI did not complete its response before timeout.")
+        elif status not in (0, None):
+            raise ApprovalIPCError("The approval UI response returned an invalid I/O status.")
+        try:
+            bytes_read = win32pipe.GetOverlappedResult(pipe, overlapped, False)
+        except Exception as exc:
+            raise ApprovalIPCError("The approval UI response could not be finalized.") from exc
+        if bytes_read <= 0 or bytes_read > MAX_FRAME_BYTES:
+            raise ApprovalIPCError("The approval UI response was empty or exceeded the frame limit.")
+        return bytes(result_buffer[:bytes_read])
+    finally:
+        win32api.CloseHandle(event)
+
+
+def _write_ack(
+    pipe: Any,
+    process_handle: Any,
+    timeout_ms: int,
+    modules: tuple[Any, ...],
+) -> None:
+    pywintypes, win32api, _, win32event, win32file, win32pipe, _, winerror = modules
+    event = win32event.CreateEvent(None, True, False, None)
+    overlapped = pywintypes.OVERLAPPED()
+    overlapped.hEvent = event
+    try:
+        try:
+            status, _written = win32file.WriteFile(pipe, b"OK", overlapped)
+        except Exception as exc:
+            raise ApprovalIPCError("Could not acknowledge the verified approval response.") from exc
+        if status == winerror.ERROR_IO_PENDING:
+            wait_result = win32event.WaitForMultipleObjects(
+                (event, process_handle), False, max(0, timeout_ms)
+            )
+            if wait_result != win32event.WAIT_OBJECT_0:
+                raise ApprovalIPCError("The approval UI did not receive the decision acknowledgement.")
+            try:
+                win32pipe.GetOverlappedResult(pipe, overlapped, False)
+            except Exception as exc:
+                raise ApprovalIPCError("The approval acknowledgement could not be finalized.") from exc
+        elif status not in (0, None):
+            raise ApprovalIPCError("The approval acknowledgement returned an invalid I/O status.")
+    finally:
+        win32api.CloseHandle(event)
 
 
 def _ui_payload(record: ApprovalRecord, presentation: ApprovalPresentation, nonce: str, secret: bytes) -> bytes:
@@ -268,7 +323,9 @@ def request_trusted_approval(
         if process.poll() is not None:
             raise ApprovalIPCError("The approval UI process exited before sending its decision.")
         _verify_client_pid(pipe, expected_pid=process.pid, modules=modules)
-        frame = _read_one_message(pipe, modules)
+        frame = _read_one_message(
+            pipe, process_handle, int(remaining * 1000), modules
+        )
         if process.poll() is not None:
             raise ApprovalIPCError("The approval UI process exited before verification completed.")
         _verify_client_sid(pipe, expected_sid=expected_sid, modules=modules)
@@ -277,7 +334,7 @@ def request_trusted_approval(
             expected_nonce=nonce, expires_at=record.expires_at,
         )
         updated = store.decide(record.request_id, approved=(decision == "approve"))
-        modules[4].WriteFile(pipe, b"OK")
+        _write_ack(pipe, process_handle, int(remaining * 1000), modules)
         return updated
     except Exception as exc:
         try:

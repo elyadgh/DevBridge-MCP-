@@ -161,61 +161,63 @@ class WindowsJournalledReplaceAdapter:
                     staged.publish_no_replace(parent, record.target_name)
                     staged.close()
 
+                    # Keep the verified target HANDLE open through the journal transition.
+                    # Its restrictive sharing prevents a replacement race before PUBLISHED is durable.
                     with WindowsReplaceTarget.open_relative(parent, record.target_name) as published:
                         published_identity_native, published_size, published_links = published.inspect()
                         published_bytes = published.read_bytes()
-                    published_identity = CreateFileIdentity(
-                        published_identity_native.volume_serial,
-                        published_identity_native.file_id.hex(),
-                    )
-                    if (
-                        published_identity != stage_identity
-                        or published_size != len(content)
-                        or published_links != 1
-                        or published_bytes != content
-                        or hashlib.sha256(published_bytes).hexdigest() != new_digest
-                    ):
-                        raise WindowsNativeFilesystemError(
-                            "Published target did not match the exact staged HANDLE and approved bytes."
+                        published_identity = CreateFileIdentity(
+                            published_identity_native.volume_serial,
+                            published_identity_native.file_id.hex(),
+                        )
+                        if (
+                            published_identity != stage_identity
+                            or published_size != len(content)
+                            or published_links != 1
+                            or published_bytes != content
+                            or hashlib.sha256(published_bytes).hexdigest() != new_digest
+                        ):
+                            raise WindowsNativeFilesystemError(
+                                "Published target did not match the exact staged HANDLE and approved bytes."
+                            )
+
+                        backup_identity_native, backup_size, backup_links = original.inspect()
+                        backup_bytes = original.read_bytes()
+                        backup_identity = CreateFileIdentity(
+                            backup_identity_native.volume_serial,
+                            backup_identity_native.file_id.hex(),
+                        )
+                        if (
+                            backup_identity != record.original_identity
+                            or backup_size != old_size
+                            or backup_links != 1
+                            or backup_bytes != old_bytes
+                        ):
+                            raise WindowsNativeFilesystemError(
+                                "Preserved original backup failed final identity/content verification."
+                            )
+
+                        final_record = journal.mark_published(
+                            transaction_id,
+                            published_identity=published_identity,
+                            observed_sha256=new_digest,
+                            observed_size_bytes=len(content),
                         )
 
-                    backup_identity_native, backup_size, backup_links = original.inspect()
-                    backup_bytes = original.read_bytes()
-                    backup_identity = CreateFileIdentity(
-                        backup_identity_native.volume_serial,
-                        backup_identity_native.file_id.hex(),
-                    )
-                    if (
-                        backup_identity != record.original_identity
-                        or backup_size != old_size
-                        or backup_links != 1
-                        or backup_bytes != old_bytes
-                    ):
-                        raise WindowsNativeFilesystemError(
-                            "Preserved original backup failed final identity/content verification."
+                        if (
+                            final_record.state is not ReplaceState.PUBLISHED
+                            or final_record.stage_identity != published_identity
+                            or final_record.backup_identity != backup_identity
+                        ):
+                            raise WindowsNativeFilesystemError(
+                                "Published journal state does not match the verified target and backup identities."
+                            )
+
+                        return WindowsReplaceResult(
+                            identity=published_identity,
+                            backup_identity=backup_identity,
+                            size_bytes=published_size,
+                            sha256=new_digest,
                         )
-
-                    final_record = journal.mark_published(
-                        transaction_id,
-                        published_identity=published_identity,
-                        observed_sha256=new_digest,
-                        observed_size_bytes=len(content),
-                    )
-
-                    if (
-                        final_record.state is not ReplaceState.PUBLISHED
-                        or final_record.stage_identity != published_identity
-                        or final_record.backup_identity != backup_identity
-                    ):
-                        raise WindowsNativeFilesystemError(
-                            "Published journal state does not match the verified target and backup identities."
-                        )
-
-                    return WindowsReplaceResult(
-                        identity=published_identity,
-                        backup_identity=backup_identity,
-                        size_bytes=published_size,
-                        sha256=new_digest,
-                    )
         finally:
             parent.close()

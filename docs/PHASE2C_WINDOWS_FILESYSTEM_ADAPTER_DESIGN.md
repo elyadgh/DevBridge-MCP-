@@ -189,3 +189,18 @@ Run on Windows 10/11 CI and, before enabling mutations, an interactive Windows d
 - Microsoft Learn — FILE_RENAME_INFO: https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info
 - Microsoft Learn — FlushFileBuffers: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-flushfilebuffers
 - Microsoft Learn — Flushing system-buffered I/O data: https://learn.microsoft.com/en-us/windows/win32/fileio/flushing-system-buffered-i-o-data
+
+## Native API spike: current prototype boundary
+
+The first read-only prototype is in `src/devbridge/windows_native_fs_spike.py`, with tests in `tests/test_windows_native_fs_spike.py`. It currently covers one-component relative directory opens, handle-derived 128-bit file identity, reparse-point rejection, ordinary-file rejection when a directory is expected, and deterministic handle closure. It is not imported by the MCP server and cannot create, replace, move, or delete files.
+
+Important API compatibility clarification: the prototype deliberately omits `FILE_DIRECTORY_FILE` when combining `NtCreateFile` with `FILE_OPEN_REPARSE_POINT`. Microsoft documents a constrained compatibility list for `FILE_DIRECTORY_FILE` that does not include `FILE_OPEN_REPARSE_POINT`. Instead, the open is performed relative to the held parent handle with `FILE_OPEN_REPARSE_POINT`, then the returned handle is inspected using `FileAttributeTagInfo` and `FileStandardInfo`; non-directory and reparse-point objects are rejected. This behavior still requires Windows CI validation and is not a production guarantee.
+
+Prototype limitations that remain open:
+- Workspace-root opening uses `CreateFileW` on the configured absolute path. Only the final root component is opened with open-reparse-point semantics; ancestor components are not yet walked and pinned.
+- Local fixed NTFS volume detection is not implemented yet.
+- No full multi-component resolver object, race harness, hard-link policy check, transaction journal, create operation, replace operation, or recovery logic exists.
+- Windows-only tests may skip symlink cases when the runner lacks the required privilege. A passing test suite must report these skips explicitly.
+- No Windows desktop approval UI smoke test has been performed.
+
+The prototype is an API experiment, not an adapter suitable for enabling mutations.

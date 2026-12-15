@@ -247,8 +247,13 @@ class CreateTransactionJournal:
                 raise ValueError("Invalid approved content binding.")
             if stage_identity is not None:
                 cls._require_text(stage_identity, "stage identity")
-            if state is CreateTransactionState.PUBLISHED and stage_identity is None:
-                raise ValueError("Published transaction has no staged identity.")
+            if state in (
+                CreateTransactionState.STAGE_IDENTIFIED,
+                CreateTransactionState.PUBLISHED,
+            ) and stage_identity is None:
+                raise ValueError("Identified/published transaction has no staged identity.")
+            if state is CreateTransactionState.PREPARED and stage_identity is not None:
+                raise ValueError("Prepared transaction unexpectedly has a stage identity.")
             if not isinstance(note, str):
                 raise ValueError("Invalid journal note.")
             if note:

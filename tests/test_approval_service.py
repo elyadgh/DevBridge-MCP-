@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+import devbridge.approval_service as approval_service
 from devbridge.approval_service import ApprovalContext, ApprovalService
 from devbridge.approvals import ApprovalState, ApprovalStore
 from devbridge.windows_approval_ipc import ApprovalPresentation
@@ -16,7 +17,7 @@ def presentation() -> ApprovalPresentation:
     )
 
 
-def test_service_binds_server_context_and_records_trusted_decision(tmp_path) -> None:
+def test_service_binds_server_context_and_records_trusted_decision(tmp_path, monkeypatch) -> None:
     store = ApprovalStore(tmp_path / "approvals.sqlite3")
     context = ApprovalContext(
         client_id="chatgpt-local",
@@ -34,7 +35,8 @@ def test_service_binds_server_context_and_records_trusted_decision(tmp_path) -> 
         observed["presentation"] = shown
         return actual_store.decide(record.request_id, approved=True)
 
-    service = ApprovalService(store, decision_adapter=approve_adapter)
+    monkeypatch.setattr(approval_service, "request_trusted_approval", approve_adapter)
+    service = ApprovalService(store)
     result = service.request(
         context=context,
         operation="create_text_file",
@@ -52,7 +54,7 @@ def test_service_binds_server_context_and_records_trusted_decision(tmp_path) -> 
     assert observed["presentation"] == presentation()
 
 
-def test_service_rejects_request_when_decision_adapter_fails(tmp_path) -> None:
+def test_service_rejects_request_when_decision_adapter_fails(tmp_path, monkeypatch) -> None:
     store = ApprovalStore(tmp_path / "approvals.sqlite3")
 
     request_ids: list[str] = []
@@ -61,7 +63,8 @@ def test_service_rejects_request_when_decision_adapter_fails(tmp_path) -> None:
         request_ids.append(record.request_id)
         raise RuntimeError("UI launch failed")
 
-    service = ApprovalService(store, decision_adapter=broken_adapter)
+    monkeypatch.setattr(approval_service, "request_trusted_approval", broken_adapter)
+    service = ApprovalService(store)
     with pytest.raises(RuntimeError, match="UI launch failed"):
         service.request(
             context=ApprovalContext("local", "session", "project"),

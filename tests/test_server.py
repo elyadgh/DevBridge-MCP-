@@ -29,7 +29,7 @@ def test_status_and_workspace_tools_are_registered_in_process() -> None:
 
 def test_read_text_file_tool_uses_authorized_service(monkeypatch, tmp_path) -> None:
     target = tmp_path / "hello.txt"
-    target.write_text("Hello, DevBridge!\nسلام", encoding="utf-8")
+    target.write_bytes("Hello, DevBridge!\nسلام".encode("utf-8"))
     monkeypatch.setattr(
         "devbridge.server.load_settings",
         lambda: Settings(workspaces=(WorkspaceSetting("project", str(tmp_path)),)),

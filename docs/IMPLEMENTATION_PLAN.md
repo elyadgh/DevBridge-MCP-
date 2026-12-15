@@ -347,7 +347,24 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [x] Verify final PUBLISHED journal state, file identity, digest, and size before reporting success.
 - [x] Add tests for approval success/replay, rejection, default read-only policy, resource changes, foreign process context, and service shutdown.
 - [x] Add a guarded ApprovalStore factory for approvals.sqlite3 under the protected Windows state directory.
-- [ ] Wire the application service into server startup and add explicit per-workspace FILE_CREATE opt-in configuration.
-- [ ] Register narrow MCP prepare/commit tools only after server lifecycle, shutdown, and configuration tests pass.
+- [x] Wire the application service into a managed server runtime with independent guarded approval/journal databases and orderly shutdown.
+- [x] Add explicit per-workspace FILE_CREATE opt-in configuration; defaults remain directory.list + file.read.
+- [x] Register narrow MCP prepare/commit tools only when an enabled workspace explicitly opts in; commit accepts request_id only.
 
 **Boundary:** The application service remains internal and is not registered with MCP. The server's default read-only policy remains unchanged. The trusted approval UI is the only approval path; no model-controlled approval decision is accepted. Replace, move, delete, command execution, and remote transport remain disabled.
+
+
+### PR #36 — Managed server runtime and opt-in Windows create tools
+
+- [x] Extend WorkspaceSetting with a strict operations allow-list; default is directory.list + file.read.
+- [x] Reject unsupported file.replace, file.move, and file.delete configuration values.
+- [x] Build WorkspacePolicy from per-workspace grants and preserve default-deny behavior.
+- [x] Fail server startup on non-Windows platforms if any enabled workspace requests file.create.
+- [x] Create separate private-state HANDLE guards for create.sqlite3 and approvals.sqlite3.
+- [x] Instantiate CreateApplicationService only when file.create is explicitly enabled.
+- [x] Register prepare_create_file and commit_create_file only for opted-in configurations; commit accepts only request_id.
+- [x] Add ServerRuntime context management and close services/guards after STDIO server shutdown.
+- [x] Move pywin32 to a Windows-only runtime dependency for the trusted approval IPC/UI.
+- [x] Add tests for default read-only tools, config validation, non-Windows fail-closed behavior, and Windows runtime/tool registration.
+
+**Boundary:** This enables new-file creation only, and only for explicitly opted-in workspaces on Windows local STDIO. Each operation still requires trusted local UI approval and one-time commit revalidation. Existing targets are never replaced. Replace, move, delete, command execution, multi-client identity, and remote transport remain disabled.

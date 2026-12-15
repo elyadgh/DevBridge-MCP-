@@ -246,7 +246,7 @@ class CreateTransactionJournal:
         for identity in parent_identity_chain:
             self._require_text(identity, "parent identity")
         self._require_component(target_name, "target_name")
-        if not isinstance(content, bytes) or len(content) > 8 * 1024 or b"\\x00" in content:
+        if not isinstance(content, bytes) or len(content) > 8 * 1024 or b"\x00" in content:
             raise ValueError("Approved content must be bounded UTF-8 text bytes.")
         try:
             content.decode("utf-8", errors="strict")

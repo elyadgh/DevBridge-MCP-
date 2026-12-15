@@ -220,6 +220,15 @@ class WindowsOpenedFile:
             )
         return data
 
+    def verify_unchanged(self) -> None:
+        """Re-query metadata from the held HANDLE and reject observed changes."""
+        self._ensure_open()
+        current = self._inspect()
+        if current != self._info:
+            raise WindowsNativeFilesystemError(
+                "File metadata changed since the read handle was opened."
+            )
+
     @property
     def info(self) -> WindowsOpenedFileInfo:
         self._ensure_open()

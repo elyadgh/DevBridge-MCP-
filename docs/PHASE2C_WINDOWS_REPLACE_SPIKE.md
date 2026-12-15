@@ -8,7 +8,7 @@ Historical prototype only. This spike is superseded by `PHASE2C_WINDOWS_JOURNALL
 
 The spike uses the existing held-parent directory HANDLE chain and two handle-relative renames:
 
-1. Open the existing target relative to the held parent HANDLE with no-follow semantics, read access, and DELETE access. The open denies new write/delete sharing. Reject reparse points, directories, delete-pending objects, hard links, and files larger than 8 KiB.
+1. Open the existing target relative to the held parent HANDLE with no-follow semantics, read access, and DELETE access. The open denies new write/delete sharing. Reject reparse points, directories, delete-pending objects, hard links, and files larger than 1 MiB.
 2. Read and hash the original through that same HANDLE.
 3. Create a high-entropy staging file exclusively relative to the same parent HANDLE. Write approved bytes, flush, inspect identity/size/link count, and read back from the same HANDLE.
 4. Rename the original target HANDLE to a high-entropy backup name using `NtSetInformationFile(FileRenameInformation)`, with `ReplaceIfExists=FALSE` and `RootDirectory` set to the held parent HANDLE.

@@ -42,6 +42,7 @@ class FileObservation:
     is_directory: bool = False
     content_sha256: str | None = None
     content_size_bytes: int | None = None
+    delete_pending: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.identity, CreateFileIdentity):
@@ -52,7 +53,11 @@ class FileObservation:
             or self.link_count < 1
         ):
             raise ValueError("link_count must be a positive integer.")
-        if not isinstance(self.is_reparse_point, bool) or not isinstance(self.is_directory, bool):
+        if (
+            not isinstance(self.is_reparse_point, bool)
+            or not isinstance(self.is_directory, bool)
+            or not isinstance(self.delete_pending, bool)
+        ):
             raise TypeError("File type flags must be boolean.")
         if (self.content_sha256 is None) != (self.content_size_bytes is None):
             raise ValueError("Content digest and size must be supplied together.")
@@ -81,6 +86,7 @@ def _safe_observation(observation: FileObservation | None) -> bool:
         isinstance(observation, FileObservation)
         and not observation.is_reparse_point
         and not observation.is_directory
+        and not observation.delete_pending
         and observation.link_count == 1
     )
 

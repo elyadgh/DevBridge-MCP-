@@ -10,6 +10,8 @@ enabled = true
 # Workspaces are read-only by default (directory.list, file.read).
 # To explicitly enable new-file creation on Windows, uncomment:
 # operations = ["directory.list", "file.read", "file.create"]
+# To enable existing-file replacement, opt in to both replacement and recovery:
+# operations = ["directory.list", "file.read", "file.replace", "file.recover"]
 
 # Additional workspaces can be added as separate tables:
 # [workspaces.another_project]

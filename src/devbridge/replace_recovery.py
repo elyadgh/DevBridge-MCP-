@@ -31,6 +31,7 @@ class RecoveryAction(StrEnum):
     NO_ACTION = "no_action"
     ABORT_NO_STAGE = "abort_no_stage"
     REMOVE_EXACT_STAGE = "remove_exact_stage"
+    MARK_BACKUP_PRESERVED = "mark_backup_preserved"
     MARK_PUBLISHED = "mark_published"
     MARK_RESTORED = "mark_restored"
     RESTORE_ORIGINAL_BACKUP = "restore_original_backup"
@@ -159,15 +160,25 @@ def classify_replace_recovery(
         if stage.identity != record.stage_identity:
             return _manual(record, "Stage name resolves to an unrelated file identity.")
     if backup is not None:
-        if record.backup_identity is None:
-            return _manual(record, "A backup object exists but the journal never recorded its identity.")
-        if backup.identity != record.original_identity or backup.identity != record.backup_identity:
-            return _manual(record, "Backup name does not resolve to the exact original file identity.")
+        if record.state is ReplaceState.BACKUP_PRESERVE_PENDING:
+            if backup.identity != record.original_identity:
+                return _manual(record, "Backup name is occupied by an unrelated object before preservation is journalled.")
+        else:
+            if record.backup_identity is None:
+                return _manual(record, "A backup object exists but the journal never recorded its identity.")
+            if backup.identity != record.original_identity or backup.identity != record.backup_identity:
+                return _manual(record, "Backup name does not resolve to the exact original file identity.")
 
     state = record.state
     target_is_original = _matches_identity(target, record.original_identity)
     target_is_stage = _matches_identity(target, record.stage_identity)
-    backup_is_original = _matches_identity(backup, record.original_identity)
+    backup_is_original = (
+        _matches_identity(backup, record.original_identity)
+        and (
+            record.backup_identity == record.original_identity
+            or record.state is ReplaceState.BACKUP_PRESERVE_PENDING
+        )
+    )
     stage_is_exact = _matches_identity(stage, record.stage_identity)
 
     if state in (ReplaceState.PREPARING, ReplaceState.STAGED, ReplaceState.READY, ReplaceState.ABORTED):
@@ -204,6 +215,33 @@ def classify_replace_recovery(
             "Original target is unchanged; only the exact journalled stage may be removed by HANDLE.",
             record.original_identity, record.stage_identity, None,
         )
+
+    if state is ReplaceState.BACKUP_PRESERVE_PENDING:
+        if target_is_original and backup is None:
+            if not _matches_content(target, record.expected_old_sha256, record.expected_old_size_bytes):
+                return _manual(record, "Original target content changed before backup preservation.")
+            if stage is None:
+                return _manual(record, "Backup preservation is pending but the exact stage is absent.")
+            if not _matches_content(stage, record.expected_new_sha256, record.expected_new_size_bytes):
+                return _manual(record, "Ready stage content differs before backup preservation.")
+            return RecoveryDecision(
+                RecoveryAction.REMOVE_EXACT_STAGE,
+                "Original target was not moved; remove only the exact staged replacement and abort.",
+                record.original_identity, record.stage_identity, None,
+            )
+        if target is None and backup_is_original:
+            if not _matches_content(backup, record.expected_old_sha256, record.expected_old_size_bytes):
+                return _manual(record, "Moved original backup content differs before journal reconciliation.")
+            if stage is None or not _matches_content(
+                stage, record.expected_new_sha256, record.expected_new_size_bytes
+            ):
+                return _manual(record, "Backup moved but the exact ready stage cannot be verified.")
+            return RecoveryDecision(
+                RecoveryAction.MARK_BACKUP_PRESERVED,
+                "The original is already at the exact backup name; reconcile the journal before further recovery.",
+                record.original_identity, record.stage_identity, record.original_identity,
+            )
+        return _manual(record, "Backup-preserve-pending namespace does not match a safe pre- or post-rename state.")
 
     if state is ReplaceState.STAGE_CLEANUP_PENDING:
         # Cleanup intent may have been recorded while the stage was only partially

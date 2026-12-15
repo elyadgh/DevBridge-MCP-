@@ -40,6 +40,7 @@ MAX_PENDING_RECOVERY_APPROVALS = 128
 _APPROVABLE_ACTIONS = frozenset({
     RecoveryAction.ABORT_NO_STAGE,
     RecoveryAction.REMOVE_EXACT_STAGE,
+    RecoveryAction.MARK_BACKUP_PRESERVED,
     RecoveryAction.MARK_PUBLISHED,
     RecoveryAction.MARK_RESTORED,
     RecoveryAction.RESTORE_ORIGINAL_BACKUP,
@@ -452,6 +453,11 @@ class ReplaceRecoveryApplicationService:
                 "Restore the original file from its backup",
                 "The original backup will be renamed to the target only if the target name is still empty.",
                 "An existing target will never be overwritten. The backup is retained until restoration verifies.",
+            ),
+            RecoveryAction.MARK_BACKUP_PRESERVED: (
+                "Confirm the original is safely preserved as backup",
+                "Only the transaction journal will be updated; the original file is already at the recorded backup name.",
+                "No file content is changed. A separate approval is required for the next recovery step.",
             ),
             RecoveryAction.MARK_PUBLISHED: (
                 "Reconcile the already-published replacement",

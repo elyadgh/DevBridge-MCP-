@@ -2,13 +2,13 @@
 
 ## Status
 
-Experimental only. This spike is not connected to MCP tools, workspace grants, approval consumption, transaction journals, recovery, or production services. It does not enable `file.replace`.
+Historical prototype only. This spike is superseded by `PHASE2C_WINDOWS_JOURNALLED_REPLACE_ADAPTER.md`, which adds the journalled adapter and separate recovery path. This original spike remains disconnected from MCP and does not enable `file.replace`.
 
 ## Protocol under test
 
 The spike uses the existing held-parent directory HANDLE chain and two handle-relative renames:
 
-1. Open the existing target relative to the held parent HANDLE with no-follow semantics, read access, and DELETE access. The open denies new write/delete sharing. Reject reparse points, directories, delete-pending objects, hard links, and files larger than 8 KiB.
+1. Open the existing target relative to the held parent HANDLE with no-follow semantics, read access, and DELETE access. The open denies new write/delete sharing. Reject reparse points, directories, delete-pending objects, hard links, and files larger than 1 MiB.
 2. Read and hash the original through that same HANDLE.
 3. Create a high-entropy staging file exclusively relative to the same parent HANDLE. Write approved bytes, flush, inspect identity/size/link count, and read back from the same HANDLE.
 4. Rename the original target HANDLE to a high-entropy backup name using `NtSetInformationFile(FileRenameInformation)`, with `ReplaceIfExists=FALSE` and `RootDirectory` set to the held parent HANDLE.
@@ -36,7 +36,7 @@ Ubuntu runs the portable suite and skips Windows-native integration tests.
 
 ## What this does not prove
 
-- No crash-consistent journal or recovery executor exists for replacement yet.
+- This spike itself has no journal or recovery integration; the separate journalled adapter and recovery executor are documented in `PHASE2C_WINDOWS_JOURNALLED_REPLACE_ADAPTER.md` and `PHASE2C_WINDOWS_REPLACE_RECOVERY_EXECUTOR.md`.
 - No power-loss durability claim is made for the pair of namespace operations.
 - The visible target-name gap is not eliminated.
 - No support is claimed for ReFS, network shares, removable volumes, non-NTFS filesystems, or all Windows versions/configurations.
@@ -45,9 +45,7 @@ Ubuntu runs the portable suite and skips Windows-native integration tests.
 
 ## Next engineering gates
 
-1. Verify Windows CI and inspect native API failures, not just portable tests.
+1. Treat the journalled adapter and recovery executor documents as the current implementation reference.
 2. Add process-termination tests around each namespace and journal transition.
-3. Design a versioned replacement journal and explicit recovery classification. Recovery must restore only the exact original backup when the target name is absent; ambiguous names or identities require quarantine/manual review.
-4. Prove recovery never overwrites or deletes an unrelated target, stage, or backup object.
-5. Add MCP prepare/commit integration only after the native protocol and recovery model pass review.
-6. Keep `file.replace` unavailable until all gates in `PHASE2C_REPLACE_DESIGN.md` pass.
+3. Complete application-service/MCP integration with explicit `file.replace` and `file.recover` grants.
+4. Keep `file.replace` unavailable until server integration and manual Windows validation pass.

@@ -121,6 +121,7 @@ class WindowsReplaceRecoveryExecutor:
     _APPROVABLE_ACTIONS = frozenset({
         RecoveryAction.ABORT_NO_STAGE,
         RecoveryAction.REMOVE_EXACT_STAGE,
+        RecoveryAction.MARK_BACKUP_PRESERVED,
         RecoveryAction.MARK_PUBLISHED,
         RecoveryAction.MARK_RESTORED,
         RecoveryAction.RESTORE_ORIGINAL_BACKUP,
@@ -205,6 +206,29 @@ class WindowsReplaceRecoveryExecutor:
                 observed_old_sha256=snapshot.target.content_sha256,
                 observed_old_size_bytes=snapshot.target.content_size_bytes,
                 **abort_binding,
+            )
+            return WindowsReplaceRecoveryOutcome(
+                record.transaction_id, decision.action, updated.state, decision.reason
+            )
+
+        if decision.action is RecoveryAction.MARK_BACKUP_PRESERVED:
+            if (
+                record.state is not ReplaceState.BACKUP_PRESERVE_PENDING
+                or snapshot.target is not None
+                or snapshot.backup is None
+                or snapshot.backup.identity != record.original_identity
+                or snapshot.backup.content_sha256 != record.expected_old_sha256
+                or snapshot.backup.content_size_bytes != record.expected_old_size_bytes
+            ):
+                raise WindowsReplaceRecoveryExecutionError(
+                    "MARK_BACKUP_PRESERVED requires the exact original at the backup name and an absent target."
+                )
+            updated = journal.mark_backup_preserved(
+                record.transaction_id,
+                backup_identity=snapshot.backup.identity,
+                observed_old_sha256=snapshot.backup.content_sha256,
+                observed_old_size_bytes=snapshot.backup.content_size_bytes,
+                target_absence_confirmed=True,
             )
             return WindowsReplaceRecoveryOutcome(
                 record.transaction_id, decision.action, updated.state, decision.reason

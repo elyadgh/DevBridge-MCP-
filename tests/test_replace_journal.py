@@ -482,3 +482,56 @@ def test_stage_cleanup_pending_cannot_abort_while_backup_is_preserved(tmp_path):
             stage_cleanup_identity=STAGE,
             stage_absence_confirmed=True,
         )
+
+
+def test_backup_preserve_pending_records_intent_before_original_rename(tmp_path):
+    journal = make_journal(tmp_path)
+    record = ready_record(journal)
+    pending = journal.mark_backup_preserve_pending(
+        record.transaction_id,
+        stage_identity=STAGE,
+    )
+    assert pending.state is ReplaceState.BACKUP_PRESERVE_PENDING
+    assert pending.backup_identity is None
+    assert pending.stage_identity == STAGE
+    assert journal.list_recovery_candidates() == (pending,)
+
+
+def test_backup_preserved_can_be_reconciled_from_pending_after_handle_rename(tmp_path):
+    journal = make_journal(tmp_path)
+    record = ready_record(journal)
+    pending = journal.mark_backup_preserve_pending(
+        record.transaction_id,
+        stage_identity=STAGE,
+    )
+    preserved = journal.mark_backup_preserved(
+        pending.transaction_id,
+        backup_identity=ORIGINAL,
+        observed_old_sha256=OLD_HASH,
+        observed_old_size_bytes=len(OLD),
+        target_absence_confirmed=True,
+    )
+    assert preserved.state is ReplaceState.BACKUP_PRESERVED
+    assert preserved.backup_identity == ORIGINAL
+
+
+def test_backup_preserve_pending_can_abort_after_exact_stage_cleanup(tmp_path):
+    journal = make_journal(tmp_path)
+    record = ready_record(journal)
+    pending = journal.mark_backup_preserve_pending(
+        record.transaction_id,
+        stage_identity=STAGE,
+    )
+    pending = journal.mark_stage_cleanup_pending(
+        pending.transaction_id,
+        stage_identity=STAGE,
+    )
+    aborted = journal.mark_aborted(
+        pending.transaction_id,
+        original_identity=ORIGINAL,
+        observed_old_sha256=OLD_HASH,
+        observed_old_size_bytes=len(OLD),
+        stage_cleanup_identity=STAGE,
+        stage_absence_confirmed=True,
+    )
+    assert aborted.state is ReplaceState.ABORTED

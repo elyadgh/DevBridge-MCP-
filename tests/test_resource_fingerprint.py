@@ -128,3 +128,34 @@ def test_windows_parent_replacement_changes_the_approval_fingerprint(tmp_path):
 
     assert before.parent_handle_identities != after.parent_handle_identities
     assert before.fingerprint != after.fingerprint
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows native target HANDLE identity test")
+def test_windows_existing_target_snapshot_binds_exact_handle_identity(tmp_path):
+    target = tmp_path / "settings.txt"
+    target.write_text("configuration", encoding="utf-8")
+    service = service_for(tmp_path)
+
+    first = service.inspect_file("project", "settings.txt", policy_version="p")
+    second = service.inspect_file("project", "settings.txt", policy_version="p")
+
+    assert first.target_handle_identity
+    assert first.target_handle_identity == second.target_handle_identity
+    assert first.fingerprint == second.fingerprint
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows native target HANDLE identity test")
+def test_windows_replacing_target_object_with_identical_bytes_changes_fingerprint(tmp_path):
+    target = tmp_path / "settings.txt"
+    target.write_text("same bytes", encoding="utf-8")
+    service = service_for(tmp_path)
+    before = service.inspect_file("project", "settings.txt", policy_version="p")
+
+    replacement = tmp_path / "replacement.tmp"
+    replacement.write_text("same bytes", encoding="utf-8")
+    target.unlink()
+    replacement.rename(target)
+
+    after = service.inspect_file("project", "settings.txt", policy_version="p")
+    assert before.target_handle_identity != after.target_handle_identity
+    assert before.fingerprint != after.fingerprint

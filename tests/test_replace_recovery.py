@@ -50,12 +50,14 @@ def make_record(tmp_path, state: ReplaceState):
     if state in (
         ReplaceState.STAGED, ReplaceState.READY, ReplaceState.BACKUP_PRESERVED,
         ReplaceState.PUBLISHED, ReplaceState.CLEANUP_PENDING, ReplaceState.RECOVERY_REQUIRED,
-        ReplaceState.STAGE_CLEANUP_PENDING, ReplaceState.RESTORED,
+        ReplaceState.BACKUP_PRESERVE_PENDING, ReplaceState.STAGE_CLEANUP_PENDING,
+        ReplaceState.RESTORED,
     ):
         record = journal.mark_stage_created(record.transaction_id, stage_identity=STAGE)
     if state in (
         ReplaceState.READY, ReplaceState.BACKUP_PRESERVED, ReplaceState.PUBLISHED,
-        ReplaceState.CLEANUP_PENDING, ReplaceState.STAGE_CLEANUP_PENDING, ReplaceState.RESTORED,
+        ReplaceState.CLEANUP_PENDING, ReplaceState.BACKUP_PRESERVE_PENDING,
+        ReplaceState.STAGE_CLEANUP_PENDING, ReplaceState.RESTORED,
     ):
         record = journal.mark_ready(
             record.transaction_id,
@@ -72,6 +74,11 @@ def make_record(tmp_path, state: ReplaceState):
             observed_old_sha256=OLD_HASH,
             observed_old_size_bytes=len(OLD),
             target_absence_confirmed=True,
+        )
+    if state is ReplaceState.BACKUP_PRESERVE_PENDING:
+        record = journal.mark_backup_preserve_pending(
+            record.transaction_id,
+            stage_identity=STAGE,
         )
     if state is ReplaceState.STAGE_CLEANUP_PENDING:
         record = journal.mark_stage_cleanup_pending(
@@ -566,3 +573,36 @@ def test_backup_preserved_original_restored_with_stage_remaining_cleans_exact_st
         backup=None,
     )
     assert decision.action is RecoveryAction.REMOVE_EXACT_STAGE
+
+
+def test_backup_preserve_pending_before_rename_recommends_exact_stage_cleanup(tmp_path):
+    record = make_record(tmp_path, ReplaceState.BACKUP_PRESERVE_PENDING)
+    decision = classify(
+        record,
+        target=observation(),
+        stage=observation(STAGE, digest=NEW_HASH, size=len(NEW)),
+        backup=None,
+    )
+    assert decision.action is RecoveryAction.REMOVE_EXACT_STAGE
+
+
+def test_backup_preserve_pending_after_rename_reconciles_backup_identity(tmp_path):
+    record = make_record(tmp_path, ReplaceState.BACKUP_PRESERVE_PENDING)
+    decision = classify(
+        record,
+        target=None,
+        stage=observation(STAGE, digest=NEW_HASH, size=len(NEW)),
+        backup=observation(),
+    )
+    assert decision.action is RecoveryAction.MARK_BACKUP_PRESERVED
+
+
+def test_backup_preserve_pending_with_unrelated_backup_is_manual(tmp_path):
+    record = make_record(tmp_path, ReplaceState.BACKUP_PRESERVE_PENDING)
+    decision = classify(
+        record,
+        target=None,
+        stage=observation(STAGE, digest=NEW_HASH, size=len(NEW)),
+        backup=observation(CreateFileIdentity(ORIGINAL.volume_serial, "f" * 32)),
+    )
+    assert decision.action is RecoveryAction.MANUAL_REVIEW

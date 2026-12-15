@@ -32,6 +32,7 @@ class ResourceSnapshot:
     size_bytes: int
     fingerprint: str
     parent_handle_identities: tuple[str, ...] = ()
+    target_handle_identity: str | None = None
 
 
 def _windows_parent_handle_identities(root: Path, parent_parts: tuple[str, ...]) -> tuple[str, ...]:
@@ -40,10 +41,34 @@ def _windows_parent_handle_identities(root: Path, parent_parts: tuple[str, ...])
         return ()
     from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
 
-    with WindowsDirectoryChain.open_workspace_root(root) as chain:
+    with WindowsDirectoryChain.open_workspace_root(root, deny_delete_share=True) as chain:
         for component in parent_parts:
             chain.descend(component)
         return chain.identity_chain
+
+
+def _windows_target_snapshot(
+    root: Path,
+    parent_parts: tuple[str, ...],
+    target_name: str,
+) -> tuple[tuple[str, ...], str, bytes]:
+    """Read the existing target and capture its exact native HANDLE identity."""
+    from devbridge.windows_native_fs_replace_spike import WindowsReplaceTarget
+    from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
+
+    with WindowsDirectoryChain.open_workspace_root(root, deny_delete_share=True) as chain:
+        for component in parent_parts:
+            chain.descend(component)
+        parent_identities = chain.identity_chain
+        with WindowsReplaceTarget.open_relative(chain, target_name) as target:
+            identity, size, links = target.inspect()
+            if links != 1:
+                raise DomainError(ErrorCode.PERMISSION_DENIED, "Hard-linked targets are not supported.")
+            content = target.read_bytes()
+            if len(content) != size:
+                raise DomainError(ErrorCode.RESOURCE_CONFLICT, "Target size changed during native inspection.")
+            identity_token = f"{identity.volume_serial:016x}:{identity.file_id.hex()}"
+            return parent_identities, identity_token, content
 
 
 def _path_parts(relative_path: str) -> tuple[str, ...]:
@@ -142,6 +167,7 @@ class ResourceFingerprintService:
         content: str | None = None
         content_hash: str | None = None
         size_bytes = 0
+        target_handle_identity: str | None = None
         target_state: dict[str, object]
         if target_info is None:
             if not allow_missing:
@@ -196,6 +222,24 @@ class ResourceFingerprintService:
                     raise DomainError(ErrorCode.RESOURCE_CONFLICT, "Target changed while it was being inspected.")
             finally:
                 os.close(descriptor)
+            if sys.platform == "win32" and not allow_missing:
+                try:
+                    native_parent_chain, target_handle_identity, native_raw = _windows_target_snapshot(
+                        root, parts[:-1], parts[-1]
+                    )
+                except OSError as exc:
+                    raise DomainError(
+                        ErrorCode.RESOURCE_CONFLICT,
+                        "Target could not be pinned through a safe native HANDLE.",
+                    ) from exc
+                if (
+                    native_parent_chain != parent_handle_identities_before
+                    or native_raw != raw
+                ):
+                    raise DomainError(
+                        ErrorCode.RESOURCE_CONFLICT,
+                        "Target identity or content changed between path and native HANDLE inspection.",
+                    )
             try:
                 content = raw.decode("utf-8")
             except UnicodeDecodeError as exc:
@@ -208,6 +252,7 @@ class ResourceFingerprintService:
                 "exists": True,
                 "stat": _stat_identity(after),
                 "content_sha256": content_hash,
+                "handle_identity": target_handle_identity,
             }
 
         try:
@@ -243,4 +288,5 @@ class ResourceFingerprintService:
             size_bytes=size_bytes,
             fingerprint=fingerprint,
             parent_handle_identities=parent_handle_identities_after,
+            target_handle_identity=target_handle_identity,
         )

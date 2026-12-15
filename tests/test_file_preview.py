@@ -45,6 +45,7 @@ def test_replace_preview_contains_diff_and_old_content_hash(tmp_path):
 
     assert prepared.operation == "file.replace"
     assert prepared.approval_arguments()["expected_old_sha256"]
+    assert "expected_original_handle_identity" in prepared.approval_arguments()
     assert prepared.approval_arguments()["expected_parent_handle_identities"] == list(
         prepared.parent_handle_identities
     )

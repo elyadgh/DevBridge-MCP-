@@ -304,3 +304,17 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Add randomized/concurrent hard-link race stress and validate Windows state-directory ACL provisioning before live create-flow integration.
 
 **Boundary:** These are Windows CI subprocess tests only. They do not simulate power loss, kernel failure, controller-cache loss, or every NTFS crash-consistency case. Recovery remains explicit-call only, is not an MCP tool, and is not connected to the create adapter or approval service.
+
+### PR #33 — Protected Windows private state directory
+
+- [x] Resolve the current-user SID from the process token using Win32 APIs.
+- [x] Create `%LOCALAPPDATA%\\DevBridgeMCP` relative to a held parent directory HANDLE with an explicit security descriptor.
+- [x] Apply a protected DACL with exactly current-user and LocalSystem full-control ACEs, inherited by child files/directories.
+- [x] Open and retain the state-directory HANDLE without delete sharing; verify owner, DACL protection, ACE count, SIDs, masks, and inheritance flags from the HANDLE.
+- [x] Reject existing directories with unexpected/inherited ACLs; do not silently repair them.
+- [x] Verify the SQLite database file through the held directory HANDLE, reject reparse points, and check inherited ACLs.
+- [x] Add `CreateTransactionJournal.from_private_state_directory` and retain the directory guard for the journal lifetime.
+- [x] Add Windows-only tests for exact DACL provisioning, broad existing ACL rejection, directory rename denial, safe child names, and journal guard lifetime.
+- [ ] Connect the guarded journal factory to the actual create service only after process-interruption and security review; no MCP mutation tool is registered.
+
+**Boundary:** The private-state helper is isolated and Windows-only. It does not enable creation or start recovery automatically. It assumes the caller keeps the returned journal/guard alive while SQLite uses the database. Same-user malicious code, administrators, kernel components, filesystem filters, and offline disk access are outside this protection boundary.

@@ -74,9 +74,10 @@ legitimately after the operation completed.
   publication, reconstruct file content, consume an approval, or create a file.
 - Process startup does not invoke recovery. A caller must explicitly request a
   single transaction recovery operation.
-- The journal database still requires a private state directory. Windows ACL
-  provisioning is not included in this checkpoint; do not enable production
-  mutation paths until ACL handling is reviewed.
+- The WindowsPrivateStateDirectory adapter now provisions and verifies a protected
+  user/SYSTEM DACL. A live create service must open the journal with
+  CreateTransactionJournal.from_private_state_directory and retain its guard;
+  this integration is not connected yet.
 - The native executor is limited to the supported local fixed-NTFS profile.
 - This is not a proof against a compromised same-user process, kernel, storage
   stack, or filesystem filter. It does not make a power-loss durability claim.

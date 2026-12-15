@@ -204,3 +204,12 @@ Prototype limitations that remain open:
 - No Windows desktop approval UI smoke test has been performed.
 
 The prototype is an API experiment, not an adapter suitable for enabling mutations.
+
+
+## Full workspace-root resolver increment
+
+The read-only resolver in \`src/devbridge/windows_native_fs_resolver.py\` starts from the local drive root, checks the drive profile as fixed NTFS, and opens each configured workspace-root component relative to the preceding held directory handle. It retains the complete handle chain and verifies that each opened directory has the same volume serial as the drive-root handle.
+
+The resolver rejects UNC/device and drive-relative paths, forward-slash aliases, empty components, traversal, ADS syntax, reserved DOS names, reparse points and non-directory components. Tests are in \`tests/test_windows_native_fs_resolver.py\`.
+
+This is not yet the complete file resolver described above: it does not open leaf files, enforce regular-file hard-link policy, or provide a mutation-safe parent/leaf object. Volume profile inspection is path-based before the drive-root handle is opened; handle-chain volume consistency is checked afterward. Adversarial rename/reparse-swap race tests remain outstanding. The resolver is not wired into MCP and remains read-only.

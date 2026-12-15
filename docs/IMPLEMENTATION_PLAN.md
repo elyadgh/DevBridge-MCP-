@@ -21,7 +21,7 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Add `list_workspaces`, `list_directory`, and `read_text_file` MCP tools.
 - [x] Enforce a 1 MiB file-read limit, 200-entry directory limit, UTF-8-only text handling, and output bounds.
 - [x] Reject traversal, absolute paths, alternate separators, UNC roots, Windows alternate data streams, and ambiguous trailing-dot/space components.
-- [ ] Add Windows-specific handle-relative traversal to fully mitigate hostile local TOCTOU races.
+- [ ] Wire the isolated native held-handle resolver into the Windows read-only MCP path after leaf-file and race validation.
 - [x] Audit allow/deny decisions without logging file contents or user-supplied path strings.
 - [ ] Validate CI on Linux and Windows and review Windows junction/reparse behavior.
 
@@ -66,7 +66,8 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Document the Windows handle-relative filesystem adapter design and security gates (PR #12).
 - [x] Add an isolated, read-only Windows native API spike for one-component relative directory opens, handle-derived file IDs, reparse rejection and deterministic handle closure.
 - [ ] Validate the native spike in Windows CI and inspect actual Windows results; Linux CI cannot validate Windows API behavior.
-- [ ] Add a complete held-handle component walker, root ancestor validation, supported-volume detection and hard-link checks.
+- [x] Add a read-only held-handle workspace-root component walker and fixed-NTFS profile gate (PR #14; isolated, not wired into MCP).
+- [ ] Add handle-relative leaf-file opening and regular-file hard-link checks.
 - [ ] Prove adversarial race behavior for parent substitution and reparse swaps.
 - [ ] Resolve and test the exact replacement-target pinning strategy (including sharing/oplock behavior); if not proven, keep replace disabled.
 - [ ] Validate create-only exclusive staging/publication and process-crash recovery.
@@ -74,7 +75,7 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [ ] Run the trusted approval UI smoke test on an interactive Windows desktop.
 - [ ] Keep all mutation tools disabled until every relevant security gate passes.
 
-**Current boundary:** The prototype is isolated from the MCP server and is read-only. It does not create, replace, move or delete files. It opens the configured root using CreateFileW and opens one child component at a time relative to a held directory handle using NtCreateFile. It omits FILE_DIRECTORY_FILE when FILE_OPEN_REPARSE_POINT is used, then checks the returned handle for reparse-point attributes and directory type. Root ancestor traversal, NTFS profile validation, adversarial race tests, hard-link checks and all mutation/recovery work remain outstanding. See `docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md`.
+**Current boundary:** The prototype is isolated from the MCP server and is read-only. It does not create, replace, move or delete files. It opens the configured root using CreateFileW and opens one child component at a time relative to a held directory handle using NtCreateFile. It omits FILE_DIRECTORY_FILE when FILE_OPEN_REPARSE_POINT is used, then checks the returned handle for reparse-point attributes and directory type. The isolated resolver now walks configured workspace-root ancestors from the drive root and gates local fixed NTFS volumes, but it is not wired into MCP. Leaf-file opening, hard-link checks, adversarial race tests and all mutation/recovery work remain outstanding. See `docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md`.
 
 Acceptance: AI cannot approve its own request; replayed, expired, altered, cross-session, or stale approvals are rejected; mutations require valid trusted-user approval; the filesystem commit must be anchored to held directory/object handles; interrupted writes do not silently corrupt files; unsupported semantics fail closed.
 
@@ -161,3 +162,13 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - Never claim tests passed unless actually run.
 - Keep changes focused and summarize changes with test evidence.
 - Ask before destructive repository operations or scope changes.
+
+
+### PR #14 — Read-only workspace-root handle resolver (open draft)
+
+- Starts at the local drive root and opens every configured root component relative to the previous held directory handle.
+- Retains the full handle chain and verifies volume-serial consistency.
+- Requires a local fixed NTFS drive profile; rejects UNC/device, drive-relative, forward-slash, empty, traversal, ADS, reserved-name and reparse-point paths.
+- Remains isolated from MCP and approval services; no leaf-file opens or mutations.
+- Volume profile inspection is path-based before root-handle acquisition; adversarial rename/reparse-swap tests remain outstanding.
+- Windows approval UI manual smoke test remains outstanding.

@@ -419,6 +419,7 @@ class ReplaceTransactionJournal:
     def mark_ready(self, transaction_id: str, *, stage_identity: CreateFileIdentity,
                    observed_sha256: str, observed_size_bytes: int):
         _digest_size(observed_sha256, observed_size_bytes, "observed new content")
+        _identity(stage_identity, "stage_identity", required=True)
         record = self.get(transaction_id)
         if record.state is not ReplaceState.STAGED or record.stage_identity != stage_identity:
             raise ReplaceJournalConflict("READY requires the exact journalled stage identity.")
@@ -430,9 +431,13 @@ class ReplaceTransactionJournal:
         )
 
     def mark_backup_preserved(self, transaction_id: str, *, backup_identity: CreateFileIdentity,
+                              observed_old_sha256: str, observed_old_size_bytes: int,
                               target_absence_confirmed: bool):
+        _digest_size(observed_old_sha256, observed_old_size_bytes, "observed backup content")
         record = self.get(transaction_id)
         _identity(backup_identity, "backup_identity", required=True)
+        if (observed_old_sha256, observed_old_size_bytes) != (record.expected_old_sha256, record.expected_old_size_bytes):
+            raise ReplaceJournalConflict("Preserved backup content differs from the original target.")
         if record.state is not ReplaceState.READY:
             raise ReplaceJournalConflict("Only READY can preserve the original backup.")
         if backup_identity != record.original_identity:
@@ -449,6 +454,7 @@ class ReplaceTransactionJournal:
     def mark_published(self, transaction_id: str, *, published_identity: CreateFileIdentity,
                        observed_sha256: str, observed_size_bytes: int):
         _digest_size(observed_sha256, observed_size_bytes, "published new content")
+        _identity(published_identity, "published_identity", required=True)
         record = self.get(transaction_id)
         if record.state is not ReplaceState.BACKUP_PRESERVED:
             raise ReplaceJournalConflict("Only BACKUP_PRESERVED can become PUBLISHED.")
@@ -472,7 +478,8 @@ class ReplaceTransactionJournal:
 
     def mark_aborted(self, transaction_id: str, *, original_identity: CreateFileIdentity,
                      observed_old_sha256: str, observed_old_size_bytes: int,
-                     target_absence_confirmed: bool = False, stage_cleanup_identity: CreateFileIdentity | None = None):
+                     target_absence_confirmed: bool = False, stage_cleanup_identity: CreateFileIdentity | None = None,
+                     stage_absence_confirmed: bool = False):
         _digest_size(observed_old_sha256, observed_old_size_bytes, "observed old content")
         record = self.get(transaction_id)
         if (observed_old_sha256, observed_old_size_bytes) != (record.expected_old_sha256, record.expected_old_size_bytes):
@@ -486,14 +493,16 @@ class ReplaceTransactionJournal:
                 raise ReplaceJournalConflict("Original target identity changed.")
             if target_absence_confirmed is not False:
                 raise ValueError("Original target must still exist for PREPARING abort.")
-            if stage_cleanup_identity is not None:
-                raise ValueError("PREPARING cannot have a stage cleanup identity.")
+            if stage_cleanup_identity is not None or stage_absence_confirmed:
+                raise ValueError("PREPARING cannot have a stage cleanup identity or stage absence claim.")
             expected = (ReplaceState.PREPARING,)
         elif record.state in (ReplaceState.STAGED, ReplaceState.READY):
             if original_identity != record.original_identity:
                 raise ReplaceJournalConflict("Original target identity changed.")
             if stage_cleanup_identity != record.stage_identity:
                 raise ReplaceJournalConflict("Abort requires cleanup of the exact staged HANDLE.")
+            if stage_absence_confirmed is not True:
+                raise ValueError("Stage absence must be confirmed after exact-HANDLE cleanup.")
             if target_absence_confirmed is not False:
                 raise ValueError("Original target must still exist for pre-backup abort.")
             expected = (record.state,)

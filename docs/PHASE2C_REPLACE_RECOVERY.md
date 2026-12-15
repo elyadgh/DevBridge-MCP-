@@ -22,10 +22,15 @@ Each file observation includes the exact volume/file identity, link count, repar
 |---|---|---|
 | PREPARING | Original target and old content intact; stage/backup absent | ABORT_NO_STAGE |
 | STAGED / READY | Original intact; exact journalled stage present; backup absent | REMOVE_EXACT_STAGE |
-| BACKUP_PRESERVED | Exact original backup intact; target absent | RESTORE_ORIGINAL_BACKUP |
+| BACKUP_PRESERVED | Exact original backup intact; target absent; exact stage remains | REMOVE_EXACT_STAGE first |
+| BACKUP_PRESERVED | Exact original backup intact; target and stage absent | RESTORE_ORIGINAL_BACKUP |
+| BACKUP_PRESERVED | Original target restored; backup and stage absent | MARK_RESTORED |
+| STAGE_CLEANUP_PENDING | Exact stage remains | REMOVE_EXACT_STAGE |
+| STAGE_CLEANUP_PENDING | Original target intact; stage absent; no backup | ABORT_NO_STAGE |
+| STAGE_CLEANUP_PENDING | Original backup intact; target and stage absent | RESTORE_ORIGINAL_BACKUP |
 | BACKUP_PRESERVED | Exact new target and exact original backup both verified | MARK_PUBLISHED |
 | PUBLISHED | Exact new target and original backup verified; stage absent | KEEP_PUBLISHED |
-| ABORTED | Original target intact; stage/backup absent | NO_ACTION |
+| ABORTED / RESTORED | Original target intact; stage/backup absent | NO_ACTION |
 | CLEANUP_PENDING / RECOVERY_REQUIRED | Any state | MANUAL_REVIEW |
 
 The table is intentionally conservative. Missing expected identities, changed parent chains, content mismatches, unexpected names, hard links, reparse points, directories, delete-pending files, or incomplete observations result in MANUAL_REVIEW.

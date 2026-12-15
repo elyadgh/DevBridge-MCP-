@@ -1,4 +1,5 @@
 from pathlib import Path
+import sqlite3
 
 import pytest
 
@@ -126,3 +127,27 @@ def test_rejects_empty_or_unbounded_parent_identity_chain(tmp_path: Path):
             stage_name=".__devbridge_stage__0123456789abcdef0123456789abcdef",
             target_name="new.txt",
         )
+
+
+
+def test_duplicate_stage_name_is_rejected_without_reusing_transaction(tmp_path: Path):
+    journal = CreateTransactionJournal(tmp_path / "create.sqlite3")
+    first = begin(journal)
+
+    with pytest.raises(CreateJournalError):
+        journal.begin(
+            workspace="project",
+            parent_identity_chain=("volume:1", "file:parent"),
+            stage_name=first.stage_name,
+            target_name="another.txt",
+        )
+
+
+def test_unsupported_schema_fails_closed(tmp_path: Path):
+    path = tmp_path / "create.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.execute("PRAGMA user_version = 99")
+    connection.close()
+
+    with pytest.raises(CreateJournalError):
+        CreateTransactionJournal(path)

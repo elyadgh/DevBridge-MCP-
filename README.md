@@ -4,7 +4,7 @@
 
 DevBridge MCP is a self-hosted Model Context Protocol (MCP) server that gives compatible AI clients controlled access to explicitly registered development workspaces.
 
-> **Current status:** Workspace discovery, directory listing, and bounded UTF-8 text reads are implemented. Workspaces are read-only by default. On Windows, a workspace can explicitly opt in to new-file creation with `operations = ["directory.list", "file.read", "file.create"]`; this conditionally registers `prepare_create_file` and `commit_create_file`, both gated by the trusted local approval UI and commit-time revalidation. Replace, move, delete, process execution, remote access, and multi-client identity management are not enabled. This is not a production-hardened security release.
+> **Current status:** Workspace discovery, directory listing, and bounded UTF-8 text reads are implemented. Workspaces are read-only by default. On Windows, `file.create` can be opted in separately. Existing-file replacement requires the paired grants `file.replace` and `file.recover`; this registers preview/commit tools plus separately approved recovery tools. Replacement uses a journalled backup-then-publish protocol, retains the original backup, and has a short interval where the target name is absent; it is not atomic. Move, delete, process execution, remote access, and multi-client identity management remain disabled. This is not a production-hardened security release.
 
 ## Project goals
 

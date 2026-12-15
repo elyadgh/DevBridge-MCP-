@@ -175,7 +175,7 @@ def _verify_client_sid(pipe: Any, *, expected_sid: Any, modules: tuple[Any, ...]
             win32api.GetCurrentThread(), win32security.TOKEN_QUERY, True
         )
         actual_sid = win32security.GetTokenInformation(token, win32security.TokenUser)[0]
-        if not win32security.EqualSid(actual_sid, expected_sid):
+        if win32security.ConvertSidToStringSid(actual_sid) != win32security.ConvertSidToStringSid(expected_sid):
             raise ApprovalIPCError("The named-pipe client belongs to an unexpected Windows user.")
     except ApprovalIPCError:
         raise

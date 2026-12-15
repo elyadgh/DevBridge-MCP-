@@ -34,6 +34,7 @@ class PreparedFileOperation:
     presentation_effect: str
     presentation_preview: str
     presentation_impact: str
+    parent_handle_identities: tuple[str, ...] = ()
 
     def approval_arguments(self) -> dict[str, object]:
         """Return a fresh JSON object so callers cannot mutate stored preview binding."""
@@ -97,6 +98,7 @@ class FilePreviewService:
         arguments: dict[str, object] = {
             "path": snapshot.relative_path,
             "content": content,
+            "expected_parent_handle_identities": list(snapshot.parent_handle_identities),
         }
         return PreparedFileOperation(
             workspace=workspace,
@@ -109,6 +111,7 @@ class FilePreviewService:
             presentation_effect="Creates one new UTF-8 text file. Existing files are never overwritten.",
             presentation_preview=self._diff("", content, snapshot.relative_path),
             presentation_impact=f"Creates one file containing {len(encoded)} UTF-8 bytes. No other path is changed.",
+            parent_handle_identities=snapshot.parent_handle_identities,
         )
 
     def prepare_replace(
@@ -132,6 +135,7 @@ class FilePreviewService:
             "path": snapshot.relative_path,
             "content": content,
             "expected_old_sha256": snapshot.content_sha256,
+            "expected_parent_handle_identities": list(snapshot.parent_handle_identities),
         }
         return PreparedFileOperation(
             workspace=workspace,
@@ -147,4 +151,5 @@ class FilePreviewService:
                 f"Replaces {snapshot.size_bytes} existing bytes with {len(encoded)} bytes. "
                 f"Old SHA-256: {snapshot.content_sha256}; new SHA-256: {new_hash}."
             ),
+            parent_handle_identities=snapshot.parent_handle_identities,
         )

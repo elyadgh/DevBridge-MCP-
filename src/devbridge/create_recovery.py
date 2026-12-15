@@ -7,9 +7,11 @@ separately authorized action only when the returned decision permits exact-handl
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from enum import StrEnum
 
 from devbridge.create_journal import (
+    MAX_CREATE_BYTES,
     CreateFileIdentity,
     CreateTransaction,
     CreateTransactionState,
@@ -38,6 +40,8 @@ class FileObservation:
     link_count: int
     is_reparse_point: bool = False
     is_directory: bool = False
+    content_sha256: str | None = None
+    content_size_bytes: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.identity, CreateFileIdentity):
@@ -50,6 +54,19 @@ class FileObservation:
             raise ValueError("link_count must be a positive integer.")
         if not isinstance(self.is_reparse_point, bool) or not isinstance(self.is_directory, bool):
             raise TypeError("File type flags must be boolean.")
+        if (self.content_sha256 is None) != (self.content_size_bytes is None):
+            raise ValueError("Content digest and size must be supplied together.")
+        if self.content_sha256 is not None and (
+            not isinstance(self.content_sha256, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", self.content_sha256)
+        ):
+            raise ValueError("content_sha256 must be a lowercase SHA-256 hex digest.")
+        if self.content_size_bytes is not None and (
+            not isinstance(self.content_size_bytes, int)
+            or isinstance(self.content_size_bytes, bool)
+            or not 0 <= self.content_size_bytes <= MAX_CREATE_BYTES
+        ):
+            raise ValueError("content_size_bytes is outside the supported range.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +82,16 @@ def _safe_observation(observation: FileObservation | None) -> bool:
         and not observation.is_reparse_point
         and not observation.is_directory
         and observation.link_count == 1
+    )
+
+
+def _matches_approved_content(
+    transaction: CreateTransaction,
+    observation: FileObservation | None,
+) -> bool:
+    return observation is not None and (
+        observation.content_sha256 == transaction.expected_sha256
+        and observation.content_size_bytes == transaction.expected_size_bytes
     )
 
 
@@ -164,13 +191,25 @@ def classify_create_recovery(
                     "The target matches the READY file but the staging name is unexpectedly occupied.",
                     expected,
                 )
+            if not _matches_approved_content(transaction, target):
+                return RecoveryDecision(
+                    RecoveryAction.MANUAL_REVIEW,
+                    "The target identity matches, but its same-HANDLE content digest or size differs from the approved bytes.",
+                    expected,
+                )
             if target is not None and target.link_count == 1:
                 return RecoveryDecision(
                     RecoveryAction.MARK_PUBLISHED,
-                    "The target HANDLE identifies the exact READY file; record publication without replay.",
+                    "The target HANDLE identifies the exact READY file and its content matches the approved digest and size; record publication without replay.",
                     expected,
                 )
         if stage is not None and stage_identity == expected:
+            if not _matches_approved_content(transaction, stage):
+                return RecoveryDecision(
+                    RecoveryAction.MANUAL_REVIEW,
+                    "The stage identity matches, but its same-HANDLE content digest or size differs from the approved bytes.",
+                    expected,
+                )
             return RecoveryDecision(
                 RecoveryAction.REMOVE_EXACT_STAGE,
                 "The target does not identify the staged object; remove only the exact stage HANDLE.",

@@ -50,7 +50,7 @@ successfully; an API error, access denial, or unknown status must be INCOMPLETE.
 A missing name may be represented as None only after the native lookup authoritatively
 confirmed absence. The classifier compares the
 complete parent identity chain, the recorded stage file identity, and the
-observed stage/target identities.
+observed stage/target identities. For READY-state reconciliation, the observation must also include SHA-256 and byte length read from that same held file HANDLE; matching a file ID alone is insufficient after a process crash because the handle that prevented concurrent writes no longer exists.
 
 - PREPARING requires manual review even when the stage name is absent, because
   no file identity was recorded and an orphan may have been moved to an unknown name.

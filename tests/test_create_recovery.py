@@ -74,8 +74,23 @@ def make_transaction(tmp_path, state: CreateTransactionState):
     return record
 
 
-def observed(identity=STAGE_IDENTITY, *, links=1, reparse=False, directory=False):
-    return FileObservation(identity, links, reparse, directory)
+def observed(
+    identity=STAGE_IDENTITY,
+    *,
+    links=1,
+    reparse=False,
+    directory=False,
+    content_sha256=DIGEST,
+    content_size_bytes=len(CONTENT),
+):
+    return FileObservation(
+        identity,
+        links,
+        reparse,
+        directory,
+        content_sha256,
+        content_size_bytes,
+    )
 
 
 def classify(
@@ -146,6 +161,30 @@ def test_ready_with_target_matching_exact_identity_marks_published_without_repla
     decision = classify(record, stage=None, target=observed())
 
     assert decision.action is RecoveryAction.MARK_PUBLISHED
+
+
+def test_ready_target_identity_with_changed_content_requires_review(tmp_path):
+    record = make_transaction(tmp_path, CreateTransactionState.READY)
+    decision = classify(
+        record,
+        stage=None,
+        target=observed(content_sha256="0" * 64),
+    )
+
+    assert decision.action is RecoveryAction.MANUAL_REVIEW
+    assert "content digest or size differs" in decision.reason
+
+
+def test_ready_stage_identity_with_changed_content_requires_review(tmp_path):
+    record = make_transaction(tmp_path, CreateTransactionState.READY)
+    decision = classify(
+        record,
+        stage=observed(content_size_bytes=len(CONTENT) + 1),
+        target=None,
+    )
+
+    assert decision.action is RecoveryAction.MANUAL_REVIEW
+    assert "content digest or size differs" in decision.reason
 
 
 def test_ready_with_exact_stage_but_no_matching_target_allows_exact_handle_cleanup(tmp_path):
@@ -268,3 +307,19 @@ def test_incomplete_handle_observation_never_means_absent(tmp_path):
 
     assert decision.action is RecoveryAction.MANUAL_REVIEW
     assert "absence is not established" in decision.reason
+
+
+def test_file_observation_requires_digest_and_size_as_a_pair():
+    with pytest.raises(ValueError):
+        FileObservation(
+            identity=STAGE_IDENTITY,
+            link_count=1,
+            content_sha256=DIGEST,
+        )
+    with pytest.raises(ValueError):
+        FileObservation(
+            identity=STAGE_IDENTITY,
+            link_count=1,
+            content_sha256="invalid",
+            content_size_bytes=len(CONTENT),
+        )

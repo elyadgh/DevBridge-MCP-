@@ -224,11 +224,28 @@ class ReplaceRecoveryApplicationService:
 
         assert approval is not None
         with self._lock:
-            if self._closed:
-                raise DomainError(
-                    ErrorCode.PERMISSION_DENIED,
-                    "Recovery application service closed during approval.",
-                )
+            closed_during_approval = self._closed
+        if closed_during_approval:
+            if (
+                approval.state is ApprovalState.APPROVED
+                and approval.client_id == context.client_id
+                and approval.session_id == context.session_id
+                and approval.workspace == context.workspace
+            ):
+                try:
+                    self._approval_store.invalidate_approved(
+                        approval.request_id,
+                        client_id=context.client_id,
+                        session_id=context.session_id,
+                        workspace=context.workspace,
+                        reason="resource_changed",
+                    )
+                except Exception:
+                    pass
+            raise DomainError(
+                ErrorCode.PERMISSION_DENIED,
+                "Recovery application service closed during approval.",
+            )
         return RecoveryApprovalResponse(
             request_id=approval.request_id,
             state=approval.state,

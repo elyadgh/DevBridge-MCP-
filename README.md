@@ -138,6 +138,10 @@ The script uses a temporary SQLite database and exercises Approve, Reject, and w
 - [Opt-in Windows create tools and server lifecycle](docs/PHASE2C_SERVER_CREATE_OPT_IN.md)
 - [Windows create recovery process-interruption tests](docs/PHASE2C_WINDOWS_CREATE_RECOVERY_CRASH_TESTS.md)
 - [دفتر ثبت تراکنش و طبقه‌بندی بازیابی](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.fa.md)
+- [Replace design and journal](docs/PHASE2C_REPLACE_DESIGN.md)
+- [Windows journalled replace adapter](docs/PHASE2C_WINDOWS_JOURNALLED_REPLACE_ADAPTER.md)
+- [Replace recovery application service](docs/PHASE2C_REPLACE_RECOVERY_APPLICATION_SERVICE.md)
+- [Replace recovery executor](docs/PHASE2C_WINDOWS_REPLACE_RECOVERY_EXECUTOR.md)
 
 ## High-level roadmap
 

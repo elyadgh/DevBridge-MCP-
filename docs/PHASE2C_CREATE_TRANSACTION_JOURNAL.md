@@ -52,8 +52,8 @@ confirmed absence. The classifier compares the
 complete parent identity chain, the recorded stage file identity, and the
 observed stage/target identities.
 
-- PREPARING with no stage name present can be marked aborted; if a stage exists
-  without a durable file identity, it requires manual review.
+- PREPARING requires manual review even when the stage name is absent, because
+  no file identity was recorded and an orphan may have been moved to an unknown name.
 - STAGED can be removed only when the stage name still identifies the exact
   recorded file object. If it is missing or changed, recovery requires review.
 - READY with the target identifying the exact staged object can be marked
@@ -66,9 +66,7 @@ observed stage/target identities.
 
 The planner returns a decision only. It does not perform cleanup. A future
 recovery executor must use the exact HANDLE whose identity was verified, never
-a path-based delete. A post-cleanup ABORTED transition also requires either a
-handle-derived target identity different from the stage identity or an explicit
-handle-relative confirmation that the target name is absent. If a stage file was moved to an unknown name, the journal
+a path-based delete. If a stage file was moved to an unknown name, the journal
 cannot safely locate or delete it; this checkpoint chooses manual review.
 
 ## Restart behavior and explicit non-claims

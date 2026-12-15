@@ -106,10 +106,11 @@ def classify_create_recovery(
 
     if transaction.state is CreateTransactionState.PREPARING:
         if stage is None:
-            # Publication cannot occur before READY; a target present here is not ours.
+            # Without a recorded file ID, absence at this name cannot rule out an externally
+            # moved orphan. The planner must not silently resolve this uncertainty.
             return RecoveryDecision(
-                RecoveryAction.ABORT_NO_STAGE,
-                "No stage exists and this transaction never reached the identity-bound STAGED state.",
+                RecoveryAction.MANUAL_REVIEW,
+                "No stage exists at the journalled name, but no file identity was recorded to rule out a moved orphan.",
                 None,
             )
         return RecoveryDecision(

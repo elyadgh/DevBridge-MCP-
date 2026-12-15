@@ -95,13 +95,13 @@ def classify(
     )
 
 
-def test_preparing_without_stage_aborts_without_touching_target(tmp_path):
+def test_preparing_without_stage_requires_review_because_identity_was_never_recorded(tmp_path):
     record = make_transaction(tmp_path, CreateTransactionState.PREPARING)
     external_target = observed(OTHER_IDENTITY)
     decision = classify(record, stage=None, target=external_target)
 
-    assert decision.action is RecoveryAction.ABORT_NO_STAGE
-    assert "never reached" in decision.reason
+    assert decision.action is RecoveryAction.MANUAL_REVIEW
+    assert "no file identity was recorded" in decision.reason
 
 
 def test_preparing_with_unknown_stage_requires_review_and_never_deletes(tmp_path):

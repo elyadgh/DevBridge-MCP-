@@ -75,7 +75,7 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [ ] Resolve and test the exact replacement-target pinning strategy (including sharing/oplock behavior); if not proven, keep replace disabled.
 - [ ] Complete process-crash recovery, orphan-stage reconciliation, and interruption tests before MCP create integration.
 - [ ] Add recovery/backup behavior and crash-interruption tests with precisely scoped durability claims.
-- [ ] Run the trusted approval UI smoke test on an interactive Windows desktop.
+- [x] User reports completing the trusted approval UI smoke test on an interactive Windows desktop; this is user-reported, not independently verified by CI.
 - [ ] Keep all mutation tools disabled until every relevant security gate passes.
 
 **Current boundary:** Windows MCP text reads and directory listings now use the handle-relative workspace resolver on the supported local fixed NTFS profile. Directory names are enumerated with NtQueryDirectoryFile against the held directory HANDLE; each child is opened relative to that same parent handle with FILE_OPEN_REPARSE_POINT for metadata classification. FILE_LIST_DIRECTORY access is requested only for the listing operation; text reads retain the narrower directory access mask. The portable non-Windows listing path remains path/scandir based and does not provide the same handle-relative guarantee. No file mutation, process execution, or remote transport is enabled. PR #21 adds native directory-listing integration and parser tests; its post-merge Windows and Ubuntu CI succeeded. PR #22 adds deterministic Windows regressions for directory-path replacement during listing and hard-link topology changes while a read HANDLE is held; its PR CI and post-merge main CI succeeded. The user reports completing the manual Windows smoke tests. Randomized/concurrent race stress remains outstanding; see the latest PR checkpoints for user-reported manual validation. See docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md and docs/PHASE2C_WINDOWS_HANDLE_DIRECTORY_LISTING.md.
@@ -222,7 +222,7 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [x] Bind commit to the exact parent identity chain produced by the PR #23 preview binding.
 - [x] Create a random same-directory staging object with exclusive FILE_CREATE; never open or truncate an existing name.
 - [x] Write through the held file HANDLE, flush, read back exact approved bytes, and verify handle-derived identity and metadata.
-- [x] Publish using SetFileInformationByHandle(FileRenameInfo) with the held parent HANDLE and ReplaceIfExists=FALSE; do not use a path-based fallback.
+- [x] Publish using NtSetInformationFile(FileRenameInformation) with the held parent HANDLE and ReplaceIfExists=FALSE; the equivalent SetFileInformationByHandle call returned ERROR_INVALID_PARAMETER for a non-null RootDirectory on the Windows CI runner.
 - [x] Deny delete sharing on renameable parent directory handles during the bounded publication operation.
 - [x] Add Windows integration tests for create success, nesting, existing-target preservation, stale parent identity, injected write/flush failures, target-creation race, and directory rename denial.
 - [ ] Add bounded transaction journaling, orphan-stage detection, and startup recovery. A process termination can still leave a random stage file.

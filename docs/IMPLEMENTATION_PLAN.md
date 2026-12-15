@@ -260,3 +260,17 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Add process-termination injection tests and review Windows state-directory ACLs before connecting recovery to live create operations.
 
 **Boundary:** This checkpoint hardens the pure classifier only. It does not open Windows files, delete stages, change journal state, consume approvals, or register an MCP create tool.
+
+
+### PR #29 — Windows handle-relative recovery file primitive
+
+- [x] Open existing stage/target leaves relative to a held parent HANDLE with FILE_OPEN and FILE_OPEN_REPARSE_POINT.
+- [x] Treat only STATUS_OBJECT_NAME_NOT_FOUND as confirmed absence; other open failures remain incomplete observations.
+- [x] Restrict sharing to read-only while the recovery HANDLE is held; request DELETE access only for stage cleanup.
+- [x] Read bounded content and compute SHA-256 from the same HANDLE, with before/after identity, size, and link-count checks.
+- [x] Permit deletion only through the exact stage HANDLE after checking its identity and single-link topology.
+- [x] Add Windows integration tests for hashing, exact cleanup, missing names, read-only targets, hard links, and textual parent-path substitution.
+- [ ] Add the orchestrating Windows recovery executor and integrate it with the journal/classifier.
+- [ ] Add process-kill tests and randomized hard-link race stress; Windows state-directory ACL provisioning remains required before production use.
+
+**Boundary:** This PR adds a native file HANDLE primitive only. It does not run recovery automatically, mutate journal state, consume approval, or register an MCP tool. Exact cleanup still requires the future executor to verify stage absence and target identity after closing the HANDLE.

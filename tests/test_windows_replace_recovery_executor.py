@@ -33,6 +33,7 @@ OLD_HASH = hashlib.sha256(OLD).hexdigest()
 NEW_HASH = hashlib.sha256(NEW).hexdigest()
 CLIENT = "test-client"
 SESSION = "test-session"
+POLICY_VERSION = "test-policy-version"
 
 
 def setup_transaction(tmp_path):
@@ -90,7 +91,7 @@ def preserve_original(parent, journal, record, original):
 
 
 def consume_recovery_approval(tmp_path, record, decision, snapshot):
-    arguments, fingerprint = recovery_approval_binding(record, decision, snapshot)
+    arguments, fingerprint = recovery_approval_binding(record, decision, snapshot, policy_version=POLICY_VERSION)
     store = ApprovalStore(tmp_path / "approvals.sqlite3")
     pending = store.create_request(
         client_id=CLIENT,
@@ -135,6 +136,7 @@ def test_executor_aborts_preparing_transaction_only_with_consumed_approval(tmp_p
                 consumed_approval=approval,
                 expected_client_id=CLIENT,
                 expected_session_id=SESSION,
+                expected_policy_version=POLICY_VERSION,
             )
         assert outcome.resulting_state is ReplaceState.ABORTED
         assert journal.get(record.transaction_id).state is ReplaceState.ABORTED
@@ -150,7 +152,7 @@ def test_executor_rejects_unconsumed_approval_without_mutating_stage(tmp_path):
         record, _stage = create_ready_stage(parent, journal, record)
         with observe_replace_namespace(parent, record) as snapshot:
             decision = get_decision(record, parent, snapshot)
-            args, fingerprint = recovery_approval_binding(record, decision, snapshot)
+            args, fingerprint = recovery_approval_binding(record, decision, snapshot, policy_version=POLICY_VERSION)
             store = ApprovalStore(tmp_path / "approvals.sqlite3")
             pending = store.create_request(
                 client_id=CLIENT,
@@ -167,6 +169,7 @@ def test_executor_rejects_unconsumed_approval_without_mutating_stage(tmp_path):
                     consumed_approval=approved,
                     expected_client_id=CLIENT,
                     expected_session_id=SESSION,
+                    expected_policy_version=POLICY_VERSION,
                 )
         assert (root / TARGET).read_bytes() == OLD
         assert (root / STAGE).read_bytes() == NEW
@@ -188,6 +191,7 @@ def test_executor_removes_only_exact_stage_then_aborts_prebackup_transaction(tmp
                 consumed_approval=approval,
                 expected_client_id=CLIENT,
                 expected_session_id=SESSION,
+                expected_policy_version=POLICY_VERSION,
             )
         assert outcome.resulting_state is ReplaceState.ABORTED
         assert not (root / STAGE).exists()
@@ -213,6 +217,7 @@ def test_executor_removes_stage_then_restores_exact_original_backup_in_two_appro
                 consumed_approval=approval,
                 expected_client_id=CLIENT,
                 expected_session_id=SESSION,
+                expected_policy_version=POLICY_VERSION,
             )
         assert first.resulting_state is ReplaceState.STAGE_CLEANUP_PENDING
         assert not (root / STAGE).exists()
@@ -229,6 +234,7 @@ def test_executor_removes_stage_then_restores_exact_original_backup_in_two_appro
                 consumed_approval=approval,
                 expected_client_id=CLIENT,
                 expected_session_id=SESSION,
+                expected_policy_version=POLICY_VERSION,
             )
         assert second.resulting_state is ReplaceState.RESTORED
         assert (root / TARGET).read_bytes() == OLD
@@ -260,6 +266,7 @@ def test_executor_restores_original_with_no_replace_and_refuses_target_collision
                     consumed_approval=approval,
                     expected_client_id=CLIENT,
                     expected_session_id=SESSION,
+                    expected_policy_version=POLICY_VERSION,
                 )
         assert (root / TARGET).read_bytes() == b"unrelated file"
         assert (root / BACKUP).read_bytes() == OLD
@@ -287,6 +294,7 @@ def test_executor_reconciles_crash_after_backup_restore_without_second_rename(tm
                 consumed_approval=approval,
                 expected_client_id=CLIENT,
                 expected_session_id=SESSION,
+                expected_policy_version=POLICY_VERSION,
             )
         assert outcome.resulting_state is ReplaceState.RESTORED
         assert (root / TARGET).read_bytes() == OLD
@@ -313,6 +321,7 @@ def test_executor_reconciles_publish_after_crash_without_replaying_rename(tmp_pa
                 consumed_approval=approval,
                 expected_client_id=CLIENT,
                 expected_session_id=SESSION,
+                expected_policy_version=POLICY_VERSION,
             )
         assert outcome.resulting_state is ReplaceState.PUBLISHED
         assert (root / TARGET).read_bytes() == NEW
@@ -335,6 +344,7 @@ def test_executor_rejects_approval_from_different_client(tmp_path):
                     consumed_approval=approval,
                     expected_client_id="another-client",
                     expected_session_id=SESSION,
+                    expected_policy_version=POLICY_VERSION,
                 )
         assert (root / TARGET).read_bytes() == OLD
         assert journal.get(record.transaction_id).state is ReplaceState.PREPARING

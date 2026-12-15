@@ -19,6 +19,7 @@ class WorkspaceOperation(StrEnum):
     FILE_READ = "file.read"
     FILE_CREATE = "file.create"
     FILE_REPLACE = "file.replace"
+    FILE_RECOVER = "file.recover"
     FILE_MOVE = "file.move"
     FILE_DELETE = "file.delete"
 

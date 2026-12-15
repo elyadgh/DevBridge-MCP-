@@ -56,6 +56,8 @@ root = "C:/Users/YourName/Projects/example"
 enabled = true
 # Optional: explicitly enable new-file creation on Windows only.
 # operations = ["directory.list", "file.read", "file.create"]
+# Optional: replace existing UTF-8 text files and enable explicit recovery together.
+# operations = ["directory.list", "file.read", "file.replace", "file.recover"]
 ```
 
 Omitting `operations` keeps the workspace read-only. `file.create` is Windows-only and requires an explicit trusted UI approval for every operation. Only explicitly configured, existing absolute local directories are registered. UNC/network roots, symbolic links, junctions, and reparse points are rejected. Do not register broad locations such as an entire user profile or drive.

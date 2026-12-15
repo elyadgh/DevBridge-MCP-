@@ -299,14 +299,19 @@ class ReplaceTransactionJournal:
             reason = row["recovery_reason"]
             if reason is not None and reason not in {v.value for v in ReplaceReason}:
                 raise ValueError("unknown recovery reason")
+            if stage is not None and stage == original:
+                raise ValueError("stage identity cannot equal the original target identity")
             if state in (ReplaceState.STAGED, ReplaceState.READY, ReplaceState.BACKUP_PRESERVED,
                          ReplaceState.PUBLISHED, ReplaceState.CLEANUP_PENDING) and stage is None:
                 raise ValueError("state requires stage identity")
             if state in (ReplaceState.BACKUP_PRESERVED, ReplaceState.PUBLISHED,
                          ReplaceState.CLEANUP_PENDING) and backup != original:
                 raise ValueError("state requires exact original backup identity")
-            if state is ReplaceState.PREPARING and (stage is not None or backup is not None):
-                raise ValueError("PREPARING cannot contain stage or backup identity")
+            if state in (ReplaceState.PREPARING, ReplaceState.STAGED, ReplaceState.READY,
+                         ReplaceState.ABORTED) and backup is not None:
+                raise ValueError("backup identity is impossible before backup preservation")
+            if state is ReplaceState.PREPARING and stage is not None:
+                raise ValueError("PREPARING cannot contain a stage identity")
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             raise ReplaceJournalError("Replace journal record is corrupt; recovery must stop.") from exc
         return ReplaceTransaction(

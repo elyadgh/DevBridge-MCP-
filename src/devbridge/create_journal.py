@@ -146,6 +146,20 @@ def _validate_stage_name(stage_name: str) -> str:
     return stage_name
 
 
+def _decode_stage_volume_serial(value: object) -> int:
+    """Read legacy signed SQLite integers or the prefixed 64-bit hexadecimal form."""
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 0x7FFFFFFFFFFFFFFF:
+        return value
+    if (
+        isinstance(value, str)
+        and len(value) == 17
+        and value[0] == "v"
+        and all(char in "0123456789abcdef" for char in value[1:])
+    ):
+        return int(value[1:], 16)
+    raise ValueError("stage volume serial is not a valid 64-bit identity value.")
+
+
 def _validate_digest_and_size(digest: str, size_bytes: int) -> None:
     if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
         raise ValueError("expected_sha256 must be a lowercase SHA-256 hex digest.")
@@ -290,7 +304,7 @@ class CreateTransactionJournal:
             file_id = row["stage_file_id_hex"]
             if (volume is None) != (file_id is None):
                 raise ValueError("partial stage identity.")
-            identity = CreateFileIdentity(int(volume), file_id) if volume is not None else None
+            identity = CreateFileIdentity(_decode_stage_volume_serial(volume), file_id) if volume is not None else None
             parents, target_name = _validate_relative_path(row["relative_path"])
             if target_name != row["target_name"]:
                 raise ValueError("target name does not match relative path.")
@@ -461,7 +475,7 @@ class CreateTransactionJournal:
             event="stage_identity_recorded",
             detail="handle_identity_bound",
             update={
-                "stage_volume_serial": stage_identity.volume_serial,
+                "stage_volume_serial": f"v{stage_identity.volume_serial:016x}",
                 "stage_file_id_hex": stage_identity.file_id_hex,
                 "recovery_reason": None,
             },

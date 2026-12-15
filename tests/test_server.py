@@ -18,7 +18,9 @@ def test_status_and_workspace_tools_are_registered_in_process() -> None:
             result = await client.call_tool("get_server_status", {})
             assert result.is_error is False
             assert result.content
-            assert "phase-1-workspace-readonly" in result.content[0].text
+            assert "phase-2c-local-identity-policy" in result.content[0].text
+            assert "local_process_boundary" in result.content[0].text
+            assert "server_process" in result.content[0].text
 
     asyncio.run(exercise())
 

@@ -79,15 +79,23 @@ devbridge
 | `list_directory(workspace, path="")` | فهرست‌کردن یک سطح از پوشه؛ حداکثر ۲۰۰ ورودی |
 | `read_text_file(workspace, path)` | خواندن فایل متنی UTF-8 با سقف ۱ MiB |
 | `prepare_create_file(workspace, path, content)` | فقط ویندوز؛ پیش‌نمایش فایل جدید و درخواست تأیید محلی در صورت فعال‌سازی صریح |
-| `commit_create_file(request_id)` | فقط ویندوز؛ اجرای یک درخواست تأییدشده با request ID و بدون دریافت مسیر/محتوای قابل‌تغییر |
+| `commit_create_file(request_id)` | فقط ویندوز؛ اجرای یک درخواست تأییدشده بدون دریافت مسیر/محتوای قابل‌تغییر |
+| `prepare_replace_file(workspace, path, content)` | فقط ویندوز؛ پیش‌نمایش جایگزینی فایل متنی موجود و درخواست تأیید |
+| `commit_replace_file(request_id)` | فقط ویندوز؛ اجرای جایگزینی تأییدشده و نگهداری Backup اصلی |
+| `list_replace_recovery_candidates(workspace)` | نمایش تراکنش‌های جایگزینی ناتمام در یک workspace مجاز |
+| `prepare_file_recovery(transaction_id)` | درخواست تأیید جداگانه برای یک اقدام بازیابی که سرور تعیین کرده است |
+| `commit_file_recovery(request_id)` | اجرای یک مرحلهٔ بازیابی تأییدشده؛ مسیر و اقدام از مدل دریافت نمی‌شود |
 
 مسیرها نسبت به فضای‌کاری نام‌گذاری‌شده هستند و باید از `/` برای جداکردن اجزای مسیر استفاده کنند. مسیر مطلق، پیمایش به والد، جداکننده‌های مبهم، UNC، جریان‌های دادهٔ جایگزین ویندوز و نام‌های دارای نقطه/فاصلهٔ انتهایی رد می‌شوند. فایل دودویی، UTF-8 نامعتبر و فایل بزرگ‌تر از سقف تعیین‌شده قابل خواندن نیست.
 
 ## مرزهای امنیتی و قابلیت‌های غیرفعال
 
-- اگر مجوز `file.create` برای یک workspace صریحاً فعال نشده باشد، سرور فقط ابزارهای خواندن و فهرست‌کردن را ارائه می‌کند.
-- مجوز اختیاری `file.create` فقط فایل جدید می‌سازد و هرگز مقصد موجود را بازنویسی نمی‌کند.
-- هر ایجاد فایل به تأیید رابط ویندوز، request ID یک‌بارمصرف، اعتبارسنجی مجدد سیاست/Fingerprint و ژورنال تراکنش نیاز دارد.
+- بدون مجوزهای صریح تغییر فایل برای هر workspace، سرور فقط ابزارهای خواندن و فهرست‌کردن را ارائه می‌کند.
+- `file.create` فقط فایل جدید می‌سازد و هرگز مقصد موجود را بازنویسی نمی‌کند.
+- `file.replace` و `file.recover` مجوزهای جفت‌شده هستند؛ هر جایگزینی و هر مرحلهٔ بازیابی تأیید یک‌بارمصرف مستقل دارد.
+- هر ایجاد یا جایگزینی فایل به تأیید رابط ویندوز، request ID یک‌بارمصرف، اعتبارسنجی مجدد Policy/Fingerprint و ژورنال تراکنش نیاز دارد.
+- Replace از روش Backup-then-publish استفاده می‌کند و اتمیک نیست؛ نام مقصد در فاصلهٔ کوتاه بین دو Rename مبتنی بر HANDLE خالی می‌شود. Backup اصلی نگه داشته می‌شود و پاک‌سازی خودکار ندارد.
+- بازیابی هنگام شروع سرور خودکار اجرا نمی‌شود. تراکنش‌های ناتمام فهرست و هر بار فقط یک اقدام با تأیید مستقل انجام می‌شود؛ وضعیت‌های مبهم به بررسی دستی نیاز دارند.
 - اجرای shell یا فرایند و اجرای فرمان‌های Git در دسترس نیست.
 - listener راه‌دور، HTTP transport و Cloudflare Tunnel فعال نیستند.
 - هویت فعلی، زمینهٔ محلیِ ساخته‌شده توسط سرور برای فرایند STDIO است؛ احراز هویت مستقل چندکلاینتی هنوز ارائه نشده است.
@@ -122,6 +130,10 @@ python .\scripts\approval_ui_smoke_test.py
 - [طراحی آداپتور فایل‌سیستم مبتنی بر HANDLE در ویندوز](docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md)
 - [پیاده‌سازی آزمایشی ایجاد فایل بدون بازنویسی در ویندوز](docs/PHASE2C_WINDOWS_CREATE_ONLY_STAGED_PUBLICATION.md)
 - [دفتر ثبت تراکنش و طبقه‌بندی بازیابی](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.fa.md)
+- [طراحی Replace و ژورنال](docs/PHASE2C_REPLACE_DESIGN.md)
+- [آداپتر Replace ژورنال‌شده در ویندوز](docs/PHASE2C_WINDOWS_JOURNALLED_REPLACE_ADAPTER.fa.md)
+- [سرویس کاربردی بازیابی Replace](docs/PHASE2C_REPLACE_RECOVERY_APPLICATION_SERVICE.fa.md)
+- [اجراکننده بازیابی Replace](docs/PHASE2C_WINDOWS_REPLACE_RECOVERY_EXECUTOR.md)
 - [دسترسی بازیابی فایل با HANDLE در ویندوز](docs/PHASE2C_WINDOWS_RECOVERY_FILE_HANDLES.fa.md)
 - [مجری بازیابی تراکنش ایجاد فایل در ویندوز](docs/PHASE2C_WINDOWS_CREATE_RECOVERY.fa.md)
 - [ACL پوشهٔ خصوصی داده‌های ویندوز](docs/PHASE2C_WINDOWS_PRIVATE_STATE_DIRECTORY.fa.md)

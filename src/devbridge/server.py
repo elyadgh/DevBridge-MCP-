@@ -146,13 +146,13 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
         item.enabled and "file.recover" in item.operations
         for item in settings.workspaces
     )
+    if replace_enabled != recovery_enabled:
+        raise ConfigurationError("file.replace and file.recover must be enabled together.")
     if (create_enabled or replace_enabled) and sys.platform != "win32":
         enabled = "file.replace/file.recover" if replace_enabled else "file.create"
         raise ConfigurationError(
             f"{enabled} is supported only by the Windows local approval runtime."
         )
-    if replace_enabled != recovery_enabled:
-        raise ConfigurationError("file.replace and file.recover must be enabled together.")
 
     journal: CreateTransactionJournal | None = None
     replace_journal: ReplaceTransactionJournal | None = None
@@ -249,6 +249,7 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
                 "stage": stage,
                 "transport": identity.context.transport.value,
                 "identity_assurance": identity.context.identity_assurance.value,
+                "identity_boundary": "local_process_boundary",
                 "session_scope": "server_process",
                 "workspace_access": (
                     "configured_per_workspace" if configured_mutations else "read_only"

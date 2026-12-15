@@ -22,7 +22,7 @@ The journal stores metadata only; it never stores file contents, approval tokens
 
 ## State machine
 
-`PREPARING → STAGED → READY → BACKUP_PRESERVED → PUBLISHED`
+`PREPARING → STAGED → READY → BACKUP_PRESERVE_PENDING → BACKUP_PRESERVED → PUBLISHED`
 
 Recovery adds the explicit states `STAGE_CLEANUP_PENDING` and `RESTORED`.
 

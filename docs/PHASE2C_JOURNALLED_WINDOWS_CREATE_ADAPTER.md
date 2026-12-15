@@ -43,7 +43,8 @@ A target collision causes cleanup of only the transaction's exact stage object.
 - Production Windows callers must construct the journal through
   CreateTransactionJournal.from_private_state_directory and keep its directory
   HANDLE guard alive.
-- The caller must consume a trusted approval and revalidate identity, policy, and
-  resource fingerprint before invoking this adapter.
+- CreateApplicationService now consumes the trusted approval and revalidates
+  identity, policy, and resource fingerprint before invoking this adapter. The
+  service is not yet wired into server startup or MCP tools.
 - This adapter is not yet wired to an application service or MCP tool.
 - Replace, move, delete, command execution, and remote transport remain disabled.

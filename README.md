@@ -120,6 +120,7 @@ The script uses a temporary SQLite database and exercises Approve, Reject, and w
 - [Windows create transaction recovery executor](docs/PHASE2C_WINDOWS_CREATE_RECOVERY.md)
 - [Windows private state directory ACL](docs/PHASE2C_WINDOWS_PRIVATE_STATE_DIRECTORY.md)
 - [Journal-aware Windows create adapter](docs/PHASE2C_JOURNALLED_WINDOWS_CREATE_ADAPTER.md)
+- [Approved create application service](docs/PHASE2C_CREATE_APPLICATION_SERVICE.md)
 - [Windows create recovery process-interruption tests](docs/PHASE2C_WINDOWS_CREATE_RECOVERY_CRASH_TESTS.md)
 - [دفتر ثبت تراکنش و طبقه‌بندی بازیابی](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.fa.md)
 

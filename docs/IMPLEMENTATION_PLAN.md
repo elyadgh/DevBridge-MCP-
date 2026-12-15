@@ -334,3 +334,20 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Register MCP create tools only after the application service and opt-in workspace grants are reviewed.
 
 **Boundary:** The adapter is internal and Windows-only. It is not called by the MCP server. It requires a server-created journal record and a previously consumed trusted approval; the adapter itself does not request or consume approval. Replace, move, delete, command execution, and remote transport remain disabled.
+
+### PR #35 — Approved create application service
+
+- [x] Require the exact server-owned local RequestContext and an explicit FILE_CREATE workspace grant before preparing a create preview.
+- [x] Generate the create preview server-side; refuse an existing target and enforce strict UTF-8/NUL/8 KiB limits.
+- [x] Request approval only through ApprovalService and the trusted local UI.
+- [x] Store approved PreparedFileOperation objects in a bounded (128-entry) in-memory map bound to request ID, client, session, workspace, and expiry.
+- [x] Expose only the approval request ID and display summary; never accept mutable prepared arguments at commit time.
+- [x] Consume the exact approval only after CommitValidationService rechecks identity, policy, policy version, and current resource fingerprint.
+- [x] Persist PREPARING with the exact parent identity chain and approved content digest/size, then invoke the journal-aware adapter.
+- [x] Verify final PUBLISHED journal state, file identity, digest, and size before reporting success.
+- [x] Add tests for approval success/replay, rejection, default read-only policy, resource changes, foreign process context, and service shutdown.
+- [x] Add a guarded ApprovalStore factory for approvals.sqlite3 under the protected Windows state directory.
+- [ ] Wire the application service into server startup and add explicit per-workspace FILE_CREATE opt-in configuration.
+- [ ] Register narrow MCP prepare/commit tools only after server lifecycle, shutdown, and configuration tests pass.
+
+**Boundary:** The application service remains internal and is not registered with MCP. The server's default read-only policy remains unchanged. The trusted approval UI is the only approval path; no model-controlled approval decision is accepted. Replace, move, delete, command execution, and remote transport remain disabled.

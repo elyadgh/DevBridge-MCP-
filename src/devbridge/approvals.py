@@ -118,7 +118,43 @@ class ApprovalStore:
             raise ApprovalStoreError("Approval database must not be a symbolic link.")
         self._initialize()
 
+    @classmethod
+    def from_private_state_directory(cls, state_directory):
+        """Open approvals.sqlite3 under a verified Windows private-state HANDLE guard."""
+        from devbridge.windows_private_state import WindowsPrivateStateDirectory
+
+        if not isinstance(state_directory, WindowsPrivateStateDirectory):
+            raise TypeError("state_directory must be a verified WindowsPrivateStateDirectory.")
+        if state_directory.closed:
+            raise ApprovalStoreError("Private Windows state-directory guard is closed.")
+        try:
+            store = cls(state_directory.path_for("approvals.sqlite3"))
+            state_directory.verify_child_file("approvals.sqlite3")
+        except BaseException:
+            state_directory.close()
+            raise
+        store._state_directory_guard = state_directory
+        return store
+
+    def close(self) -> None:
+        """Release the optional private Windows state-directory HANDLE guard."""
+        guard = getattr(self, "_state_directory_guard", None)
+        if guard is not None and not guard.closed:
+            guard.close()
+
+    def __enter__(self):
+        guard = getattr(self, "_state_directory_guard", None)
+        if guard is not None and guard.closed:
+            raise ApprovalStoreError("Private Windows state-directory guard is closed.")
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.close()
+
     def _connect(self) -> sqlite3.Connection:
+        guard = getattr(self, "_state_directory_guard", None)
+        if guard is not None and guard.closed:
+            raise ApprovalStoreError("Private Windows state-directory guard is closed.")
         try:
             connection = sqlite3.connect(self._path, timeout=5.0, isolation_level=None)
             connection.row_factory = sqlite3.Row

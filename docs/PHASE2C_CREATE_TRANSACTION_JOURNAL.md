@@ -90,13 +90,13 @@ trusted approval flow, commit-validation orchestration, or MCP mutation tool.
 
 ## Next gates
 
-1. Add an application service that authorizes FILE_CREATE, generates the exact
-   create preview, requests trusted human approval, and consumes the approval only
-   after identity/policy/resource-fingerprint revalidation.
-2. Create PREPARING records through the guarded private-state journal factory and
-   invoke the journal-aware Windows create adapter only after approval consumption.
-3. Add opt-in per-workspace create grants with default-deny behavior and tests for
-   missing/foreign/replayed approvals.
-4. Register narrowly scoped MCP preview/commit tools only after the application
-   service is independently tested. Replace, move, delete, terminal execution,
-   and remote access remain separate disabled phases.
+1. Wire CreateApplicationService into server startup with separate guarded handles
+   for create.sqlite3 and approvals.sqlite3, and close all services/guards during
+   orderly shutdown.
+2. Add explicit per-workspace FILE_CREATE opt-in configuration. Workspaces without
+   the setting must remain read-only; unsupported replace/move/delete grants must
+   be rejected by configuration parsing.
+3. Add server-level lifecycle tests for restart invalidation, shutdown, stale
+   request IDs, and read-only defaults.
+4. Only then register narrow MCP preview/approval and commit-by-request-ID tools.
+   Replace, move, delete, terminal execution, and remote access remain disabled.

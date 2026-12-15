@@ -202,6 +202,8 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 
 - [x] Add a transport-independent text-read service that requires the server-owned request context and an explicit `FILE_READ` workspace grant before filesystem access.
 - [x] Add a Windows reader that opens the workspace through held directory handles and reads the same leaf HANDLE using bounded `NtReadFile` calls.
+- [x] Re-query metadata from the held leaf HANDLE after the complete read; reject short reads and observed metadata changes.
+- [x] Align portable and Windows path-component validation, including Windows reserved device names.
 - [x] Add a portable descriptor-based reader for Linux CI and development; it is not the Windows security boundary.
 - [x] Enforce 1 MiB encoded size, 64 KiB native read chunks, strict UTF-8, NUL rejection, and an independent decoded-character limit.
 - [x] Reject short Windows reads instead of returning partial text as success.

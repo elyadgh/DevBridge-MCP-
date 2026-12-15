@@ -38,13 +38,16 @@ The code currently uses private handle/structure internals from the isolated Win
 - Hard-link rejection when the runner supports hard-link creation.
 - Reparse-point leaf rejection (may skip if symlink privileges are unavailable).
 - Deterministic file-handle closure.
+- Parent-directory path replacement after its directory handle has been retained; the opened object identity must remain the original one.
+- Parent-directory replacement with a directory symlink after the parent handle is retained; the held handle must not be redirected.
+- Leaf replacement with a file symlink after the workspace root handle is acquired; the reparse-point leaf must be rejected.
 
-Windows integration tests must execute on a Windows runner. Linux parser tests do not validate native Windows API behavior.
+Windows integration tests must execute on a Windows runner. Linux parser tests do not validate native Windows API behavior. PR #15 CI completed successfully: Windows 184 passed; Ubuntu 168 passed and 16 Windows-only tests skipped. These results validate the current Windows runner cases, not a manual desktop test or a universal race-freedom guarantee.
 
 ## Explicitly not implemented
 
 - No file content read API.
-- No race harness for parent replacement, leaf replacement, or hard-link topology changes.
+- No randomized scheduler-based race stress harness or hard-link topology race test. The added deterministic adversarial interleaving tests exercise parent-directory path replacement, parent reparse-point substitution, and leaf reparse-point substitution; they do not prove resistance to every possible concurrent filesystem race.
 - No security descriptor/ACL policy validation.
 - No mutation, create, replace, move, delete, staging, journaling, or recovery.
 - No MCP registration or approval-service integration.

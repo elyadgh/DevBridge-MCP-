@@ -65,17 +65,17 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Add read-only resource fingerprinting and bounded create/replace preview generation; bind prepared material into the internal approval service.
 - [x] Document the Windows handle-relative filesystem adapter design and security gates (PR #12).
 - [x] Add an isolated, read-only Windows native API spike for one-component relative directory opens, handle-derived file IDs, reparse rejection and deterministic handle closure.
-- [ ] Validate the native spike in Windows CI and inspect actual Windows results; Linux CI cannot validate Windows API behavior.
+- [x] Validate the native spike in Windows CI and inspect actual Windows results; PR #15 CI: Windows 184 passed; Ubuntu 168 passed, 16 Windows-only skips.
 - [x] Add a read-only held-handle workspace-root component walker and fixed-NTFS profile gate (PR #14; isolated, not wired into MCP).
-- [ ] Add handle-relative leaf-file opening and regular-file hard-link checks.
-- [ ] Prove adversarial race behavior for parent substitution and reparse swaps.
+- [x] Add handle-relative leaf-file opening and regular-file hard-link checks (PR #15; read-only and isolated from MCP).
+- [x] Validate deterministic adversarial parent-directory replacement and reparse-point swap regressions added in PR #16 (Windows CI: 187 passed; Ubuntu: 168 passed, 19 Windows-only skips); randomized race stress and hard-link topology races remain outstanding.
 - [ ] Resolve and test the exact replacement-target pinning strategy (including sharing/oplock behavior); if not proven, keep replace disabled.
 - [ ] Validate create-only exclusive staging/publication and process-crash recovery.
 - [ ] Add recovery/backup behavior and crash-interruption tests with precisely scoped durability claims.
 - [ ] Run the trusted approval UI smoke test on an interactive Windows desktop.
 - [ ] Keep all mutation tools disabled until every relevant security gate passes.
 
-**Current boundary:** The prototype is isolated from the MCP server and is read-only. It does not create, replace, move or delete files. It opens the configured root using CreateFileW and opens one child component at a time relative to a held directory handle using NtCreateFile. It omits FILE_DIRECTORY_FILE when FILE_OPEN_REPARSE_POINT is used, then checks the returned handle for reparse-point attributes and directory type. The isolated resolver now walks configured workspace-root ancestors from the drive root and gates local fixed NTFS volumes, but it is not wired into MCP. Leaf-file opening, hard-link checks, adversarial race tests and all mutation/recovery work remain outstanding. See `docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md`.
+**Current boundary:** The prototype is isolated from the MCP server and is read-only. It does not create, replace, move or delete files. It opens the configured root using CreateFileW and opens one child component at a time relative to a held directory handle using NtCreateFile. It omits FILE_DIRECTORY_FILE when FILE_OPEN_REPARSE_POINT is used, then checks the returned handle for reparse-point attributes and directory type. The isolated resolver now walks configured workspace-root ancestors from the drive root and gates local fixed NTFS volumes, but it is not wired into MCP. PR #15 adds read-only handle-relative leaf-file opening and point-in-time hard-link rejection; its CI completed with Windows 184 passed and Ubuntu 168 passed/16 Windows-only skips. PR #16 adds deterministic parent-directory replacement and reparse-point swap tests; CI completed successfully (Windows: 187 passed; Ubuntu: 168 passed, 19 Windows-only skips). Randomized race stress, hard-link topology races, content reading, MCP integration, and all mutation/recovery work remain outstanding. See `docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md`.
 
 Acceptance: AI cannot approve its own request; replayed, expired, altered, cross-session, or stale approvals are rejected; mutations require valid trusted-user approval; the filesystem commit must be anchored to held directory/object handles; interrupted writes do not silently corrupt files; unsupported semantics fail closed.
 

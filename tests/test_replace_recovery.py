@@ -555,3 +555,14 @@ def test_stage_cleanup_pending_with_restored_original_reconciles_journal(tmp_pat
         backup=None,
     )
     assert decision.action is RecoveryAction.MARK_RESTORED
+
+
+def test_backup_preserved_original_restored_with_stage_remaining_cleans_exact_stage(tmp_path):
+    record = make_record(tmp_path, ReplaceState.BACKUP_PRESERVED)
+    decision = classify(
+        record,
+        target=observation(),
+        stage=observation(STAGE, digest=NEW_HASH, size=len(NEW)),
+        backup=None,
+    )
+    assert decision.action is RecoveryAction.REMOVE_EXACT_STAGE

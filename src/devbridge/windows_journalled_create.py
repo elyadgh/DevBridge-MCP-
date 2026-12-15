@@ -73,7 +73,7 @@ class WindowsJournalledCreateAdapter:
             raise OSError("Journalled Windows create is available only on Windows.")
         if not isinstance(journal, CreateTransactionJournal):
             raise TypeError("journal must be a CreateTransactionJournal.")
-        if not isinstance(content, bytes) or b"\\x00" in content:
+        if not isinstance(content, bytes) or b"\x00" in content:
             raise ValueError("Create content must be bounded UTF-8 text bytes.")
         try:
             content.decode("utf-8", errors="strict")

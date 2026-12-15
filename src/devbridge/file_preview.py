@@ -135,6 +135,7 @@ class FilePreviewService:
             "path": snapshot.relative_path,
             "content": content,
             "expected_old_sha256": snapshot.content_sha256,
+            "expected_original_handle_identity": snapshot.target_handle_identity,
             "expected_parent_handle_identities": list(snapshot.parent_handle_identities),
         }
         return PreparedFileOperation(

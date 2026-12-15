@@ -19,6 +19,7 @@ else:
     _WINDOWS = True
 
 FILE_READ_ATTRIBUTES: Final = 0x0080
+FILE_TRAVERSE: Final = 0x0020
 SYNCHRONIZE: Final = 0x00100000
 FILE_SHARE_READ: Final = 0x00000001
 FILE_SHARE_WRITE: Final = 0x00000002
@@ -186,7 +187,7 @@ class WindowsDirectoryHandle:
             raise ValueError("Workspace root must be an absolute Windows path.")
         handle = kernel32.CreateFileW(
             raw_path,
-            FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+            FILE_READ_ATTRIBUTES | FILE_TRAVERSE | SYNCHRONIZE,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             None,
             3,  # OPEN_EXISTING
@@ -225,7 +226,7 @@ class WindowsDirectoryHandle:
         name_bytes = len(component.encode("utf-16-le"))
         name = _UnicodeString(
             name_bytes,
-            name_bytes,
+            name_bytes + 2,
             ctypes.cast(name_buffer, ctypes.c_void_p).value,
         )
         attributes = _ObjectAttributes(
@@ -240,7 +241,7 @@ class WindowsDirectoryHandle:
         new_handle = ctypes.c_void_p()
         status = ntdll.NtCreateFile(
             ctypes.byref(new_handle),
-            FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+            FILE_READ_ATTRIBUTES | FILE_TRAVERSE | SYNCHRONIZE,
             ctypes.byref(attributes),
             ctypes.byref(io_status),
             None,

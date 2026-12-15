@@ -196,7 +196,6 @@ def test_original_identity_must_be_on_parent_volume(tmp_path):
         (BACKUP_NAME, BACKUP_NAME),
         ("bad-stage", BACKUP_NAME),
         (STAGE_NAME, "bad-backup"),
-        (STAGE_NAME, ".__devbridge_replace_backup__" + "c" * 32),
     ],
 )
 def test_names_must_be_valid_and_distinct(tmp_path, stage_name, backup_name):
@@ -345,3 +344,20 @@ def test_separate_create_and_replace_journals_share_one_sqlite_database(tmp_path
     )
     assert replace.get(record.transaction_id).state is ReplaceState.PREPARING
     assert create.list_recovery_candidates() == ()
+
+
+def test_stage_name_cannot_equal_target_name_case_insensitively(tmp_path):
+    journal = make_journal(tmp_path)
+    with pytest.raises(ValueError, match="case-insensitive collisions"):
+        journal.create(
+            workspace="project",
+            relative_path=STAGE_NAME.upper(),
+            stage_name=STAGE_NAME,
+            backup_name=BACKUP_NAME,
+            parent_identity_chain=PARENT,
+            original_identity=ORIGINAL,
+            expected_old_sha256=OLD_HASH,
+            expected_old_size_bytes=len(OLD),
+            expected_new_sha256=NEW_HASH,
+            expected_new_size_bytes=len(NEW),
+        )

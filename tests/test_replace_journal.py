@@ -253,11 +253,15 @@ def test_prepublication_abort_requires_exact_original_and_exact_stage_cleanup(tm
         journal.mark_aborted(
             record.transaction_id,
             original_identity=ORIGINAL,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
             stage_cleanup_identity=ORIGINAL,
         )
     aborted = journal.mark_aborted(
         record.transaction_id,
         original_identity=ORIGINAL,
+        observed_old_sha256=OLD_HASH,
+        observed_old_size_bytes=len(OLD),
         stage_cleanup_identity=STAGE,
     )
     assert aborted.state is ReplaceState.ABORTED
@@ -271,6 +275,8 @@ def test_changed_original_cannot_be_marked_aborted(tmp_path):
         journal.mark_aborted(
             record.transaction_id,
             original_identity=STAGE,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
         )
     assert journal.get(record.transaction_id).state is ReplaceState.PREPARING
 

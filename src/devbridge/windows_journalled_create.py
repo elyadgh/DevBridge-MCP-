@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import hashlib
 from os import PathLike
-from pathlib import Path
 import sys
 
 from devbridge.create_journal import (

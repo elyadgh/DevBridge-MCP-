@@ -127,10 +127,12 @@ class PortableWorkspaceByteReader:
         try:
             opened = os.fstat(descriptor)
             current_path = target.lstat()
+            current_attrs = getattr(current_path, "st_file_attributes", 0)
             if (
                 not stat.S_ISREG(opened.st_mode)
                 or stat.S_ISLNK(current_path.st_mode)
-                or _same_file_object(opened, current_path) is False
+                or current_attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+                or not _same_file_object(opened, current_path)
             ):
                 raise DomainError(ErrorCode.RESOURCE_CONFLICT, "File identity changed while it was being opened.")
             if opened.st_nlink != 1:

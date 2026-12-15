@@ -60,7 +60,9 @@ class WindowsDirectoryHandle:
             raise
 
     @classmethod
-    def open_root(cls, path: str | os.PathLike[str]) -> "WindowsDirectoryHandle":
+    def open_root(
+        cls, path: str | os.PathLike[str], *, list_access: bool = False
+    ) -> "WindowsDirectoryHandle":
         """Open the configured root itself without following a reparse point at the leaf."""
         kernel32, _ = windows_api()
         raw_path = os.fspath(path)
@@ -73,9 +75,12 @@ class WindowsDirectoryHandle:
             or drive[1] != ":"
         ):
             raise ValueError("Workspace root must be an absolute local drive path; UNC/device paths are forbidden.")
+        desired_access = FILE_READ_ATTRIBUTES | FILE_TRAVERSE | SYNCHRONIZE
+        if list_access:
+            desired_access |= FILE_LIST_DIRECTORY
         handle = kernel32.CreateFileW(
             raw_path,
-            FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | FILE_TRAVERSE | SYNCHRONIZE,
+            desired_access,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             None,
             3,  # OPEN_EXISTING
@@ -99,7 +104,9 @@ class WindowsDirectoryHandle:
         if self._closed:
             raise WindowsNativeFilesystemError("Directory handle is already closed.")
 
-    def open_child_directory(self, component: str) -> "WindowsDirectoryHandle":
+    def open_child_directory(
+        self, component: str, *, list_access: bool = False
+    ) -> "WindowsDirectoryHandle":
         """Open one child relative to this held directory handle, then inspect its HANDLE."""
         self._ensure_open()
         validate_component(component)
@@ -121,9 +128,12 @@ class WindowsDirectoryHandle:
         )
         io_status = IoStatusBlock()
         new_handle = ctypes.c_void_p()
+        desired_access = FILE_READ_ATTRIBUTES | FILE_TRAVERSE | SYNCHRONIZE
+        if list_access:
+            desired_access |= FILE_LIST_DIRECTORY
         status = ntdll.NtCreateFile(
             ctypes.byref(new_handle),
-            FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | FILE_TRAVERSE | SYNCHRONIZE,
+            desired_access,
             ctypes.byref(attributes),
             ctypes.byref(io_status),
             None,

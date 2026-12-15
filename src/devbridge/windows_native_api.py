@@ -29,6 +29,7 @@ FILE_INFO_CLASS_ATTRIBUTE_TAG: Final = 9
 FILE_INFO_CLASS_ID: Final = 18
 INVALID_HANDLE_VALUE: Final = ctypes.c_void_p(-1).value
 STATUS_END_OF_FILE: Final = ctypes.c_long(0xC0000011).value
+STATUS_OBJECT_NAME_NOT_FOUND: Final = ctypes.c_long(0xC0000034).value
 STATUS_NO_MORE_FILES: Final = ctypes.c_long(0x80000006).value
 
 _RESERVED_DOS_NAME = re.compile(

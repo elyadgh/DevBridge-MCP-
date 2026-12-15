@@ -44,6 +44,7 @@ from devbridge.windows_native_fs_create import (
     _relative_object_attributes,
 )
 from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
+from devbridge.replace_journal import MAX_REPLACE_BYTES
 
 FILE_INFO_CLASS_RENAME = 10
 _STAGE_PREFIX = ".__devbridge_replace_stage__"
@@ -129,8 +130,8 @@ class WindowsReplaceTarget:
         if int(standard.NumberOfLinks) != 1:
             raise WindowsNativeFilesystemError("Hard-linked replace targets are unsupported.")
         size = int(standard.EndOfFile)
-        if size < 0 or size > MAX_CREATE_BYTES:
-            raise WindowsNativeFilesystemError("Replace target exceeds the 8 KiB spike limit.")
+        if size < 0 or size > MAX_REPLACE_BYTES:
+            raise WindowsNativeFilesystemError("Replace target exceeds the 1 MiB limit.")
         return identity, size, int(standard.NumberOfLinks)
 
     def read_bytes(self) -> bytes:

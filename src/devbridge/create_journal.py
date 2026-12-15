@@ -5,6 +5,7 @@ replays filesystem operations and must not be treated as a recovery executor.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -43,6 +44,8 @@ class CreateTransaction:
     parent_identity_chain: tuple[str, ...]
     stage_name: str
     target_name: str
+    content_sha256: str
+    content_size: int
     state: CreateTransactionState
     created_at: float
     updated_at: float
@@ -73,6 +76,8 @@ class CreateTransactionJournal:
                         parent_identity_chain TEXT NOT NULL,
                         stage_name TEXT NOT NULL UNIQUE,
                         target_name TEXT NOT NULL,
+                        content_sha256 TEXT NOT NULL,
+                        content_size INTEGER NOT NULL,
                         state TEXT NOT NULL,
                         created_at REAL NOT NULL,
                         updated_at REAL NOT NULL,
@@ -213,6 +218,8 @@ class CreateTransactionJournal:
             parent_identity_chain=tuple(chain),
             stage_name=row["stage_name"],
             target_name=row["target_name"],
+            content_sha256=row["content_sha256"],
+            content_size=int(row["content_size"]),
             state=state,
             created_at=float(row["created_at"]),
             updated_at=float(row["updated_at"]),
@@ -227,6 +234,7 @@ class CreateTransactionJournal:
         parent_identity_chain: tuple[str, ...],
         stage_name: str,
         target_name: str,
+        content: bytes,
     ) -> CreateTransaction:
         self._require_text(workspace, "workspace")
         if (
@@ -238,6 +246,14 @@ class CreateTransactionJournal:
         for identity in parent_identity_chain:
             self._require_text(identity, "parent identity")
         self._require_component(target_name, "target_name")
+        if not isinstance(content, bytes) or len(content) > 8 * 1024 or b"\\x00" in content:
+            raise ValueError("Approved content must be bounded UTF-8 text bytes.")
+        try:
+            content.decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Approved content must be strict UTF-8.") from exc
+        content_sha256 = hashlib.sha256(content).hexdigest()
+        content_size = len(content)
         if not isinstance(stage_name, str) or not _STAGE_PATTERN.fullmatch(stage_name):
             raise ValueError("stage_name must be a random DevBridge staging name.")
         now = self._clock()
@@ -264,11 +280,11 @@ class CreateTransactionJournal:
                 connection.execute(
                     "INSERT INTO create_transactions "
                     "(transaction_id, workspace, parent_identity_chain, stage_name, "
-                    "target_name, state, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    "target_name, content_sha256, content_size, state, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         transaction_id, workspace, chain_json, stage_name, target_name,
-                        CreateTransactionState.PREPARED.value, now, now,
+                        content_sha256, content_size, CreateTransactionState.PREPARED.value, now, now,
                     ),
                 )
                 self._event(connection, transaction_id, "prepared", now)

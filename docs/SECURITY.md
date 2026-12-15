@@ -68,6 +68,10 @@ is not an MCP tool and is only an integration seam; it is not proof of trusted-u
 identity. Until a separately authenticated local approval UI/IPC exists and is tested,
 no approval may authorize a filesystem mutation.
 
+
+
+**Phase 2B design checkpoint:** The Windows-first trusted UI/IPC architecture is specified in [PHASE2B_TRUSTED_APPROVAL_UI.md](PHASE2B_TRUSTED_APPROVAL_UI.md). This is design documentation only. No trusted UI, authenticated IPC endpoint, or approval decision adapter has been implemented. The server remains read-only, and the `decide()` method must not be wired to MCP-controlled input. The documented Windows named-pipe controls must be verified with real Windows integration tests before any mutation is enabled.
+
 ## Process execution
 - No unrestricted shell tool.
 - Use process APIs with argument arrays.

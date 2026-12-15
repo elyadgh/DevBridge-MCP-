@@ -295,8 +295,16 @@ class ReplaceRecoveryApplicationService:
             self._invalidate(entry, request_id, "resource_changed")
             raise DomainError(ErrorCode.APPROVAL_INVALID, "The recovery journal changed; a new approval is required.")
 
-        parent = self._open_parent_chain(registered.root, current_record)
+        try:
+            parent = self._open_parent_chain(registered.root, current_record)
+        except Exception as exc:
+            self._invalidate(entry, request_id, "resource_changed")
+            raise DomainError(
+                ErrorCode.APPROVAL_INVALID,
+                "The recovery parent directory changed; a new approval is required.",
+            ) from exc
         snapshot: WindowsReplaceRecoverySnapshot | None = None
+        approval_consumed = False
         try:
             snapshot = observe_replace_namespace(parent, current_record)
             decision = self._classify(current_record, snapshot)
@@ -333,7 +341,9 @@ class ReplaceRecoveryApplicationService:
                     "The recovery approval could not be consumed.",
                 ) from exc
             if consumed.state is not ApprovalState.CONSUMED:
+                self._invalidate(entry, request_id, "resource_changed")
                 raise DomainError(ErrorCode.APPROVAL_INVALID, "The recovery approval was not consumed.")
+            approval_consumed = True
 
             outcome = self._executor.execute(
                 self._journal,
@@ -356,8 +366,12 @@ class ReplaceRecoveryApplicationService:
                 reason=outcome.reason,
             )
         except DomainError:
+            if not approval_consumed:
+                self._invalidate(entry, request_id, "resource_changed")
             raise
         except Exception as exc:
+            if not approval_consumed:
+                self._invalidate(entry, request_id, "resource_changed")
             try:
                 state = self._journal.get(current_record.transaction_id).state.value
             except Exception:

@@ -88,7 +88,8 @@ class ReadOnlyWorkspaceFiles:
         registered = self._registry.get(workspace)
         try:
             with WindowsDirectoryChain.open_workspace_root(
-                str(registered.root), list_access=True\n            ) as chain:
+                str(registered.root), list_access=True
+            ) as chain:
                 for part in parts:
                     chain.descend(part)
                 listing = list_directory_from_chain(

@@ -175,8 +175,10 @@ class CreateTransactionJournal:
     """SQLite journal with atomic transitions and bounded retention.
 
     The caller chooses a private state-directory path. This class rejects a database
-    symlink and restricts POSIX database-file permissions, but does not configure
-    Windows ACLs or defend against a hostile process running as the same user.
+    symlink and restricts POSIX database-file permissions. On Windows, production
+    callers must use from_private_state_directory() to verify and retain the protected
+    state-directory HANDLE guard. Neither path defends against malicious code running
+    as the same user or against administrators/kernel-level access.
     """
 
     _ACTIVE_STATES = (

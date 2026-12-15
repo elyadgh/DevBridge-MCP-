@@ -4,8 +4,9 @@
 
 This checkpoint adds an explicitly invoked Windows recovery executor for the
 journalled create-only workflow. The executor is not called automatically at
-server startup, is not registered as an MCP tool, and is not connected to the
-create adapter or approval service.
+server startup and is not registered as an MCP tool. The journal-aware Windows
+create adapter invokes it after operation failures; the application service and
+trusted approval flow are not connected yet.
 
 A caller must resolve the transaction's logical workspace through the trusted
 workspace registry and pass that exact workspace root. The persisted workspace

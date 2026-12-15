@@ -303,7 +303,7 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [x] Document the tested crash windows in English and Persian.
 - [ ] Add randomized/concurrent hard-link race stress and validate Windows state-directory ACL provisioning before live create-flow integration.
 
-**Boundary:** These are Windows CI subprocess tests only. They do not simulate power loss, kernel failure, controller-cache loss, or every NTFS crash-consistency case. Recovery remains explicit-call only, is not an MCP tool, and is not connected to the create adapter or approval service.
+**Boundary:** These are Windows CI subprocess tests only. They do not simulate power loss, kernel failure, controller-cache loss, or every NTFS crash-consistency case. Recovery remains explicit-call only and is not an MCP tool; the journal-aware create adapter invokes it on failures, but the application service and trusted approval flow are not connected yet.
 
 ### PR #33 — Protected Windows private state directory
 
@@ -318,3 +318,19 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Connect the guarded journal factory to the actual create service only after process-interruption and security review; no MCP mutation tool is registered.
 
 **Boundary:** The private-state helper is isolated and Windows-only. It does not enable creation or start recovery automatically. It assumes the caller keeps the returned journal/guard alive while SQLite uses the database. Same-user malicious code, administrators, kernel components, filesystem filters, and offline disk access are outside this protection boundary.
+
+### PR #34 — Journal-aware Windows create-only adapter
+
+- [x] Persist PREPARING before exclusive stage creation (the transaction is created by the caller).
+- [x] Compare the held parent HANDLE identity chain with the journalled preview identity chain.
+- [x] Create the random stage exclusively relative to the held parent HANDLE.
+- [x] Bind the exact stage file ID in STAGED before writing approved content.
+- [x] Flush and read back the exact bytes through the same HANDLE; persist READY only when digest and size match.
+- [x] Publish with handle-relative no-replace rename; verify the target name resolves to the same file ID; persist PUBLISHED.
+- [x] On failure, close the stage HANDLE before invoking the explicit recovery executor.
+- [x] Reconcile publication that completed before a failed PUBLISHED journal commit without replaying writes or rename.
+- [x] Keep unknown PREPARING stage identities and parent-chain mismatches in RECOVERY_REQUIRED for manual review.
+- [ ] Add an application service that consumes trusted approval, revalidates policy/resource fingerprints, creates the journal record, and calls this adapter.
+- [ ] Register MCP create tools only after the application service and opt-in workspace grants are reviewed.
+
+**Boundary:** The adapter is internal and Windows-only. It is not called by the MCP server. It requires a server-created journal record and a previously consumed trusted approval; the adapter itself does not request or consume approval. Replace, move, delete, command execution, and remote transport remain disabled.

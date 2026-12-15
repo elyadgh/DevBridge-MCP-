@@ -84,16 +84,19 @@ reconciled only when the exact target or stage object can still be identified.
 
 SQLite synchronous=FULL and the stage file's FlushFileBuffers do not establish
 that a parent directory entry survives an operating-system crash or power loss.
-No power-loss durability guarantee is made. The isolated Windows private-state
-adapter and explicit recovery executor exist, but the journal is not connected to
-the live create adapter, trusted approval service, or MCP mutation tool.
+No power-loss durability guarantee is made. The Windows private-state adapter, explicit recovery executor, and journal-aware
+create adapter now exist. They are not yet connected to an application service,
+trusted approval flow, commit-validation orchestration, or MCP mutation tool.
 
 ## Next gates
 
-1. Implement a Windows-only recovery executor using held parent and file HANDLEs.
-2. Add process-interruption tests around each journal and filesystem boundary.
-3. Connect the verified Windows private-state factory to the create service and review journal access policy.
-4. Integrate journal updates around the create-only adapter.
-5. Only then connect exact create previews, trusted approval, commit validation,
-   and one create-only MCP tool. Replace, move, delete, terminal execution, and
-   remote access remain separate disabled phases.
+1. Add an application service that authorizes FILE_CREATE, generates the exact
+   create preview, requests trusted human approval, and consumes the approval only
+   after identity/policy/resource-fingerprint revalidation.
+2. Create PREPARING records through the guarded private-state journal factory and
+   invoke the journal-aware Windows create adapter only after approval consumption.
+3. Add opt-in per-workspace create grants with default-deny behavior and tests for
+   missing/foreign/replayed approvals.
+4. Register narrowly scoped MCP preview/commit tools only after the application
+   service is independently tested. Replace, move, delete, terminal execution,
+   and remote access remain separate disabled phases.

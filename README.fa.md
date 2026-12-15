@@ -117,6 +117,7 @@ python .\scripts\approval_ui_smoke_test.py
 - [پیاده‌سازی آزمایشی ایجاد فایل بدون بازنویسی در ویندوز](docs/PHASE2C_WINDOWS_CREATE_ONLY_STAGED_PUBLICATION.md)
 - [دفتر ثبت تراکنش و طبقه‌بندی بازیابی](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.fa.md)
 - [دسترسی بازیابی فایل با HANDLE در ویندوز](docs/PHASE2C_WINDOWS_RECOVERY_FILE_HANDLES.fa.md)
+- [مجری بازیابی تراکنش ایجاد فایل در ویندوز](docs/PHASE2C_WINDOWS_CREATE_RECOVERY.fa.md)
 - [Create transaction journal and recovery classifier](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.md)
 
 ## نقشهٔ راه کلی

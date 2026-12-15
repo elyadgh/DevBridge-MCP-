@@ -323,3 +323,15 @@ def test_file_observation_requires_digest_and_size_as_a_pair():
             content_sha256="invalid",
             content_size_bytes=len(CONTENT),
         )
+
+
+def test_delete_pending_observation_requires_manual_review(tmp_path):
+    record = make_transaction(tmp_path, CreateTransactionState.STAGED)
+    observation = FileObservation(
+        identity=STAGE_IDENTITY,
+        link_count=1,
+        delete_pending=True,
+    )
+    decision = classify(record, stage=observation, target=None)
+
+    assert decision.action is RecoveryAction.MANUAL_REVIEW

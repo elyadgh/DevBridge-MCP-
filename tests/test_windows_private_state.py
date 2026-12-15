@@ -25,8 +25,9 @@ pytestmark = pytest.mark.skipif(
 
 def _create_journal(state: WindowsPrivateStateDirectory, workspace: Path):
     workspace.mkdir()
+    journal = CreateTransactionJournal.from_private_state_directory(state)
     with WindowsDirectoryChain.open_workspace_root(workspace) as parent:
-        return CreateTransactionJournal.from_private_state_directory(state).create(
+        record = journal.create(
             workspace="project",
             relative_path="created.txt",
             stage_name=".__devbridge_stage__" + "a" * 32,
@@ -34,18 +35,20 @@ def _create_journal(state: WindowsPrivateStateDirectory, workspace: Path):
             expected_sha256="b" * 64,
             expected_size_bytes=12,
         )
+    return journal, record
 
 
 def test_creates_protected_user_and_system_state_directory_and_inherited_database_acl(
     tmp_path: Path,
 ):
     with WindowsPrivateStateDirectory.open_under(tmp_path) as state:
-        record = _create_journal(state, tmp_path / "workspace")
+        journal, record = _create_journal(state, tmp_path / "workspace")
 
         assert state.path == tmp_path / "DevBridgeMCP"
         assert state.path.is_dir()
         assert record.workspace == "project"
         state.verify_child_file("create.sqlite3")
+        journal.close()
 
 
 def test_existing_directory_with_inherited_broad_acl_fails_closed_without_repair(
@@ -82,8 +85,7 @@ def test_database_name_must_be_a_single_safe_component(tmp_path: Path):
 def test_journal_keeps_state_directory_guard_and_fails_after_close(tmp_path: Path):
     state = WindowsPrivateStateDirectory.open_under(tmp_path)
     workspace = tmp_path / "workspace"
-    record = _create_journal(state, workspace)
-    journal = CreateTransactionJournal.from_private_state_directory(state)
+    journal, record = _create_journal(state, workspace)
 
     assert journal.get(record.transaction_id).transaction_id == record.transaction_id
     journal.close()

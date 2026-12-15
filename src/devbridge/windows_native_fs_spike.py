@@ -16,6 +16,7 @@ from devbridge.windows_native_api import (
     FILE_OPEN,
     FILE_OPEN_REPARSE_POINT,
     FILE_READ_ATTRIBUTES,
+    FILE_LIST_DIRECTORY,
     FILE_SHARE_DELETE,
     FILE_SHARE_READ,
     FILE_SHARE_WRITE,
@@ -74,7 +75,7 @@ class WindowsDirectoryHandle:
             raise ValueError("Workspace root must be an absolute local drive path; UNC/device paths are forbidden.")
         handle = kernel32.CreateFileW(
             raw_path,
-            FILE_READ_ATTRIBUTES | FILE_TRAVERSE | SYNCHRONIZE,
+            FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | FILE_TRAVERSE | SYNCHRONIZE,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             None,
             3,  # OPEN_EXISTING
@@ -122,7 +123,7 @@ class WindowsDirectoryHandle:
         new_handle = ctypes.c_void_p()
         status = ntdll.NtCreateFile(
             ctypes.byref(new_handle),
-            FILE_READ_ATTRIBUTES | FILE_TRAVERSE | SYNCHRONIZE,
+            FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | FILE_TRAVERSE | SYNCHRONIZE,
             ctypes.byref(attributes),
             ctypes.byref(io_status),
             None,

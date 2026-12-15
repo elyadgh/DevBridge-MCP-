@@ -13,6 +13,7 @@ from typing import Final
 
 FILE_READ_ATTRIBUTES: Final = 0x0080
 FILE_TRAVERSE: Final = 0x0020
+FILE_LIST_DIRECTORY: Final = 0x0001
 SYNCHRONIZE: Final = 0x00100000
 FILE_SHARE_READ: Final = 0x00000001
 FILE_SHARE_WRITE: Final = 0x00000002
@@ -27,6 +28,7 @@ FILE_INFO_CLASS_ATTRIBUTE_TAG: Final = 9
 FILE_INFO_CLASS_ID: Final = 18
 INVALID_HANDLE_VALUE: Final = ctypes.c_void_p(-1).value
 STATUS_END_OF_FILE: Final = ctypes.c_long(0xC0000011).value
+STATUS_NO_MORE_FILES: Final = ctypes.c_long(0x80000006).value
 
 _RESERVED_DOS_NAME = re.compile(
     r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$", re.IGNORECASE
@@ -171,6 +173,12 @@ def windows_api():
         ctypes.POINTER(ctypes.c_longlong), ctypes.POINTER(ctypes.c_ulong),
     ]
     ntdll.NtReadFile.restype = ctypes.c_long
+    ntdll.NtQueryDirectoryFile.argtypes = [
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.POINTER(IoStatusBlock), ctypes.c_void_p, ctypes.c_ulong,
+        ctypes.c_int, ctypes.c_ubyte, ctypes.POINTER(UnicodeString), ctypes.c_ubyte,
+    ]
+    ntdll.NtQueryDirectoryFile.restype = ctypes.c_long
     return kernel32, ntdll
 
 

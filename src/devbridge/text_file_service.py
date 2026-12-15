@@ -49,6 +49,11 @@ def _canonical_parts(relative_path: str) -> tuple[str, ...]:
     return parts
 
 
+def _same_file_object(left: os.stat_result, right: os.stat_result) -> bool:
+    """Compare the stable file identity fields exposed consistently by Python on Windows."""
+    return (left.st_dev, left.st_ino) == (right.st_dev, right.st_ino)
+
+
 def _stat_signature(info: os.stat_result) -> tuple[int, ...]:
     return (
         int(info.st_dev),
@@ -125,7 +130,7 @@ class PortableWorkspaceByteReader:
             if (
                 not stat.S_ISREG(opened.st_mode)
                 or stat.S_ISLNK(current_path.st_mode)
-                or _stat_signature(opened) != _stat_signature(current_path)
+                or _same_file_object(opened, current_path) is False
             ):
                 raise DomainError(ErrorCode.RESOURCE_CONFLICT, "File identity changed while it was being opened.")
             if opened.st_nlink != 1:
@@ -146,7 +151,7 @@ class PortableWorkspaceByteReader:
             raw = b"".join(chunks)
             after = os.fstat(descriptor)
             final_path = target.lstat()
-            if _stat_signature(opened) != _stat_signature(after) or _stat_signature(after) != _stat_signature(final_path):
+            if _stat_signature(opened) != _stat_signature(after) or not _same_file_object(after, final_path):
                 raise DomainError(ErrorCode.RESOURCE_CONFLICT, "File changed during the read; content was discarded.")
             return raw
         except DomainError:

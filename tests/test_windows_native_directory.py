@@ -1,3 +1,4 @@
+import os
 import struct
 import sys
 from pathlib import Path

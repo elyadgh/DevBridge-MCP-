@@ -167,14 +167,14 @@ class WindowsJournalledCreateAdapter:
                 staged.close()
                 staged = None
                 return result
-        except BaseException as primary:
+        except Exception as primary:
             if staged is not None:
                 try:
                     staged.close()
                 except OSError as close_error:
                     raise WindowsJournalledCreateError(
                         "Create failed and the stage HANDLE could not be closed; manual recovery is required."
-                    ) from primary
+                    ) from close_error
                 staged = None
 
             try:
@@ -183,7 +183,7 @@ class WindowsJournalledCreateAdapter:
                     transaction_id,
                     workspace_root=workspace_root,
                 )
-            except (OSError, CreateJournalError, ValueError) as recovery_error:
+            except Exception as recovery_error:
                 raise WindowsJournalledCreateError(
                     "Create failed and durable recovery could not complete; manual review is required."
                 ) from primary

@@ -55,7 +55,10 @@ def test_service_binds_server_context_and_records_trusted_decision(tmp_path) -> 
 def test_service_rejects_request_when_decision_adapter_fails(tmp_path) -> None:
     store = ApprovalStore(tmp_path / "approvals.sqlite3")
 
-    def broken_adapter(_store: ApprovalStore, _record, _shown: ApprovalPresentation):
+    request_ids: list[str] = []
+
+    def broken_adapter(_store: ApprovalStore, record, _shown: ApprovalPresentation):
+        request_ids.append(record.request_id)
         raise RuntimeError("UI launch failed")
 
     service = ApprovalService(store, decision_adapter=broken_adapter)
@@ -69,9 +72,10 @@ def test_service_rejects_request_when_decision_adapter_fails(tmp_path) -> None:
         )
 
     # The request was persisted for audit, but the adapter failure made it terminal.
-    audit = store.audit_events(store.audit_events.__self__._connect().execute(
-        "SELECT request_id FROM approvals"
-    ).fetchone()[0])
+    assert len(request_ids) == 1
+    rejected = store.get_request(request_ids[0])
+    assert rejected.state is ApprovalState.REJECTED
+    audit = store.audit_events(request_ids[0])
     assert audit[-1]["state"] == ApprovalState.REJECTED.value
 
 

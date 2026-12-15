@@ -140,6 +140,7 @@ python .\scripts\approval_ui_smoke_test.py
 - [آداپتور ایجاد فایل ویندوز متصل به ژورنال](docs/PHASE2C_JOURNALLED_WINDOWS_CREATE_ADAPTER.fa.md)
 - [سرویس برنامه‌ای ایجاد فایل با تأیید انسانی](docs/PHASE2C_CREATE_APPLICATION_SERVICE.fa.md)
 - [فعال‌سازی صریح ابزارهای ایجاد فایل و چرخهٔ عمر سرور](docs/PHASE2C_SERVER_CREATE_OPT_IN.fa.md)
+- [فعال‌سازی ابزارهای Replace و Recovery در MCP](docs/PHASE2C_SERVER_REPLACE_OPT_IN.fa.md)
 - [آزمون توقف ناگهانی فرایند در بازیابی ایجاد فایل](docs/PHASE2C_WINDOWS_CREATE_RECOVERY_CRASH_TESTS.fa.md)
 - [Create transaction journal and recovery classifier](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.md)
 

@@ -402,7 +402,8 @@ class ReplaceTransactionJournal:
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_ACTIVE:
             raise ValueError("limit is outside the supported range.")
         states = (ReplaceState.PREPARING, ReplaceState.STAGED, ReplaceState.READY,
-                  ReplaceState.BACKUP_PRESERVED, ReplaceState.STAGE_CLEANUP_PENDING,
+                  ReplaceState.BACKUP_PRESERVE_PENDING, ReplaceState.BACKUP_PRESERVED,
+                  ReplaceState.STAGE_CLEANUP_PENDING,
                   ReplaceState.CLEANUP_PENDING, ReplaceState.RECOVERY_REQUIRED)
         db = self._connect()
         try:

@@ -36,7 +36,7 @@ Ubuntu runs the portable suite and skips Windows-native integration tests.
 
 ## What this does not prove
 
-- No crash-consistent journal or recovery executor exists for replacement yet.
+- This spike itself has no journal or recovery integration; the separate journalled adapter and recovery executor are documented in `PHASE2C_WINDOWS_JOURNALLED_REPLACE_ADAPTER.md` and `PHASE2C_WINDOWS_REPLACE_RECOVERY_EXECUTOR.md`.
 - No power-loss durability claim is made for the pair of namespace operations.
 - The visible target-name gap is not eliminated.
 - No support is claimed for ReFS, network shares, removable volumes, non-NTFS filesystems, or all Windows versions/configurations.

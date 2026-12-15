@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import secrets
 import sqlite3
@@ -60,7 +61,7 @@ def _validate_json_value(value: object) -> None:
     if value is None or isinstance(value, (str, bool, int)):
         return
     if isinstance(value, float):
-        if not __import__("math").isfinite(value):
+        if not math.isfinite(value):
             raise ValueError("Operation arguments must contain only finite JSON numbers.")
         return
     if isinstance(value, list):
@@ -137,9 +138,6 @@ class ApprovalStore:
         except Exception:
             connection.rollback()
             raise
-        except sqlite3.Error as exc:
-            connection.rollback()
-            raise ApprovalStoreError("Approval database transaction failed.") from exc
         finally:
             connection.close()
 

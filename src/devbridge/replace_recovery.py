@@ -160,7 +160,7 @@ def classify_replace_recovery(
         if stage.identity != record.stage_identity:
             return _manual(record, "Stage name resolves to an unrelated file identity.")
     if backup is not None:
-        if state_is_backup_pending := (record.state is ReplaceState.BACKUP_PRESERVE_PENDING):
+        if record.state is ReplaceState.BACKUP_PRESERVE_PENDING:
             if backup.identity != record.original_identity:
                 return _manual(record, "Backup name is occupied by an unrelated object before preservation is journalled.")
         else:

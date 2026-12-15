@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Final
 
 FILE_READ_ATTRIBUTES: Final = 0x0080
+FILE_READ_DATA: Final = 0x0001
 FILE_TRAVERSE: Final = 0x0020
 FILE_LIST_DIRECTORY: Final = 0x0001
 SYNCHRONIZE: Final = 0x00100000

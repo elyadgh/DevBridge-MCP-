@@ -2,20 +2,22 @@
 
 ## Scope
 
-This milestone adds an application service for bounded text reads. It is deliberately
-not registered as an MCP tool. The existing MCP adapter remains unchanged until the
-service and Windows handle-relative path have passed review.
+The bounded application service is now wired to the existing MCP `read_text_file`
+tool. The tool name, arguments (`workspace`, `path`), and successful result
+shape (`workspace`, `path`, `size_bytes`, `content`) remain unchanged.
 
 ## Authorization order
 
-1. Validate the server-created process-local RequestContext through WorkspacePolicy.
-2. Require the exact FILE_READ grant for the named workspace.
-3. Resolve the registered workspace from the server-owned registry.
-4. Read bytes through the platform-specific reader.
-5. Enforce the byte cap, strict UTF-8 decoding, NUL rejection, and decoded-character cap.
-6. Return only workspace name, relative path, byte count, and decoded text.
+1. The MCP adapter passes only the server-created process-local RequestContext.
+2. The service validates that exact context through LocalIdentityProvider.
+3. The service requires the exact FILE_READ grant for the named workspace.
+4. Only after authorization does it resolve the registered workspace.
+5. It reads bytes through the platform-specific reader.
+6. It enforces the byte cap, strict UTF-8 decoding, NUL rejection, and decoded-character cap.
+7. The adapter maps expected DomainError values to the established structured error result.
 
-No filesystem operation occurs before authorization.
+No filesystem operation occurs before authorization in the text-read service. MCP
+arguments cannot supply or override the request identity or session.
 
 ## Platform readers
 
@@ -37,9 +39,9 @@ No filesystem operation occurs before authorization.
 
 ## Security boundary
 
-The service is not exposed through MCP yet. No mutation, approval, remote transport,
-or arbitrary command execution is introduced. Handle sharing denies ordinary new
-write/delete opens while a Windows read handle is alive, but this does not prove an
-immutable filesystem snapshot against mapped sections, filters, kernel components,
-or storage faults. The native adapter remains experimental and requires manual
-Windows desktop validation before production integration.
+The MCP adapter exposes only the existing read-only tool. No mutation, approval
+consumption, remote transport, or arbitrary command execution is introduced.
+Handle sharing denies ordinary new write/delete opens while a Windows read handle is
+alive, but this does not prove an immutable filesystem snapshot against mapped
+sections, filters, kernel components, or storage faults. The native adapter remains
+experimental and requires manual Windows desktop validation before production use.

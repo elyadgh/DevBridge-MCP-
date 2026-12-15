@@ -41,6 +41,7 @@ from devbridge.windows_native_fs_spike import WindowsDirectoryHandle
 # Win32 / NT constants kept local to this isolated state-directory adapter.
 TOKEN_QUERY: Final = 0x0008
 TOKEN_USER_CLASS: Final = 1
+TOKEN_OWNER_CLASS: Final = 4
 SE_FILE_OBJECT: Final = 1
 OWNER_SECURITY_INFORMATION: Final = 0x00000001
 DACL_SECURITY_INFORMATION: Final = 0x00000004
@@ -74,6 +75,10 @@ class _SidAndAttributes(ctypes.Structure):
 
 class _TokenUser(ctypes.Structure):
     _fields_ = [("User", _SidAndAttributes)]
+
+
+class _TokenOwner(ctypes.Structure):
+    _fields_ = [("Owner", ctypes.c_void_p)]
 
 
 class _AceHeader(ctypes.Structure):
@@ -232,9 +237,48 @@ def _sid_from_string(value: str) -> ctypes.c_void_p:
     return sid
 
 
-def _security_descriptor_for_user(user_sid: str) -> ctypes.c_void_p:
+def _current_token_owner_sid_string() -> str:
+    """Return TokenOwner, which may differ from TokenUser in an elevated process."""
     kernel32, _ntdll, advapi = _security_api()
-    sddl = f"O:{user_sid}D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;{user_sid})"
+    token = ctypes.c_void_p()
+    if not advapi.OpenProcessToken(
+        kernel32.GetCurrentProcess(),
+        TOKEN_QUERY,
+        ctypes.byref(token),
+    ):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        required = ctypes.c_ulong()
+        advapi.GetTokenInformation(token, TOKEN_OWNER_CLASS, None, 0, ctypes.byref(required))
+        if required.value <= 0 or required.value > 64 * 1024:
+            raise WindowsPrivateStateDirectoryError("Could not size the token-owner information.")
+        buffer = ctypes.create_string_buffer(required.value)
+        if not advapi.GetTokenInformation(
+            token,
+            TOKEN_OWNER_CLASS,
+            buffer,
+            required.value,
+            ctypes.byref(required),
+        ):
+            raise ctypes.WinError(ctypes.get_last_error())
+        owner_sid = _TokenOwner.from_buffer(buffer).Owner
+        sid_string = ctypes.c_void_p()
+        if not advapi.ConvertSidToStringSidW(owner_sid, ctypes.byref(sid_string)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            value = ctypes.wstring_at(sid_string.value)
+        finally:
+            kernel32.LocalFree(sid_string)
+        if not value.startswith("S-1-"):
+            raise WindowsPrivateStateDirectoryError("The token-owner SID is invalid.")
+        return value
+    finally:
+        kernel32.CloseHandle(token)
+
+
+def _security_descriptor_for_user(user_sid: str, owner_sid: str) -> ctypes.c_void_p:
+    kernel32, _ntdll, advapi = _security_api()
+    sddl = f"O:{owner_sid}D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;{user_sid})"
     descriptor = ctypes.c_void_p()
     size = ctypes.c_ulong()
     if not advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -247,9 +291,16 @@ def _security_descriptor_for_user(user_sid: str) -> ctypes.c_void_p:
     return descriptor
 
 
-def _verify_private_acl(handle: int, user_sid_string: str, *, inherited_file: bool) -> None:
+def _verify_private_acl(
+    handle: int,
+    user_sid_string: str,
+    owner_sid_string: str,
+    *,
+    inherited_file: bool,
+) -> None:
     kernel32, _ntdll, advapi = _security_api()
     user_sid = _sid_from_string(user_sid_string)
+    owner_sid = _sid_from_string(owner_sid_string)
     system_sid = None
     security_descriptor = ctypes.c_void_p()
     owner = ctypes.c_void_p()
@@ -268,8 +319,8 @@ def _verify_private_acl(handle: int, user_sid_string: str, *, inherited_file: bo
         )
         if result != 0:
             raise OSError(result, "GetSecurityInfo failed for the private state object.")
-        if not owner.value or not advapi.EqualSid(owner, user_sid):
-            raise WindowsPrivateStateDirectoryError("Private state object is not owned by the current user.")
+        if not owner.value or not advapi.EqualSid(owner, owner_sid):
+            raise WindowsPrivateStateDirectoryError("Private state object owner does not match the process token owner.")
 
         control = ctypes.c_ushort()
         revision = ctypes.c_ulong()
@@ -335,6 +386,8 @@ def _verify_private_acl(handle: int, user_sid_string: str, *, inherited_file: bo
             kernel32.LocalFree(security_descriptor)
         if user_sid.value:
             kernel32.LocalFree(user_sid)
+        if owner_sid.value:
+            kernel32.LocalFree(owner_sid)
         if system_sid is not None and system_sid.value:
             kernel32.LocalFree(system_sid)
 
@@ -408,10 +461,12 @@ class WindowsPrivateStateDirectory:
         path: Path,
         directory_handle: WindowsDirectoryHandle,
         user_sid: str,
+        owner_sid: str,
     ) -> None:
         self.path = path
         self._directory_handle = directory_handle
         self._user_sid = user_sid
+        self._owner_sid = owner_sid
         self._closed = False
 
     @classmethod
@@ -435,7 +490,8 @@ class WindowsPrivateStateDirectory:
         if not root.is_absolute():
             raise ValueError("Local application data root must be an absolute path.")
         user_sid = _current_user_sid_string()
-        descriptor = _security_descriptor_for_user(user_sid)
+        owner_sid = _current_token_owner_sid_string()
+        descriptor = _security_descriptor_for_user(user_sid, owner_sid)
         parent_chain = None
         directory_handle = None
         kernel32, _ntdll, _advapi = _security_api()
@@ -460,10 +516,11 @@ class WindowsPrivateStateDirectory:
             _verify_private_acl(
                 directory_handle._handle,
                 user_sid,
+                owner_sid,
                 inherited_file=False,
             )
             path = root / STATE_DIRECTORY_NAME
-            result = cls(path, directory_handle, user_sid)
+            result = cls(path, directory_handle, user_sid, owner_sid)
             directory_handle = None
             return result
         except BaseException:
@@ -534,6 +591,7 @@ class WindowsPrivateStateDirectory:
             _verify_private_acl(
                 int(handle.value),
                 self._user_sid,
+                self._owner_sid,
                 inherited_file=True,
             )
         finally:

@@ -497,6 +497,80 @@ class ApprovalStore:
         except sqlite3.Error as exc:
             raise ApprovalStoreError("Could not consume approval.") from exc
 
+    def invalidate_approved(
+        self,
+        request_id: str,
+        *,
+        client_id: str,
+        session_id: str,
+        workspace: str,
+        reason: str,
+    ) -> ApprovalRecord:
+        """Invalidate one approved request after failed pre-commit revalidation.
+
+        The requester binding is checked before changing state so a different local
+        session cannot invalidate another request. Reasons are closed and contain no
+        caller-controlled paths or file content.
+        """
+        allowed_reasons = {
+            "authorization_denied",
+            "policy_changed",
+            "resource_changed",
+            "workspace_changed",
+            "operation_mismatch",
+        }
+        for value, field in (
+            (client_id, "client_id"),
+            (session_id, "session_id"),
+            (workspace, "workspace"),
+            (request_id, "request_id"),
+        ):
+            self._require_text(value, field, 128 if field == "request_id" else 256)
+        if not isinstance(reason, str) or reason not in allowed_reasons:
+            raise ValueError("Invalid approval invalidation reason.")
+
+        now = self._clock()
+        try:
+            with self._transaction() as connection:
+                row = connection.execute(
+                    "SELECT * FROM approvals WHERE request_id = ?", (request_id,)
+                ).fetchone()
+                if row is None:
+                    raise ApprovalConflict("Approval request does not exist.")
+                if (
+                    row["client_id"] != client_id
+                    or row["session_id"] != session_id
+                    or row["workspace"] != workspace
+                ):
+                    raise ApprovalConflict("Approval request belongs to a different requester context.")
+                if row["state"] != ApprovalState.APPROVED.value:
+                    raise ApprovalConflict("Only an approved request can be invalidated.")
+                connection.execute(
+                    "UPDATE approvals SET state = ?, decision_at = ?, decision_reason = ? "
+                    "WHERE request_id = ? AND state = ?",
+                    (
+                        ApprovalState.INVALIDATED.value,
+                        now,
+                        reason,
+                        request_id,
+                        ApprovalState.APPROVED.value,
+                    ),
+                )
+                self._audit(
+                    connection,
+                    request_id,
+                    "invalidated",
+                    ApprovalState.INVALIDATED,
+                    now,
+                    reason,
+                )
+                updated = connection.execute(
+                    "SELECT * FROM approvals WHERE request_id = ?", (request_id,)
+                ).fetchone()
+            return self._record(updated)
+        except sqlite3.Error as exc:
+            raise ApprovalStoreError("Could not invalidate approval.") from exc
+
     def audit_events(self, request_id: str) -> list[dict[str, object]]:
         self._require_text(request_id, "request_id", 128)
         connection = self._connect()

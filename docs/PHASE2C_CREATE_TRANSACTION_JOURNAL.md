@@ -84,9 +84,9 @@ reconciled only when the exact target or stage object can still be identified.
 
 SQLite synchronous=FULL and the stage file's FlushFileBuffers do not establish
 that a parent directory entry survives an operating-system crash or power loss.
-No power-loss durability guarantee is made. The isolated Windows private-state
-adapter and explicit recovery executor exist, but the journal is not connected to
-the live create adapter, trusted approval service, or MCP mutation tool.
+No power-loss durability guarantee is made. The Windows private-state adapter, explicit recovery executor, and journal-aware
+create adapter now exist. They are not yet connected to an application service,
+trusted approval flow, commit-validation orchestration, or MCP mutation tool.
 
 ## Next gates
 

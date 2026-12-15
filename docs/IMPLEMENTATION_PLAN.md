@@ -274,3 +274,19 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Add process-kill tests and randomized hard-link race stress; Windows state-directory ACL provisioning remains required before production use.
 
 **Boundary:** This PR adds a native file HANDLE primitive only. It does not run recovery automatically, mutate journal state, consume approval, or register an MCP tool. Exact cleanup still requires the future executor to verify stage absence and target identity after closing the HANDLE.
+
+
+### PR #31 — Explicit Windows create recovery executor
+
+- [x] Open stage and target leaves relative to the held parent HANDLE chain; treat only authoritative name/path-not-found NTSTATUS values as absence.
+- [x] Compare the complete parent identity chain with the journal before inspecting or mutating files.
+- [x] Verify READY-stage and READY-target digest/size from the same HANDLE before cleanup or publication reconciliation.
+- [x] Remove only the exact journal-bound stage file HANDLE; recheck stage absence and target identity/absence before ABORTED.
+- [x] Quarantine access failures, parent changes, unexpected stage objects, hard links, cleanup failures, and ambiguous states.
+- [x] Add Windows integration tests for cleanup, unrelated-target preservation, stage substitution, READY publication, changed content, parent changes, access denial, cleanup failure, hard-link alias, and post-publication user edits.
+- [x] Add English/Persian documentation; keep execution explicit and not startup-triggered.
+- [ ] Add real process-termination injection around each journal/filesystem transition.
+- [ ] Provision and verify Windows ACLs for the journal state directory before production use.
+- [ ] Integrate journal transitions into the create adapter only after crash/ACL gates; then add trusted approval and the create-only MCP tool.
+
+**Boundary:** The executor is a Windows-only explicit internal operation. It is not automatically invoked, not registered as an MCP tool, and not connected to approval consumption or the create adapter. It never replays a write or rename. Replace, move, delete, terminal execution, and remote transport remain disabled.

@@ -180,6 +180,7 @@ def test_stage_can_be_aborted_only_after_exact_identity_cleanup(tmp_path: Path):
             staged.transaction_id,
             cleanup_identity=CreateFileIdentity(0x1234, "c" * 32),
             target_identity=None,
+            target_absence_confirmed=True,
         )
     aborted = store.mark_aborted_after_cleanup(
         staged.transaction_id,

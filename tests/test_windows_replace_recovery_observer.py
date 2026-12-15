@@ -137,7 +137,7 @@ def test_observer_pins_stage_and_original_for_ready_cleanup_classification(tmp_p
             assert decision.action is RecoveryAction.REMOVE_EXACT_STAGE
 
 
-def test_observer_confirms_backup_gap_and_recommends_only_explicit_restore(tmp_path):
+def test_observer_confirms_backup_gap_requires_stage_cleanup_before_restore(tmp_path):
     root = tmp_path / "workspace"
     root.mkdir()
     (root / TARGET).write_bytes(OLD)
@@ -164,7 +164,7 @@ def test_observer_confirms_backup_gap_and_recommends_only_explicit_restore(tmp_p
                 backup=snapshot.backup,
                 observation_completeness=snapshot.completeness,
             )
-            assert decision.action is RecoveryAction.RESTORE_ORIGINAL_BACKUP
+            assert decision.action is RecoveryAction.REMOVE_EXACT_STAGE
 
 
 def test_observer_reconciles_published_target_without_renaming_or_deleting(tmp_path):

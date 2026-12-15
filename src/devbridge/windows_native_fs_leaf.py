@@ -38,6 +38,12 @@ from devbridge.windows_native_fs_spike import validate_component
 FILE_READ_DATA = 0x0001
 FILE_READ_ATTRIBUTES = 0x0080
 
+# The content API is deliberately bounded. The 1 MiB file cap matches the
+# portable read_text_file policy; each native read is further limited to 64 KiB.
+MAX_FILE_READ_SIZE = 1024 * 1024
+MAX_READ_CHUNK_SIZE = 64 * 1024
+STATUS_END_OF_FILE = ctypes.c_long(0xC0000011).value
+
 
 def parse_relative_file_path(path: str) -> tuple[tuple[str, ...], str]:
     """Return parent directory components and a validated leaf name."""
@@ -108,7 +114,9 @@ class WindowsOpenedFile:
             ctypes.byref(io_status),
             None,
             0,
-            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            # Deny ordinary write/delete opens while this read handle is alive.
+            # Existing incompatible writer/deleter handles make this open fail closed.
+            FILE_SHARE_READ,
             FILE_OPEN,
             FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
             None,
@@ -158,6 +166,75 @@ class WindowsOpenedFile:
             size=int(standard.EndOfFile),
             link_count=int(standard.NumberOfLinks),
         )
+
+    def read_at(self, offset: int, max_bytes: int) -> bytes:
+        """Read a bounded byte range from this exact held file handle.
+
+        Offsets are absolute byte offsets from the beginning of the file. No path
+        is reopened and no shared file-pointer state is used. Ordinary write and
+        delete opens are denied by the leaf handle's share mode. This is not a
+        filesystem snapshot guarantee: unusual pre-existing mapped sections,
+        filesystem filters, or storage faults are outside this spike's proof.
+        """
+        self._ensure_open()
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise ValueError("offset must be a non-negative integer.")
+        if isinstance(max_bytes, bool) or not isinstance(max_bytes, int):
+            raise ValueError("max_bytes must be an integer.")
+        if max_bytes < 0 or max_bytes > MAX_READ_CHUNK_SIZE:
+            raise ValueError(f"max_bytes must be between 0 and {MAX_READ_CHUNK_SIZE}.")
+        if offset > MAX_FILE_READ_SIZE or offset + max_bytes > MAX_FILE_READ_SIZE:
+            raise ValueError(f"Reads are limited to the first {MAX_FILE_READ_SIZE} bytes.")
+        if max_bytes == 0:
+            return b""
+
+        before = self._inspect()
+        if before != self._info:
+            raise WindowsNativeFilesystemError(
+                "File metadata changed after the read handle was opened."
+            )
+        if before.size > MAX_FILE_READ_SIZE:
+            raise WindowsNativeFilesystemError(
+                f"Files larger than {MAX_FILE_READ_SIZE} bytes cannot be read."
+            )
+        if offset >= before.size:
+            return b""
+
+        _, ntdll = _windows_api()
+        buffer = ctypes.create_string_buffer(max_bytes)
+        io_status = _IoStatusBlock()
+        byte_offset = ctypes.c_longlong(offset)
+        status = ntdll.NtReadFile(
+            ctypes.c_void_p(self._handle),
+            None,
+            None,
+            None,
+            ctypes.byref(io_status),
+            ctypes.cast(buffer, ctypes.c_void_p),
+            max_bytes,
+            ctypes.byref(byte_offset),
+            None,
+        )
+        if status == STATUS_END_OF_FILE:
+            data = b""
+        elif status < 0:
+            raise WindowsNativeFilesystemError(
+                f"NtReadFile failed with NTSTATUS 0x{status & 0xFFFFFFFF:08X}."
+            )
+        else:
+            transferred = int(io_status.Information)
+            if transferred < 0 or transferred > max_bytes:
+                raise WindowsNativeFilesystemError(
+                    "NtReadFile returned an invalid transferred-byte count."
+                )
+            data = buffer.raw[:transferred]
+
+        after = self._inspect()
+        if after != before:
+            raise WindowsNativeFilesystemError(
+                "File metadata changed while the read was in progress; data was discarded."
+            )
+        return data
 
     @property
     def info(self) -> WindowsOpenedFileInfo:

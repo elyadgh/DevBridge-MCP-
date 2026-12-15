@@ -138,6 +138,12 @@ def _windows_api():
         ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong,
     ]
     ntdll.NtCreateFile.restype = ctypes.c_long
+    ntdll.NtReadFile.argtypes = [
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.POINTER(_IoStatusBlock), ctypes.c_void_p, ctypes.c_ulong,
+        ctypes.POINTER(ctypes.c_longlong), ctypes.POINTER(ctypes.c_ulong),
+    ]
+    ntdll.NtReadFile.restype = ctypes.c_long
     return kernel32, ntdll
 
 

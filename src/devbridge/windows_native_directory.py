@@ -71,10 +71,7 @@ def parse_file_names_information(data: bytes) -> list[str]:
             names.append(name)
 
         if next_offset == 0:
-            if record_end != len(data):
-                # The final record may be padded, but no unparsed record may follow it.
-                if any(data[record_end:]):
-                    raise WindowsNativeFilesystemError("Unexpected trailing bytes in directory result.")
+            # The final record may include alignment padding in IoStatusBlock.Information.
             break
         if next_offset < 12 + name_length or next_offset % 4 or offset + next_offset > len(data):
             raise WindowsNativeFilesystemError("Invalid FILE_NAMES_INFORMATION record offset.")

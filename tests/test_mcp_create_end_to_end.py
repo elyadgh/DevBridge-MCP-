@@ -45,6 +45,7 @@ def test_mcp_create_round_trip_uses_approved_content_and_never_overwrites(
     local_app_data.mkdir()
     workspace = tmp_path / "workspace"
     workspace.mkdir()
+    (workspace / "nested").mkdir()
     monkeypatch.setenv("LOCALAPPDATA", str(local_app_data))
 
     # Replace only the desktop decision transport. The real ApprovalStore,

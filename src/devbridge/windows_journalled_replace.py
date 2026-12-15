@@ -91,28 +91,38 @@ class WindowsJournalledReplaceAdapter:
                     )
 
                 with WindowsStagedFile.create_relative(parent, record.stage_name) as staged:
-                    staged.write_all(content)
-                    staged.flush()
-                    stage_identity_native, stage_size, stage_links = staged.inspect()
-                    stage_identity = CreateFileIdentity(
-                        stage_identity_native.volume_serial,
-                        stage_identity_native.file_id.hex(),
-                    )
-                    readback = staged._read_exact(stage_size)
-                    if (
-                        stage_links != 1
-                        or stage_size != len(content)
-                        or readback != content
-                        or hashlib.sha256(readback).hexdigest() != new_digest
-                    ):
-                        raise WindowsNativeFilesystemError(
-                            "Staged replacement did not pass same-HANDLE read-back verification."
+                    stage_journalled = False
+                    try:
+                        staged.write_all(content)
+                        staged.flush()
+                        stage_identity_native, stage_size, stage_links = staged.inspect()
+                        stage_identity = CreateFileIdentity(
+                            stage_identity_native.volume_serial,
+                            stage_identity_native.file_id.hex(),
                         )
+                        readback = staged._read_exact(stage_size)
+                        if (
+                            stage_links != 1
+                            or stage_size != len(content)
+                            or readback != content
+                            or hashlib.sha256(readback).hexdigest() != new_digest
+                        ):
+                            raise WindowsNativeFilesystemError(
+                                "Staged replacement did not pass same-HANDLE read-back verification."
+                            )
+                        record = journal.mark_stage_created(
+                            transaction_id,
+                            stage_identity=stage_identity,
+                        )
+                        stage_journalled = True
+                    except BaseException:
+                        if not stage_journalled:
+                            try:
+                                staged.mark_delete()
+                            except OSError:
+                                pass
+                        raise
 
-                    record = journal.mark_stage_created(
-                        transaction_id,
-                        stage_identity=stage_identity,
-                    )
                     record = journal.mark_ready(
                         transaction_id,
                         stage_identity=stage_identity,

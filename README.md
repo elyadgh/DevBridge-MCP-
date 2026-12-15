@@ -118,6 +118,7 @@ The script uses a temporary SQLite database and exercises Approve, Reject, and w
 - [Create transaction journal and recovery classifier](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.md)
 - [Windows handle-relative recovery file access](docs/PHASE2C_WINDOWS_RECOVERY_FILE_HANDLES.md)
 - [Windows create transaction recovery executor](docs/PHASE2C_WINDOWS_CREATE_RECOVERY.md)
+- [Windows create recovery process-interruption tests](docs/PHASE2C_WINDOWS_CREATE_RECOVERY_CRASH_TESTS.md)
 - [دفتر ثبت تراکنش و طبقه‌بندی بازیابی](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.fa.md)
 
 ## High-level roadmap

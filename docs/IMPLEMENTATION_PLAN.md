@@ -275,7 +275,7 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 
 **Boundary:** This PR adds a native file HANDLE primitive only. It does not run recovery automatically, mutate journal state, consume approval, or register an MCP tool. Exact cleanup still requires the future executor to verify stage absence and target identity after closing the HANDLE.
 
-### PR #29 — Explicit Windows create recovery executor
+### PR #31 — Explicit Windows create recovery executor
 
 - [x] Add no-follow, handle-relative stage and target observations against held parent HANDLEs.
 - [x] Treat only authoritative NTSTATUS name/path-not-found responses as confirmed absence; all other lookup failures require manual review.
@@ -291,3 +291,16 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Integrate trusted approval and CommitValidationService before registering a create-only MCP tool.
 
 **Boundary:** The executor is not called automatically at server startup, is not an MCP tool, and is not connected to the create adapter or approval service. It never replays a write or rename. It deletes only the exact stage file HANDLE whose identity and, for READY transactions, content match the journal. Ambiguous states are quarantined for manual review. Replace, move, delete, command execution and remote transport remain disabled.
+
+### PR #32 — Windows create recovery process-interruption tests
+
+- [x] Add a subprocess worker that exits abruptly at explicit journal/filesystem boundaries.
+- [x] Cover PREPARING before stage creation and PREPARING after stage creation but before identity binding; both require manual review and never guess an unknown identity.
+- [x] Cover STAGED and READY crashes; cleanup is limited to the exact stage HANDLE and verified content where required.
+- [x] Cover a crash after no-replace publication but before PUBLISHED journal commit; reconcile by exact target identity and content without replaying the write/rename.
+- [x] Cover a crash after PUBLISHED; preserve the target, including legitimate later edits.
+- [x] Cover a crash after exact stage deletion but before ABORTED commit; require manual review rather than inferring success from stage-name absence.
+- [x] Document the tested crash windows in English and Persian.
+- [ ] Add randomized/concurrent hard-link race stress and validate Windows state-directory ACL provisioning before live create-flow integration.
+
+**Boundary:** These are Windows CI subprocess tests only. They do not simulate power loss, kernel failure, controller-cache loss, or every NTFS crash-consistency case. Recovery remains explicit-call only, is not an MCP tool, and is not connected to the create adapter or approval service.

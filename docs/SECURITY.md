@@ -61,6 +61,13 @@ Rules:
 
 Approval authorizes one exact operation, not general access.
 
+**Phase 2A implementation boundary:** The SQLite state machine persists exact bindings,
+short expiry, lifecycle audit events, and atomic single-use consumption. On startup it
+expires every outstanding pending or approved request. The internal `decide()` method
+is not an MCP tool and is only an integration seam; it is not proof of trusted-user
+identity. Until a separately authenticated local approval UI/IPC exists and is tested,
+no approval may authorize a filesystem mutation.
+
 ## Process execution
 - No unrestricted shell tool.
 - Use process APIs with argument arrays.
@@ -124,6 +131,10 @@ Phase 1 emits allow/deny audit decisions to stderr without file contents or user
 - [ ] Changed arguments invalidate approval.
 - [ ] Approval is bound to client, session, and workspace.
 - [ ] Delete requires explicit confirmation.
+- [ ] Approval decision is reachable only through authenticated trusted-user UI/IPC.
+- [ ] Pending and approved approvals are invalidated on server restart.
+- [ ] SQLite corruption or unavailability disables approval-dependent operations.
+- [ ] Concurrent consumers cannot consume the same approval more than once.
 
 ### Processes and remote access
 - [ ] No shell interpolation of model-controlled input.

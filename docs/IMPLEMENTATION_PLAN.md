@@ -30,17 +30,32 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 **Security limitation:** The portable implementation performs component checks, uses no-follow flags where available, and verifies opened file identity. It cannot guarantee race-free, handle-relative traversal on every Windows filesystem. Treat this as a read-only development milestone, not a fully hardened boundary against a hostile local process. See SECURITY.md.
 
 ## Phase 2 — Approval and safe file mutations
-- [ ] Define pending/approved/rejected/expired/consumed states.
-- [ ] Persist approval and audit state in SQLite.
-- [ ] Bind approvals to client, session, workspace, exact arguments, and resource fingerprint.
-- [ ] Add expiry and single-use atomic consumption.
-- [ ] Implement a trusted local approval surface.
-- [ ] Add create/edit/move operations with preview/diff.
-- [ ] Add delete with explicit target and impact confirmation.
-- [ ] Revalidate permissions, path, and resource state immediately before execution.
-- [ ] Fail closed after crash/restart.
 
-Acceptance: AI cannot approve its own request; replayed, expired, altered, or stale approvals are rejected; mutations require valid human approval; interrupted writes do not silently corrupt files.
+### Phase 2A — Persistent approval foundation (this PR)
+- [x] Define pending/approved/rejected/expired/consumed states plus invalidated terminal state.
+- [x] Persist approval records and lifecycle audit events in SQLite transactions.
+- [x] Bind requests to client, session, workspace, operation, canonical arguments, and resource fingerprint.
+- [x] Enforce short TTL and atomic single-use consumption.
+- [x] Expire all pending/approved records on process restart; fail closed on corrupt/unavailable storage.
+- [x] Add negative tests for replay, expiry, changed arguments/resource fingerprint, cross-session/client, and restart.
+- [x] Keep approval decision methods out of the MCP tool surface.
+
+**Scope boundary:** No trusted UI, authenticated approval IPC, mutation tools, preview/diff, process execution, or multi-client identity provider is included. The internal decision method is only an integration seam and is not itself a trusted-user boundary.
+
+### Phase 2B — Trusted approval surface and mutation preview (not implemented)
+- [ ] Implement a separately authenticated local approval UI/IPC; AI clients cannot approve requests.
+- [ ] Display exact operation, target, arguments, preview/diff, and impact.
+- [ ] Revalidate server-managed client/session/workspace authorization.
+- [ ] Compute resource fingerprints from the actual resource state.
+- [ ] Revalidate path and resource state immediately before mutation.
+
+### Phase 2C — Carefully scoped file operations (not implemented)
+- [ ] Add create/edit/move operations with preview/diff and atomic replacement.
+- [ ] Add recovery/backup behavior and crash-interruption tests.
+- [ ] Add delete with separate explicit target and impact confirmation.
+- [ ] Keep all mutation tools disabled until the trusted approval surface is tested.
+
+Acceptance: AI cannot approve its own request; replayed, expired, altered, cross-session, or stale approvals are rejected; mutations require valid trusted-user approval; interrupted writes do not silently corrupt files.
 
 ## Phase 3 — Controlled process and Git tools
 - [ ] Implement process manager behind platform adapter.

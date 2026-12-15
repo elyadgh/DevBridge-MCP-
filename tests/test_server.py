@@ -14,6 +14,7 @@ def test_status_and_workspace_tools_are_registered_in_process() -> None:
             tools = await client.list_tools()
             names = {tool.name for tool in tools.tools}
             assert {"get_server_status", "list_workspaces", "list_directory", "read_text_file"} <= names
+            assert not any("approv" in name or "write" in name or "delete" in name for name in names)
             result = await client.call_tool("get_server_status", {})
             assert result.is_error is False
             assert result.content

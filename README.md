@@ -2,7 +2,7 @@
 
 A self-hosted Model Context Protocol server that gives compatible AI clients controlled, read-only access to explicitly registered development workspaces. File mutation, process execution, approvals, multi-client identity management, and remote access are later phases.
 
-> **Status:** Phase 1 implementation is in review. The current branch adds a configuration-backed workspace registry and bounded read-only MCP tools. Do not treat this as a security-hardened production release until CI and Windows-specific review are complete.
+> **Status:** Phase 1 is merged. Phase 2A adds a tested-in-CI approval persistence foundation only; the MCP server remains read-only. No trusted approval UI or file mutation tools exist yet. Do not treat this as a security-hardened production release.
 
 ## Goals
 - Let compatible AI clients inspect authorized development workspaces.
@@ -92,6 +92,7 @@ Paths are relative to a named workspace. Use forward slashes between path compon
 - [Architecture](docs/ARCHITECTURE.md)
 - [Security model](docs/SECURITY.md)
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+- [Phase 2 approval design](docs/PHASE2_APPROVAL_DESIGN.md)
 
 ## Delivery sequence
 1. Python package, configuration, logging, tests, and minimal STDIO server.

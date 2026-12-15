@@ -173,6 +173,9 @@ class CreateApplicationService:
                     )
 
         assert record is not None
+        with self._lock:
+            if self._closed:
+                raise DomainError(ErrorCode.PERMISSION_DENIED, "Create application service closed during approval.")
         return CreateApprovalResponse(
             request_id=record.request_id,
             state=record.state,

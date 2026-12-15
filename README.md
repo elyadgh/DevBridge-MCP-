@@ -2,7 +2,7 @@
 
 A self-hosted Model Context Protocol server that gives compatible AI clients controlled, read-only access to explicitly registered development workspaces. File mutation, process execution, approvals, multi-client identity management, and remote access are later phases.
 
-> **Status:** Phases 0–1 and Phase 2A are merged. Phase 2B protocol, Windows named-pipe adapter, and Tkinter child UI are under implementation review in draft PR #6. They are not yet wired into an application service or MCP tool. The MCP server remains read-only; no mutation tools exist. Do not treat this as a security-hardened production release.
+> **Status:** Phases 0–1 and Phase 2A are merged. Phase 2B protocol, Windows named-pipe adapter, and Tkinter child UI are under implementation review in draft PR #6. An internal `ApprovalService` exists, but it is not wired into the MCP server or a server-managed identity provider. The MCP server remains read-only; no mutation tools exist. Do not treat this as a security-hardened production release.
 
 ## Goals
 - Let compatible AI clients inspect authorized development workspaces.

@@ -6,6 +6,7 @@ import sys
 
 import pytest
 
+from devbridge.approvals import ApprovalStore, ApprovalStoreError
 from devbridge.create_journal import (
     CreateJournalError,
     CreateTransactionJournal,
@@ -92,3 +93,22 @@ def test_journal_keeps_state_directory_guard_and_fails_after_close(tmp_path: Pat
     assert state.closed
     with pytest.raises(CreateJournalError, match="guard is closed"):
         journal.get(record.transaction_id)
+
+
+def test_approval_store_uses_private_state_guard_and_fails_after_close(tmp_path: Path):
+    state = WindowsPrivateStateDirectory.open_under(tmp_path)
+    store = ApprovalStore.from_private_state_directory(state)
+    record = store.create_request(
+        client_id="local-stdio-host",
+        session_id="session-test",
+        workspace="project",
+        operation="file.create",
+        arguments={"path": "new.txt"},
+        resource_fingerprint="a" * 64,
+    )
+
+    state.verify_child_file("approvals.sqlite3")
+    store.close()
+    assert state.closed
+    with pytest.raises(ApprovalStoreError, match="guard is closed"):
+        store.get_request(record.request_id)

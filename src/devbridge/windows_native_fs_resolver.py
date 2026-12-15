@@ -129,11 +129,17 @@ class WindowsDirectoryChain:
             expected_volume = current.identity.volume_serial
             for component in components:
                 child = current.open_child_directory(component)
-                if child.identity.volume_serial != expected_volume:
-                    child.close()
-                    raise WindowsNativeFilesystemError(
-                        "A path component crossed onto a different volume."
-                    )
+                try:
+                    if child.identity.volume_serial != expected_volume:
+                        raise WindowsNativeFilesystemError(
+                            "A path component crossed onto a different volume."
+                        )
+                except BaseException:
+                    try:
+                        child.close()
+                    except OSError:
+                        pass
+                    raise
                 handles.append(child)
                 current = child
             return cls(volume=volume, _handles=handles)
@@ -164,11 +170,17 @@ class WindowsDirectoryChain:
         self._ensure_open()
         validate_component(component)
         child = self._handles[-1].open_child_directory(component)
-        if child.identity.volume_serial != self._handles[0].identity.volume_serial:
-            child.close()
-            raise WindowsNativeFilesystemError(
-                "A path component crossed onto a different volume."
-            )
+        try:
+            if child.identity.volume_serial != self._handles[0].identity.volume_serial:
+                raise WindowsNativeFilesystemError(
+                    "A path component crossed onto a different volume."
+                )
+        except BaseException:
+            try:
+                child.close()
+            except OSError:
+                pass
+            raise
         self._handles.append(child)
 
     def _ensure_open(self) -> None:

@@ -37,6 +37,10 @@ class ApprovalContext:
                 raise ValueError(f"Approval context {name} is invalid.")
 
 
+class ApprovalServiceError(RuntimeError):
+    """The approval adapter returned a result outside the expected request boundary."""
+
+
 class ApprovalService:
     """Create a bound pending record and obtain a trusted local decision.
 
@@ -74,7 +78,23 @@ class ApprovalService:
             ttl_seconds=ttl_seconds,
         )
         try:
-            return request_trusted_approval(self._store, record, presentation)
+            result = request_trusted_approval(self._store, record, presentation)
+            if not isinstance(result, ApprovalRecord) or result.request_id != record.request_id:
+                raise ApprovalServiceError("The approval adapter returned a different request.")
+            binding = (
+                "client_id", "session_id", "workspace", "operation", "arguments",
+                "resource_fingerprint", "created_at", "expires_at",
+            )
+            if any(getattr(result, field) != getattr(record, field) for field in binding):
+                raise ApprovalServiceError("The approval adapter changed the persisted request binding.")
+            if result.state not in (
+                ApprovalState.APPROVED,
+                ApprovalState.REJECTED,
+                ApprovalState.EXPIRED,
+                ApprovalState.INVALIDATED,
+            ):
+                raise ApprovalServiceError("The approval adapter returned a non-terminal state.")
+            return result
         except Exception:
             # An adapter failure must never leave a request in an approvable state.
             try:

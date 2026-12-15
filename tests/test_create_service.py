@@ -45,7 +45,7 @@ class FakeJournalledAdapter:
         )
 
 
-def build_service(tmp_path: Path, monkeypatch, *, approve=True, read_only=False):
+def build_service(tmp_path: Path, monkeypatch, *, approve=True, read_only=False, clock=None):
     root = tmp_path / "workspace"
     root.mkdir()
     identity = LocalIdentityProvider()
@@ -77,7 +77,11 @@ def build_service(tmp_path: Path, monkeypatch, *, approve=True, read_only=False)
         lambda _root, _parts: PARENT_CHAIN,
     )
     previews = FilePreviewService(fingerprints)
-    store = ApprovalStore(tmp_path / "approvals.sqlite3")
+    store = (
+        ApprovalStore(tmp_path / "approvals.sqlite3", clock=clock)
+        if clock is not None
+        else ApprovalStore(tmp_path / "approvals.sqlite3")
+    )
 
     def trusted_ui(approval_store, record, _presentation):
         return approval_store.decide(record.request_id, approved=approve)
@@ -93,6 +97,7 @@ def build_service(tmp_path: Path, monkeypatch, *, approve=True, read_only=False)
     )
     journal = CreateTransactionJournal(tmp_path / "create.sqlite3")
     adapter = FakeJournalledAdapter()
+    service_options = {} if clock is None else {"clock": clock}
     service = CreateApplicationService(
         identity_provider=identity,
         policy=policy,
@@ -102,6 +107,7 @@ def build_service(tmp_path: Path, monkeypatch, *, approve=True, read_only=False)
         commit_validation=commit_validation,
         journal=journal,
         adapter=adapter,
+        **service_options,
     )
     return identity, root, store, journal, adapter, service
 
@@ -264,5 +270,41 @@ def test_create_preview_refuses_existing_target_before_requesting_approval(tmp_p
             content="overwrite attempt",
         )
 
+    assert adapter.calls == []
+    assert journal.list_recovery_candidates() == ()
+
+
+def test_expired_approved_preview_is_removed_before_commit(tmp_path: Path, monkeypatch):
+    class Clock:
+        def __init__(self):
+            self.value = 1_800_000_000.0
+
+        def __call__(self):
+            return self.value
+
+        def advance(self, seconds):
+            self.value += seconds
+
+    clock = Clock()
+    identity, _root, store, journal, adapter, service = build_service(
+        tmp_path,
+        monkeypatch,
+        clock=clock,
+    )
+    approval = service.prepare_and_request_approval(
+        request_context=identity.context,
+        workspace="project",
+        relative_path="new.py",
+        content="print('approved')\\n",
+    )
+    clock.advance(121)
+
+    with pytest.raises(DomainError):
+        service.commit_approved(
+            request_context=identity.context,
+            request_id=approval.request_id,
+        )
+
+    assert store.get_request(approval.request_id).state is ApprovalState.EXPIRED
     assert adapter.calls == []
     assert journal.list_recovery_candidates() == ()

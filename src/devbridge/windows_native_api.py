@@ -1,7 +1,8 @@
 """Shared, typed Windows native API declarations for the read-only filesystem spike.
 
 All ctypes ABI declarations and native function signatures live here so consumers
-do not import private structures across modules. This module is not an MCP adapter.
+do not import private structures across modules. Mutation APIs are declared for
+isolated, separately tested adapters; this module does not invoke them itself.
 """
 from __future__ import annotations
 
@@ -160,6 +161,17 @@ def windows_api():
         ctypes.POINTER(ctypes.c_uint), ctypes.c_wchar_p, ctypes.c_uint,
     ]
     kernel32.GetVolumeInformationW.restype = ctypes.c_int
+    kernel32.WriteFile.argtypes = [
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong,
+        ctypes.POINTER(ctypes.c_ulong), ctypes.c_void_p,
+    ]
+    kernel32.WriteFile.restype = ctypes.c_int
+    kernel32.FlushFileBuffers.argtypes = [ctypes.c_void_p]
+    kernel32.FlushFileBuffers.restype = ctypes.c_int
+    kernel32.SetFileInformationByHandle.argtypes = [
+        ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong,
+    ]
+    kernel32.SetFileInformationByHandle.restype = ctypes.c_int
 
     ntdll.NtCreateFile.argtypes = [
         ctypes.POINTER(ctypes.c_void_p), ctypes.c_ulong, ctypes.POINTER(ObjectAttributes),

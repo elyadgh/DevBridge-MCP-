@@ -114,6 +114,7 @@ python .\scripts\approval_ui_smoke_test.py
 - [طراحی تأیید فاز ۲](docs/PHASE2_APPROVAL_DESIGN.md)
 - [طراحی رابط و IPC تأیید مورداعتماد فاز ۲B](docs/PHASE2B_TRUSTED_APPROVAL_UI.md)
 - [طراحی آداپتور فایل‌سیستم مبتنی بر HANDLE در ویندوز](docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md)
+- [پیاده‌سازی آزمایشی ایجاد فایل بدون بازنویسی در ویندوز](docs/PHASE2C_WINDOWS_CREATE_ONLY_STAGED_PUBLICATION.md)
 
 ## نقشهٔ راه کلی
 

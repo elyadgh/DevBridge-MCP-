@@ -151,6 +151,10 @@ class WindowsReplaceRecoverySnapshot:
     def backup(self) -> ReplaceFileObservation | None:
         return self.backup_file.observation if self.backup_file is not None else None
 
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
     def close(self) -> None:
         if self._closed:
             return

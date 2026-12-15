@@ -181,3 +181,69 @@ def test_leaf_reparse_point_swapped_in_after_root_open_is_rejected(tmp_path):
 
         with pytest.raises(OSError, match="Reparse-point"):
             open_workspace_file(chain, "leaf.txt")
+
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native filesystem integration test.")
+def test_reads_exact_bytes_and_explicit_offsets_from_held_handle(tmp_path):
+    target = tmp_path / "sample.bin"
+    target.write_bytes(b"0123456789")
+
+    with WindowsDirectoryChain.open_workspace_root(tmp_path) as chain:
+        with open_workspace_file(chain, "sample.bin") as opened:
+            assert opened.read_at(0, 4) == b"0123"
+            assert opened.read_at(4, 3) == b"456"
+            assert opened.read_at(8, 8) == b"89"
+            assert opened.read_at(10, 8) == b""
+            assert opened.read_at(0, 0) == b""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native filesystem integration test.")
+@pytest.mark.parametrize(
+    ("offset", "max_bytes"),
+    [
+        (-1, 1),
+        (0, -1),
+        (0, 64 * 1024 + 1),
+        (1024 * 1024, 1),
+        (1024 * 1024 - 1, 2),
+    ],
+)
+def test_rejects_out_of_bounds_or_unbounded_read_requests(tmp_path, offset, max_bytes):
+    (tmp_path / "sample.bin").write_bytes(b"small")
+    with WindowsDirectoryChain.open_workspace_root(tmp_path) as chain:
+        with open_workspace_file(chain, "sample.bin") as opened:
+            with pytest.raises(ValueError):
+                opened.read_at(offset, max_bytes)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native filesystem integration test.")
+def test_rejects_files_larger_than_read_policy_limit(tmp_path):
+    (tmp_path / "large.bin").write_bytes(b"x" * (1024 * 1024 + 1))
+    with WindowsDirectoryChain.open_workspace_root(tmp_path) as chain:
+        with open_workspace_file(chain, "large.bin") as opened:
+            with pytest.raises(OSError, match="larger than"):
+                opened.read_at(0, 1)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native filesystem integration test.")
+def test_read_handle_denies_new_write_and_delete_opens(tmp_path):
+    target = tmp_path / "sample.bin"
+    target.write_bytes(b"stable")
+    with WindowsDirectoryChain.open_workspace_root(tmp_path) as chain:
+        with open_workspace_file(chain, "sample.bin") as opened:
+            assert opened.read_at(0, 16) == b"stable"
+            with pytest.raises(OSError):
+                target.open("r+b")
+            with pytest.raises(OSError):
+                target.rename(tmp_path / "renamed.bin")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native filesystem integration test.")
+def test_existing_writer_prevents_read_handle_open(tmp_path):
+    target = tmp_path / "sample.bin"
+    target.write_bytes(b"stable")
+    with target.open("r+b"):
+        with WindowsDirectoryChain.open_workspace_root(tmp_path) as chain:
+            with pytest.raises(OSError):
+                open_workspace_file(chain, "sample.bin")

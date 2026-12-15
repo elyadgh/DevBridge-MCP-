@@ -1,0 +1,45 @@
+# Replace Recovery Classifier
+
+## Status
+
+The recovery classifier is a pure decision component. It is not connected to MCP, the replace adapter, approval consumption, or an executor. It does not open paths or mutate files.
+
+## Input contract
+
+The caller must provide:
+- A validated replacement journal record.
+- The complete parent-directory identity chain observed from held directory HANDLEs.
+- Target, stage and backup observations obtained from HANDLE-relative opens.
+- An explicit completeness value.
+
+A missing target/stage/backup observation means confirmed absence only when the caller marks the whole namespace observation COMPLETE. INCOMPLETE observations always require manual review.
+
+Each file observation includes the exact volume/file identity, link count, reparse/directory/delete-pending flags, and (where needed) content SHA-256 and size. Path-based `stat()`, directory strings, or cached metadata are not valid evidence.
+
+## Decisions
+
+| Journal state | Verified namespace | Classifier decision |
+|---|---|---|
+| PREPARING | Original target and old content intact; stage/backup absent | ABORT_NO_STAGE |
+| STAGED / READY | Original intact; exact journalled stage present; backup absent | REMOVE_EXACT_STAGE |
+| BACKUP_PRESERVED | Exact original backup intact; target absent | RESTORE_ORIGINAL_BACKUP |
+| BACKUP_PRESERVED | Exact new target and exact original backup both verified | MARK_PUBLISHED |
+| PUBLISHED | Exact new target and original backup verified; stage absent | KEEP_PUBLISHED |
+| ABORTED | Original target intact; stage/backup absent | NO_ACTION |
+| CLEANUP_PENDING / RECOVERY_REQUIRED | Any state | MANUAL_REVIEW |
+
+The table is intentionally conservative. Missing expected identities, changed parent chains, content mismatches, unexpected names, hard links, reparse points, directories, delete-pending files, or incomplete observations result in MANUAL_REVIEW.
+
+## Actions are not execution
+
+- `REMOVE_EXACT_STAGE` means an external executor may consider deleting only the exact stage object through a held HANDLE after separate review.
+- `RESTORE_ORIGINAL_BACKUP` means an external executor may consider renaming only the exact original backup to an absent target name, with explicit recovery authorization and a no-replace operation.
+- `MARK_PUBLISHED` is journal reconciliation only; it does not rename or rewrite a file.
+- `ABORT_NO_STAGE` is a journal-only abort after the external observer has proved the stage name absent and the original target unchanged.
+- `KEEP_PUBLISHED` and `NO_ACTION` require no filesystem mutation.
+
+No decision consumes the original file-replacement approval. Recovery authorization is a separate policy boundary and must be implemented before an executor exists.
+
+## Non-goals
+
+The classifier does not prove that the caller's HANDLE observations are truthful; the future Windows observer must establish that contract. It does not implement crash recovery, cleanup, backup retention, automatic startup replay, or power-loss durability. Until a HANDLE-based executor and process-crash tests exist, all proposed actions remain recommendations only.

@@ -150,6 +150,14 @@ def windows_api():
         ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong,
     ]
     kernel32.GetFileInformationByHandleEx.restype = ctypes.c_int
+    kernel32.GetDriveTypeW.argtypes = [ctypes.c_wchar_p]
+    kernel32.GetDriveTypeW.restype = ctypes.c_uint
+    kernel32.GetVolumeInformationW.argtypes = [
+        ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint,
+        ctypes.POINTER(ctypes.c_uint), ctypes.POINTER(ctypes.c_uint),
+        ctypes.POINTER(ctypes.c_uint), ctypes.c_wchar_p, ctypes.c_uint,
+    ]
+    kernel32.GetVolumeInformationW.restype = ctypes.c_int
 
     ntdll.NtCreateFile.argtypes = [
         ctypes.POINTER(ctypes.c_void_p), ctypes.c_ulong, ctypes.POINTER(ObjectAttributes),

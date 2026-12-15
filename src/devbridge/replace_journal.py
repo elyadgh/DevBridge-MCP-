@@ -46,6 +46,7 @@ class ReplaceState(StrEnum):
     READY = "ready"
     BACKUP_PRESERVED = "backup_preserved"
     PUBLISHED = "published"
+    RESTORED = "restored"
     CLEANUP_PENDING = "cleanup_pending"
     ABORTED = "aborted"
     RECOVERY_REQUIRED = "recovery_required"
@@ -310,10 +311,12 @@ class ReplaceTransactionJournal:
                          ReplaceState.CLEANUP_PENDING) and backup is None:
                 raise ValueError("state requires exact original backup identity")
             if state in (ReplaceState.PREPARING, ReplaceState.STAGED, ReplaceState.READY,
-                         ReplaceState.ABORTED) and backup is not None:
-                raise ValueError("backup identity is impossible before backup preservation")
-            if state is ReplaceState.PREPARING and stage is not None:
-                raise ValueError("PREPARING cannot contain a stage identity")
+                         ReplaceState.ABORTED, ReplaceState.RESTORED) and backup is not None:
+                raise ValueError("backup identity is impossible in this state")
+            if state in (ReplaceState.PREPARING, ReplaceState.RESTORED) and stage is not None:
+                raise ValueError("This state cannot contain a stage identity")
+            if state is ReplaceState.RESTORED and (stage is not None or backup is not None):
+                raise ValueError("RESTORED must have no remaining stage or backup identity")
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             raise ReplaceJournalError("Replace journal record is corrupt; recovery must stop.") from exc
         return ReplaceTransaction(
@@ -472,6 +475,43 @@ class ReplaceTransactionJournal:
         return self._transition(
             transaction_id, (ReplaceState.BACKUP_PRESERVED,), ReplaceState.PUBLISHED,
             "published_target_verified", {"recovery_reason": None},
+        )
+
+    def mark_restored(
+        self,
+        transaction_id: str,
+        *,
+        restored_target_identity: CreateFileIdentity,
+        observed_old_sha256: str,
+        observed_old_size_bytes: int,
+        backup_absence_confirmed: bool,
+        stage_absence_confirmed: bool,
+    ):
+        _identity(restored_target_identity, "restored_target_identity", required=True)
+        _digest_size(observed_old_sha256, observed_old_size_bytes, "observed restored content")
+        record = self.get(transaction_id)
+        if record.state is not ReplaceState.BACKUP_PRESERVED:
+            raise ReplaceJournalConflict("Only BACKUP_PRESERVED can become RESTORED.")
+        if restored_target_identity != record.original_identity:
+            raise ReplaceJournalConflict("Restored target is not the exact original file identity.")
+        if (observed_old_sha256, observed_old_size_bytes) != (
+            record.expected_old_sha256, record.expected_old_size_bytes
+        ):
+            raise ReplaceJournalConflict("Restored target content differs from the original.")
+        if backup_absence_confirmed is not True or stage_absence_confirmed is not True:
+            raise ValueError("Both backup and stage absence must be confirmed before RESTORED.")
+        return self._transition(
+            transaction_id,
+            (ReplaceState.BACKUP_PRESERVED,),
+            ReplaceState.RESTORED,
+            "original_restored_and_verified",
+            {
+                "stage_volume": None,
+                "stage_file_id": None,
+                "backup_volume": None,
+                "backup_file_id": None,
+                "recovery_reason": None,
+            },
         )
 
     def mark_cleanup_pending(self, transaction_id: str):

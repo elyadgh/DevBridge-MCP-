@@ -38,6 +38,7 @@ from devbridge.windows_native_api import (
     WindowsNativeFilesystemError,
     file_identity,
     query_handle_info,
+    validate_component,
     windows_api,
 )
 from devbridge.windows_native_fs_create import DELETE, _relative_object_attributes

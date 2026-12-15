@@ -3,6 +3,8 @@ import sqlite3
 
 import pytest
 
+import devbridge.create_journal as journal_module
+
 from devbridge.create_journal import (
     CreateJournalError,
     CreateTransactionJournal,
@@ -151,3 +153,17 @@ def test_unsupported_schema_fails_closed(tmp_path: Path):
 
     with pytest.raises(CreateJournalError):
         CreateTransactionJournal(path)
+
+
+def test_lifetime_record_limit_fails_closed(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(journal_module, "MAX_TOTAL_TRANSACTIONS", 1)
+    journal = CreateTransactionJournal(tmp_path / "create.sqlite3")
+    begin(journal)
+
+    with pytest.raises(CreateJournalError):
+        journal.begin(
+            workspace="project",
+            parent_identity_chain=("volume:1", "file:parent"),
+            stage_name=".__devbridge_stage__fedcba9876543210fedcba9876543210",
+            target_name="second.txt",
+        )

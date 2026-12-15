@@ -2,7 +2,7 @@
 
 A self-hosted Model Context Protocol server that gives compatible AI clients controlled, read-only access to explicitly registered development workspaces. File mutation, process execution, approvals, multi-client identity management, and remote access are later phases.
 
-> **Status:** Phases 0–1 and Phase 2A are merged. Phase 2A provides approval persistence only; the MCP server remains read-only. Phase 2B trusted UI/IPC is under design and review; no mutation tools exist. Do not treat this as a security-hardened production release.
+> **Status:** Phases 0–1 and Phase 2A are merged. Phase 2B protocol, Windows named-pipe adapter, and Tkinter child UI are under implementation review in draft PR #6. They are not yet wired into an application service or MCP tool. The MCP server remains read-only; no mutation tools exist. Do not treat this as a security-hardened production release.
 
 ## Goals
 - Let compatible AI clients inspect authorized development workspaces.
@@ -16,6 +16,7 @@ A self-hosted Model Context Protocol server that gives compatible AI clients con
 - Official MCP Python SDK 2.3.0
 - TOML configuration (Python standard library)
 - pytest for tests
+- PyWin32 312 (Windows-only development dependency for Phase 2B IPC)
 
 The SDK is pinned to the 2.x API. See the [official installation guide](https://py.sdk.modelcontextprotocol.io/get-started/installation/).
 
@@ -78,6 +79,7 @@ Paths are relative to a named workspace. Use forward slashes between path compon
 ## Security boundaries in this phase
 
 - Only read-only filesystem tools are exposed; no file creation, edits, moves, or deletes.
+- The Phase 2B approval UI/IPC code is an internal, not-yet-integrated draft; it does not expose an approval MCP tool.
 - No process or shell execution is exposed.
 - No remote listener is started.
 - Workspace roots are configured locally; no client identity is accepted as an authentication claim.

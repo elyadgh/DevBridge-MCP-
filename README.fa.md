@@ -118,6 +118,7 @@ python .\scripts\approval_ui_smoke_test.py
 - [دفتر ثبت تراکنش و طبقه‌بندی بازیابی](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.fa.md)
 - [دسترسی بازیابی فایل با HANDLE در ویندوز](docs/PHASE2C_WINDOWS_RECOVERY_FILE_HANDLES.fa.md)
 - [مجری بازیابی تراکنش ایجاد فایل در ویندوز](docs/PHASE2C_WINDOWS_CREATE_RECOVERY.fa.md)
+- [ACL پوشهٔ خصوصی داده‌های ویندوز](docs/PHASE2C_WINDOWS_PRIVATE_STATE_DIRECTORY.fa.md)
 - [آزمون توقف ناگهانی فرایند در بازیابی ایجاد فایل](docs/PHASE2C_WINDOWS_CREATE_RECOVERY_CRASH_TESTS.fa.md)
 - [Create transaction journal and recovery classifier](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.md)
 

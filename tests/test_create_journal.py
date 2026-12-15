@@ -188,3 +188,20 @@ def test_rejects_invalid_or_oversized_content(tmp_path: Path, content: bytes):
             target_name="new.txt",
             content=content,
         )
+
+
+def test_corrupt_content_binding_fails_closed_on_read(tmp_path: Path):
+    path = tmp_path / "create.sqlite3"
+    journal = CreateTransactionJournal(path)
+    record = begin(journal)
+
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "UPDATE create_transactions SET content_sha256 = ? WHERE transaction_id = ?",
+        ("not-a-sha256", record.transaction_id),
+    )
+    connection.commit()
+    connection.close()
+
+    with pytest.raises(CreateJournalError):
+        journal.get(record.transaction_id)

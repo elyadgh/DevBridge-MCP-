@@ -27,7 +27,7 @@ def test_parse_file_names_information_single_and_multiple_records() -> None:
 
 
 def test_parse_file_names_information_skips_dot_entries() -> None:
-    assert parse_file_names_information(_record(".") + _record("..")) == []
+    assert parse_file_names_information(_record(".", 16) + _record("..")) == []
 
 
 @pytest.mark.parametrize(
@@ -53,11 +53,11 @@ def test_windows_listing_uses_held_handles_and_classifies_entries(tmp_path: Path
     except (OSError, NotImplementedError):
         pytest.skip("Symlink creation is unavailable on this Windows runner")
 
-    with WindowsDirectoryChain.open_workspace_root(str(tmp_path)) as chain:
-        listing = list_directory_from_chain(chain, max_entries=200)
+    registry = WorkspaceRegistry((Workspace("project", str(tmp_path)),))
+    listing = ReadOnlyWorkspaceFiles(registry).list_directory("project")
 
-    by_name = {entry["name"]: entry for entry in listing.entries}
+    by_name = {entry["name"]: entry for entry in listing["entries"]}
     assert by_name["note.txt"] == {"name": "note.txt", "type": "file", "size": 5}
     assert by_name["folder"] == {"name": "folder", "type": "directory"}
     assert by_name["linked-folder"] == {"name": "linked-folder", "type": "blocked_link"}
-    assert listing.truncated is False
+    assert listing["truncated"] is False

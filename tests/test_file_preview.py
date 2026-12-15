@@ -21,7 +21,11 @@ def test_create_preview_binds_exact_content_and_absent_target(tmp_path):
     )
 
     assert prepared.operation == "file.create"
-    assert prepared.approval_arguments() == {"path": "src/new.py", "content": "print('ok')\n"}
+    assert prepared.approval_arguments()["path"] == "src/new.py"
+    assert prepared.approval_arguments()["content"] == "print('ok')\n"
+    assert prepared.approval_arguments()["expected_parent_handle_identities"] == list(
+        prepared.parent_handle_identities
+    )
     assert "print('ok')" in prepared.presentation_preview
     assert prepared.presentation_preview.startswith("--- /dev/null\n")
     assert prepared.resource_fingerprint
@@ -41,6 +45,9 @@ def test_replace_preview_contains_diff_and_old_content_hash(tmp_path):
 
     assert prepared.operation == "file.replace"
     assert prepared.approval_arguments()["expected_old_sha256"]
+    assert prepared.approval_arguments()["expected_parent_handle_identities"] == list(
+        prepared.parent_handle_identities
+    )
     assert "-print('old')" in prepared.presentation_preview
     assert "+print('new')" in prepared.presentation_preview
     assert "Old SHA-256:" in prepared.presentation_impact

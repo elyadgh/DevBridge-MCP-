@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import stat
+import sys
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -30,6 +31,19 @@ class ResourceSnapshot:
     content_sha256: str | None
     size_bytes: int
     fingerprint: str
+    parent_handle_identities: tuple[str, ...] = ()
+
+
+def _windows_parent_handle_identities(root: Path, parent_parts: tuple[str, ...]) -> tuple[str, ...]:
+    """Capture the held volume-to-parent identity chain on supported Windows NTFS."""
+    if sys.platform != "win32":
+        return ()
+    from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
+
+    with WindowsDirectoryChain.open_workspace_root(root) as chain:
+        for component in parent_parts:
+            chain.descend(component)
+        return chain.identity_chain
 
 
 def _path_parts(relative_path: str) -> tuple[str, ...]:
@@ -87,6 +101,13 @@ class ResourceFingerprintService:
         parts = _path_parts(relative_path)
         registered = self._registry.get(workspace)
         root = registered.root
+        try:
+            parent_handle_identities_before = _windows_parent_handle_identities(root, parts[:-1])
+        except OSError as exc:
+            raise DomainError(
+                ErrorCode.PERMISSION_DENIED,
+                "Workspace parent chain could not be resolved through supported native handles.",
+            ) from exc
         try:
             root_info = root.lstat()
         except OSError as exc:
@@ -189,12 +210,26 @@ class ResourceFingerprintService:
                 "content_sha256": content_hash,
             }
 
+        try:
+            parent_handle_identities_after = _windows_parent_handle_identities(root, parts[:-1])
+        except OSError as exc:
+            raise DomainError(
+                ErrorCode.RESOURCE_CONFLICT,
+                "Workspace parent chain changed or became inaccessible during inspection.",
+            ) from exc
+        if parent_handle_identities_before != parent_handle_identities_after:
+            raise DomainError(
+                ErrorCode.RESOURCE_CONFLICT,
+                "Workspace parent identity changed while the resource was being inspected.",
+            )
+
         canonical = {
             "workspace": workspace,
             "relative_path": "/".join(parts),
             "policy_version": policy_version,
             "root": _stat_identity(root_info),
             "parents": parent_chain,
+            "parent_handle_identities": list(parent_handle_identities_after),
             "target": target_state,
         }
         encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
@@ -207,4 +242,5 @@ class ResourceFingerprintService:
             content_sha256=content_hash,
             size_bytes=size_bytes,
             fingerprint=fingerprint,
+            parent_handle_identities=parent_handle_identities_after,
         )

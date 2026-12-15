@@ -35,9 +35,11 @@ version. Each state change and audit event is committed together.
 - Proposed file contents, client credentials, approval request tokens, and raw
   tool arguments are not stored.
 - POSIX database-file permissions are set to 0600.
-- The caller must provide a private application-state directory. Windows ACL
-  provisioning is not part of this checkpoint; do not wire the journal into
-  production create flows until Windows state-directory ACL handling is reviewed.
+- WindowsPrivateStateDirectory provisions a protected DACL for the current user and
+  LocalSystem under %LOCALAPPDATA% and retains a directory HANDLE without delete
+  sharing. Production Windows callers must use
+  CreateTransactionJournal.from_private_state_directory; the live create service
+  does not use this factory yet.
 - Records are not automatically pruned. Capacity is fail-closed until a separately
   reviewed archive/retention workflow exists.
 
@@ -82,15 +84,15 @@ reconciled only when the exact target or stage object can still be identified.
 
 SQLite synchronous=FULL and the stage file's FlushFileBuffers do not establish
 that a parent directory entry survives an operating-system crash or power loss.
-No power-loss durability guarantee is made. This checkpoint does not yet include
-the Windows recovery executor, process-kill injection tests at every transition,
-Windows ACL provisioning, or MCP integration.
+No power-loss durability guarantee is made. The isolated Windows private-state
+adapter and explicit recovery executor exist, but the journal is not connected to
+the live create adapter, trusted approval service, or MCP mutation tool.
 
 ## Next gates
 
 1. Implement a Windows-only recovery executor using held parent and file HANDLEs.
 2. Add process-interruption tests around each journal and filesystem boundary.
-3. Review Windows state-directory ACLs and journal access policy.
+3. Connect the verified Windows private-state factory to the create service and review journal access policy.
 4. Integrate journal updates around the create-only adapter.
 5. Only then connect exact create previews, trusted approval, commit validation,
    and one create-only MCP tool. Replace, move, delete, terminal execution, and

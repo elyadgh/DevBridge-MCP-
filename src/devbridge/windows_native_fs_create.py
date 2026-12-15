@@ -351,6 +351,8 @@ class WindowsRecoveryFile:
         """Open one existing leaf by held-parent HANDLE; None means confirmed name absence."""
         if sys.platform != "win32":
             raise OSError("Windows recovery file handles are available only on Windows.")
+        if not isinstance(delete_access, bool):
+            raise TypeError("delete_access must be a boolean.")
         parent._ensure_open()
         validate_component(component)
         name_buffer, name, attributes = _relative_object_attributes(

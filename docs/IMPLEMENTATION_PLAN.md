@@ -67,6 +67,7 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Add an isolated, read-only Windows native API spike for one-component relative directory opens, handle-derived file IDs, reparse rejection and deterministic handle closure.
 - [x] Validate the native spike in Windows CI and inspect actual Windows results; PR #15 CI: Windows 184 passed; Ubuntu 168 passed, 16 Windows-only skips.
 - [x] Add a read-only held-handle workspace-root component walker and fixed-NTFS profile gate (PR #14; isolated, not wired into MCP).
+- [x] Route Windows directory listing through NtQueryDirectoryFile on a held directory HANDLE and classify each child through a relative open with FILE_OPEN_REPARSE_POINT (PR #21; CI and merge still pending).
 - [x] Add handle-relative leaf-file opening and regular-file hard-link checks (PR #15; read-only and isolated from MCP).
 - [x] Validate deterministic adversarial parent-directory replacement and reparse-point swap regressions added in PR #16 (Windows CI: 187 passed; Ubuntu: 168 passed, 19 Windows-only skips); randomized race stress and hard-link topology races remain outstanding.
 - [ ] Resolve and test the exact replacement-target pinning strategy (including sharing/oplock behavior); if not proven, keep replace disabled.

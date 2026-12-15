@@ -90,13 +90,10 @@ trusted approval flow, commit-validation orchestration, or MCP mutation tool.
 
 ## Next gates
 
-1. Wire CreateApplicationService into server startup with separate guarded handles
-   for create.sqlite3 and approvals.sqlite3, and close all services/guards during
-   orderly shutdown.
-2. Add explicit per-workspace FILE_CREATE opt-in configuration. Workspaces without
-   the setting must remain read-only; unsupported replace/move/delete grants must
-   be rejected by configuration parsing.
-3. Add server-level lifecycle tests for restart invalidation, shutdown, stale
-   request IDs, and read-only defaults.
-4. Only then register narrow MCP preview/approval and commit-by-request-ID tools.
-   Replace, move, delete, terminal execution, and remote access remain disabled.
+1. Add server-level tests for the trusted approval UI on a real Windows desktop,
+   including cancellation, expiry, and shutdown during an in-flight request.
+2. Add randomized/concurrent NTFS race stress and independent security review of
+   the create-only path, recovery executor, and protected state databases.
+3. Continue only after those gates with broader capabilities. Replace, move,
+   delete, command execution, multi-client identity, and remote access remain
+   separate disabled phases.

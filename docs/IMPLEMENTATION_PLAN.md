@@ -225,16 +225,16 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [x] Publish using NtSetInformationFile(FileRenameInformation) with the held parent HANDLE and ReplaceIfExists=FALSE; the equivalent SetFileInformationByHandle call returned ERROR_INVALID_PARAMETER for a non-null RootDirectory on the Windows CI runner.
 - [x] Deny delete sharing on renameable parent directory handles during the bounded publication operation.
 - [x] Add Windows integration tests for create success, nesting, existing-target preservation, stale parent identity, injected write/flush failures, target-creation race, and directory rename denial.
-- [x] Add a bounded SQLite create-transaction journal with ordered PREPARED → STAGE_IDENTIFIED → PUBLISHED states and startup classification of interrupted records (PR #26; journal only, no filesystem recovery actions).
+- [x] Add a bounded SQLite create-transaction journal with ordered PREPARED → STAGE_IDENTIFIED → PUBLISHED states and startup classification of interrupted records (PR #27; journal only, no filesystem recovery actions).
 - [ ] Add process-interruption tests and validate Windows 10/11 behavior under ACL, sharing, and concurrent-creator scenarios.
 - [ ] Only after recovery and review, integrate with CommitValidationService and a trusted approval request, then register one create-only MCP tool.
 
-**Boundary:** The adapter is isolated from MCP and approval consumption. It does not expose a create tool and does not activate any filesystem mutation for clients. Random stage names may briefly appear in directory listings, and read sharing currently permits a local process to read a stage object while it is being written. PR #26 adds a bounded journal and startup classification only; exact-handle filesystem reconciliation, automatic cleanup, and process-interruption tests remain outstanding. Replace, move, delete, process execution, and remote access remain disabled.
+**Boundary:** The adapter is isolated from MCP and approval consumption. It does not expose a create tool and does not activate any filesystem mutation for clients. Random stage names may briefly appear in directory listings, and read sharing currently permits a local process to read a stage object while it is being written. PR #27 adds a bounded journal and startup classification only; exact-handle filesystem reconciliation, automatic cleanup, and process-interruption tests remain outstanding. Replace, move, delete, process execution, and remote access remain disabled.
 
 
 
 
-### PR #26 — Bounded create-transaction journal (recovery classification only)
+### PR #27 — Bounded create-transaction journal (recovery classification only)
 
 - [x] Persist a bounded PREPARED record before any future stage creation.
 - [x] Bind the workspace, exact parent identity chain, random staging name, and target leaf name.
@@ -248,4 +248,4 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Harden journal storage ACLs and verify the database is private to the local user before connecting it to the create adapter.
 - [ ] Keep the create adapter isolated; do not register an MCP mutation tool until recovery and approval integration are reviewed.
 
-**Boundary:** PR #26 records and classifies transaction state only. It does not inspect, delete, rename, replay, or recover filesystem objects. It is not wired to the create adapter, CommitValidationService, ApprovalService, or MCP. Creation remains unavailable to clients.
+**Boundary:** PR #27 records and classifies transaction state only. It does not inspect, delete, rename, replay, or recover filesystem objects. It is not wired to the create adapter, CommitValidationService, ApprovalService, or MCP. Creation remains unavailable to clients.

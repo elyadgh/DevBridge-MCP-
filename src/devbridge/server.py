@@ -16,6 +16,12 @@ from devbridge.config import ConfigurationError, Settings, load_settings
 from devbridge.create_journal import CreateTransactionJournal
 from devbridge.create_service import CreateApplicationError, CreateApplicationService
 from devbridge.errors import DomainError
+from devbridge.replace_journal import ReplaceTransactionJournal
+from devbridge.replace_service import ReplaceApplicationError, ReplaceApplicationService
+from devbridge.replace_recovery_service import (
+    ReplaceRecoveryApplicationError,
+    ReplaceRecoveryApplicationService,
+)
 from devbridge.file_preview import FilePreviewService
 from devbridge.filesystem import ReadOnlyWorkspaceFiles
 from devbridge.identity import LocalIdentityProvider
@@ -23,6 +29,7 @@ from devbridge.logging_config import configure_logging
 from devbridge.resource_fingerprint import ResourceFingerprintService
 from devbridge.text_file_service import WorkspaceTextReadService
 from devbridge.windows_journalled_create import WindowsJournalledCreateAdapter
+from devbridge.windows_journalled_replace import WindowsJournalledReplaceAdapter
 from devbridge.windows_private_state import WindowsPrivateStateDirectory
 from devbridge.workspaces import Workspace, WorkspaceRegistry
 
@@ -32,6 +39,8 @@ _SERVER_SUPPORTED_OPERATIONS = frozenset(
         WorkspaceOperation.DIRECTORY_LIST,
         WorkspaceOperation.FILE_READ,
         WorkspaceOperation.FILE_CREATE,
+        WorkspaceOperation.FILE_REPLACE,
+        WorkspaceOperation.FILE_RECOVER,
     }
 )
 
@@ -42,15 +51,25 @@ class ServerRuntime:
 
     server: MCPServer
     create_service: CreateApplicationService | None = None
+    replace_service: ReplaceApplicationService | None = None
+    recovery_service: ReplaceRecoveryApplicationService | None = None
     approval_store: ApprovalStore | None = None
     journal: CreateTransactionJournal | None = None
+    replace_journal: ReplaceTransactionJournal | None = None
     _closed: bool = False
 
     def close(self) -> None:
         if self._closed:
             return
         self._closed = True
-        for resource in (self.create_service, self.approval_store, self.journal):
+        for resource in (
+            self.recovery_service,
+            self.replace_service,
+            self.create_service,
+            self.approval_store,
+            self.journal,
+            self.replace_journal,
+        ):
             if resource is None:
                 continue
             try:

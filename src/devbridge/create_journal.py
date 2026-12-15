@@ -222,17 +222,29 @@ class CreateTransactionJournal:
             raise TypeError("state_directory must be a verified WindowsPrivateStateDirectory.")
         if state_directory.closed:
             raise CreateJournalError("Private Windows state-directory guard is closed.")
-        journal = cls(state_directory.database_path)
-        state_directory.verify_child_file()
+        try:
+            journal = cls(state_directory.database_path)
+            state_directory.verify_child_file()
+        except BaseException:
+            state_directory.close()
+            raise
         journal._state_directory_guard = state_directory
         return journal
 
     def close(self) -> None:
         """Release the optional private Windows state-directory HANDLE guard."""
         guard = getattr(self, "_state_directory_guard", None)
-        self._state_directory_guard = None
-        if guard is not None:
+        if guard is not None and not guard.closed:
             guard.close()
+
+    def __enter__(self):
+        guard = getattr(self, "_state_directory_guard", None)
+        if guard is not None and guard.closed:
+            raise CreateJournalError("Private Windows state-directory guard is closed.")
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.close()
 
     def _connect(self) -> sqlite3.Connection:
         guard = getattr(self, "_state_directory_guard", None)

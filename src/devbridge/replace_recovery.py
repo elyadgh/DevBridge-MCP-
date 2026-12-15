@@ -218,19 +218,15 @@ def classify_replace_recovery(
                     record.original_identity, record.stage_identity, None,
                 )
             if record.backup_identity is not None:
-                return _manual(record, "A transaction with a preserved backup is missing its original backup.")
+                return RecoveryDecision(
+                    RecoveryAction.MARK_RESTORED,
+                    "The original file is back at its target name and stage/backup names are absent; reconcile the journal only.",
+                    record.original_identity, record.stage_identity, record.backup_identity,
+                )
             return RecoveryDecision(
                 RecoveryAction.ABORT_NO_STAGE,
                 "The original target is intact and the cleanup-pending stage is already absent.",
                 record.original_identity, record.stage_identity, None,
-            )
-        if target_is_original and record.backup_identity is not None and backup is None and stage is None:
-            if not _matches_content(target, record.expected_old_sha256, record.expected_old_size_bytes):
-                return _manual(record, "Restored original content differs during cleanup recovery.")
-            return RecoveryDecision(
-                RecoveryAction.MARK_RESTORED,
-                "The original file is back at its target name and stage/backup names are absent; reconcile the journal only.",
-                record.original_identity, record.stage_identity, record.backup_identity,
             )
         if target is None and backup_is_original:
             if not _matches_content(backup, record.expected_old_sha256, record.expected_old_size_bytes):

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -22,6 +23,7 @@ MAX_ACTIVE_TRANSACTIONS = 256
 MAX_TOTAL_TRANSACTIONS = 4096
 MAX_PARENT_DEPTH = 64
 MAX_IDENTITY_LENGTH = 256
+MAX_NOTE_LENGTH = 96
 STAGE_PREFIX = ".__devbridge_stage__"
 _STAGE_PATTERN = re.compile(r"^\.__devbridge_stage__[0-9a-f]{32}$")
 
@@ -218,7 +220,7 @@ class CreateTransactionJournal:
             created_at = float(row["created_at"])
             updated_at = float(row["updated_at"])
             note = row["note"]
-        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        except (IndexError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             raise CreateJournalError("Create journal record is corrupt; refusing recovery.") from exc
         if (
             not isinstance(chain, list)
@@ -247,7 +249,12 @@ class CreateTransactionJournal:
                 cls._require_text(stage_identity, "stage identity")
             if state is CreateTransactionState.PUBLISHED and stage_identity is None:
                 raise ValueError("Published transaction has no staged identity.")
-            cls._require_text(note, "note", 96) if note else None
+            if not isinstance(note, str):
+                raise ValueError("Invalid journal note.")
+            if note:
+                cls._require_text(note, "note", MAX_NOTE_LENGTH)
+            if not math.isfinite(created_at) or not math.isfinite(updated_at):
+                raise ValueError("Invalid journal timestamps.")
         except (TypeError, ValueError) as exc:
             raise CreateJournalError("Create journal record failed integrity validation.") from exc
         return CreateTransaction(

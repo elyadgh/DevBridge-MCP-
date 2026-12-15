@@ -260,3 +260,22 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Add process-termination injection tests and review Windows state-directory ACLs before connecting recovery to live create operations.
 
 **Boundary:** This checkpoint hardens the pure classifier only. It does not open Windows files, delete stages, change journal state, consume approvals, or register an MCP create tool.
+
+
+
+### PR #29 — Explicit Windows create recovery executor
+
+- [x] Add no-follow, handle-relative stage and target observations against held parent HANDLEs.
+- [x] Treat only authoritative NTSTATUS name/path-not-found responses as confirmed absence; all other lookup failures require manual review.
+- [x] Compare the complete parent directory identity chain with the journal.
+- [x] Verify READY stage and target content SHA-256/byte count from the same HANDLE and deny new write/delete opens during hashing.
+- [x] Delete an eligible stage only after re-opening it with DELETE access and rechecking exact file ID, type, delete-pending state, link count, and approved content for READY.
+- [x] Recheck the target while the stage DELETE HANDLE is held; never delete if the target identifies the same file.
+- [x] After deletion, verify the stage name is absent and recheck target identity/absence before recording ABORTED.
+- [x] Add Windows CI tests for exact cleanup, unrelated-target preservation, stage-name substitution, READY target reconciliation, content mismatch, parent substitution, access denial, injected cleanup failure, hard-link alias, and PUBLISHED user edits.
+- [x] Document the explicit, caller-invoked recovery executor in English and Persian.
+- [ ] Add native process-termination injection around every transition and validate journal directory ACLs on Windows before connecting to production create flow.
+- [ ] Integrate journal writes with create-only staging only after ACL and crash-injection gates.
+- [ ] Integrate trusted approval and CommitValidationService before registering a create-only MCP tool.
+
+**Boundary:** The executor is not called automatically at server startup, is not an MCP tool, and is not connected to the create adapter or approval service. It never replays a write or rename. It deletes only the exact stage file HANDLE whose identity and, for READY transactions, content match the journal. Ambiguous states are quarantined for manual review. Replace, move, delete, command execution and remote transport remain disabled.

@@ -303,7 +303,7 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [x] Document the tested crash windows in English and Persian.
 - [ ] Add randomized/concurrent hard-link race stress and validate Windows state-directory ACL provisioning before live create-flow integration.
 
-**Boundary:** These are Windows CI subprocess tests only. They do not simulate power loss, kernel failure, controller-cache loss, or every NTFS crash-consistency case. Recovery remains explicit-call only, is not an MCP tool, and is not connected to the create adapter or approval service.
+**Boundary:** These are Windows CI subprocess tests only. They do not simulate power loss, kernel failure, controller-cache loss, or every NTFS crash-consistency case. Recovery remains explicit-call only and is not an MCP tool; the journal-aware create adapter invokes it on failures, but the application service and trusted approval flow are not connected yet.
 
 ### PR #33 — Protected Windows private state directory
 

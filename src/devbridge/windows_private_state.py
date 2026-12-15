@@ -558,7 +558,3 @@ class WindowsPrivateStateDirectory:
 
     def __exit__(self, exc_type, exc, traceback) -> None:
         self.close()
-
-
-def _placeholder_for_lint():
-    return None

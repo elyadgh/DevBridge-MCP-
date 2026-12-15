@@ -101,7 +101,13 @@ class ResourceFingerprintService:
         parts = _path_parts(relative_path)
         registered = self._registry.get(workspace)
         root = registered.root
-        parent_handle_identities_before = _windows_parent_handle_identities(root, parts[:-1])
+        try:
+            parent_handle_identities_before = _windows_parent_handle_identities(root, parts[:-1])
+        except OSError as exc:
+            raise DomainError(
+                ErrorCode.PERMISSION_DENIED,
+                "Workspace parent chain could not be resolved through supported native handles.",
+            ) from exc
         try:
             root_info = root.lstat()
         except OSError as exc:
@@ -204,7 +210,13 @@ class ResourceFingerprintService:
                 "content_sha256": content_hash,
             }
 
-        parent_handle_identities_after = _windows_parent_handle_identities(root, parts[:-1])
+        try:
+            parent_handle_identities_after = _windows_parent_handle_identities(root, parts[:-1])
+        except OSError as exc:
+            raise DomainError(
+                ErrorCode.RESOURCE_CONFLICT,
+                "Workspace parent chain changed or became inaccessible during inspection.",
+            ) from exc
         if parent_handle_identities_before != parent_handle_identities_after:
             raise DomainError(
                 ErrorCode.RESOURCE_CONFLICT,

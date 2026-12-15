@@ -133,8 +133,8 @@ def _wait_for_connection(pipe: Any, process_handle: Any, timeout_ms: int, module
         win32api.CloseHandle(event)
 
 
-def _verify_client_identity(pipe: Any, *, expected_pid: int, expected_sid: Any, modules: tuple[Any, ...]) -> None:
-    _, win32api, _, _, _, win32pipe, win32security, _ = modules
+def _verify_client_pid(pipe: Any, *, expected_pid: int, modules: tuple[Any, ...]) -> None:
+    win32pipe = modules[5]
     try:
         actual_pid = win32pipe.GetNamedPipeClientProcessId(pipe)
     except Exception as exc:
@@ -142,12 +142,18 @@ def _verify_client_identity(pipe: Any, *, expected_pid: int, expected_sid: Any, 
     if actual_pid != expected_pid:
         raise ApprovalIPCError("The named-pipe client is not the launched approval UI process.")
 
+
+def _verify_client_sid(pipe: Any, *, expected_sid: Any, modules: tuple[Any, ...]) -> None:
+    """Verify the client token only after reading its first pipe message."""
+    win32api, win32security = modules[1], modules[6]
     impersonated = False
     token = None
     try:
         win32security.ImpersonateNamedPipeClient(pipe)
         impersonated = True
-        token = win32security.OpenThreadToken(win32api.GetCurrentThread(), win32security.TOKEN_QUERY, True)
+        token = win32security.OpenThreadToken(
+            win32api.GetCurrentThread(), win32security.TOKEN_QUERY, True
+        )
         actual_sid = win32security.GetTokenInformation(token, win32security.TokenUser)[0]
         if not win32security.EqualSid(actual_sid, expected_sid):
             raise ApprovalIPCError("The named-pipe client belongs to an unexpected Windows user.")
@@ -255,8 +261,9 @@ def request_trusted_approval(
                 return store.get_request(record.request_id)
             return store.decide(record.request_id, approved=False)
 
-        _verify_client_identity(pipe, expected_pid=process.pid, expected_sid=expected_sid, modules=modules)
+        _verify_client_pid(pipe, expected_pid=process.pid, modules=modules)
         frame = _read_one_message(pipe, modules)
+        _verify_client_sid(pipe, expected_sid=expected_sid, modules=modules)
         decision = verify_decision_frame(
             frame, secret=secret, expected_request_id=record.request_id,
             expected_nonce=nonce, expires_at=record.expires_at,

@@ -23,7 +23,7 @@ the proposed file contents or approval tokens.
 
 Allowed forward progression is PREPARING → STAGED → READY → PUBLISHED.
 Abort and recovery-review transitions are explicit and conditional. The database
-uses SQLite transactions, BEGIN IMMEDIATE, synchronous=FULL, and a schema
+uses SQLite transactions, BEGIN IMMEDIATE, synchronous=FULL, and a schema. Windows volume serials are stored as prefixed 16-digit hexadecimal text so the full unsigned 64-bit identity range is preserved despite SQLite INTEGER being signed; legacy non-negative signed values remain readable.
 version. Each state change and audit event is committed together.
 
 ## Journal limits and data handling

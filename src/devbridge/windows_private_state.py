@@ -106,6 +106,8 @@ def _security_api():
         raise OSError("Private Windows state directories are available only on Windows.")
     advapi = ctypes.WinDLL("advapi32", use_last_error=True)
     kernel32, ntdll = windows_api()
+    kernel32.GetCurrentProcess.argtypes = []
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
 
     advapi.OpenProcessToken.argtypes = [
         ctypes.c_void_p,

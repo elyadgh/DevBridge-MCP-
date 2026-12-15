@@ -58,7 +58,7 @@ def test_rejects_oversized_config(tmp_path: Path) -> None:
 def test_workspace_operations_default_to_read_only(tmp_path: Path) -> None:
     config = tmp_path / "config.toml"
     config.write_text(
-        '[workspaces.project]\\nroot = "/tmp/project"\\nenabled = true\\n',
+        '[workspaces.project]\nroot = "/tmp/project"\nenabled = true\n',
         encoding="utf-8",
     )
     assert load_settings(config).workspaces[0].operations == ("directory.list", "file.read")
@@ -67,8 +67,8 @@ def test_workspace_operations_default_to_read_only(tmp_path: Path) -> None:
 def test_workspace_can_explicitly_opt_in_to_file_creation(tmp_path: Path) -> None:
     config = tmp_path / "config.toml"
     config.write_text(
-        '[workspaces.project]\\nroot = "/tmp/project"\\n'
-        'operations = ["directory.list", "file.read", "file.create"]\\n',
+        '[workspaces.project]\nroot = "/tmp/project"\n'
+        'operations = ["directory.list", "file.read", "file.create"]\n',
         encoding="utf-8",
     )
     assert load_settings(config).workspaces[0].operations == (
@@ -95,8 +95,8 @@ def test_rejects_empty_duplicate_or_unsupported_workspace_operations(
 ) -> None:
     config = tmp_path / "config.toml"
     config.write_text(
-        '[workspaces.project]\\nroot = "/tmp/project"\\n'
-        f"operations = {operations}\\n",
+        '[workspaces.project]\nroot = "/tmp/project"\n'
+        f"operations = {operations}\n",
         encoding="utf-8",
     )
     with pytest.raises(ConfigurationError, match="operations"):

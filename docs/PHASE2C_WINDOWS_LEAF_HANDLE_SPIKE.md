@@ -54,3 +54,21 @@ Windows integration tests must execute on a Windows runner. Linux parser tests d
 - No manual Windows desktop approval UI smoke test.
 
 The implementation is an isolated read-only spike, not a production filesystem adapter.
+
+## Bounded content-read increment
+
+The leaf handle now exposes `read_at(offset, max_bytes)`, implemented with `NtReadFile` against the already-open file HANDLE and an explicit byte offset. It does not reopen the leaf by path and does not depend on a shared current-file-pointer position.
+
+Policy enforced by the method:
+
+- Maximum file size: 1 MiB, matching the existing application read limit.
+- Maximum bytes in one native read: 64 KiB.
+- Offset and requested range must remain within the 1 MiB policy window.
+- Negative, non-integer and boolean offset/length values are rejected.
+- EOF returns an empty byte string; short reads return only the bytes reported by the native I/O status block.
+- Metadata/identity/link-count are rechecked before and after each read; any observed change discards the read result and fails closed.
+- The leaf open now shares read access only. An incompatible pre-existing writer/deleter causes open failure, and ordinary new write/delete opens are denied while the read handle remains open.
+
+This share-mode policy improves consistency for ordinary Win32 file opens but is not a snapshot guarantee. It does not prove immutability against every pre-existing mapped section, filesystem filter, kernel component, or storage fault. The API returns bytes only; strict UTF-8 decoding belongs in a higher application layer and is not wired to MCP.
+
+Windows CI must validate the native `NtReadFile` call and sharing behavior. Linux validates portable parsing only. No content-read MCP tool, approval integration, or mutation is added.

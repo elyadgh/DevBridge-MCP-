@@ -45,9 +45,7 @@ Ubuntu runs the portable suite and skips Windows-native integration tests.
 
 ## Next engineering gates
 
-1. Verify Windows CI and inspect native API failures, not just portable tests.
+1. Treat the journalled adapter and recovery executor documents as the current implementation reference.
 2. Add process-termination tests around each namespace and journal transition.
-3. Design a versioned replacement journal and explicit recovery classification. Recovery must restore only the exact original backup when the target name is absent; ambiguous names or identities require quarantine/manual review.
-4. Prove recovery never overwrites or deletes an unrelated target, stage, or backup object.
-5. Add MCP prepare/commit integration only after the native protocol and recovery model pass review.
-6. Keep `file.replace` unavailable until all gates in `PHASE2C_REPLACE_DESIGN.md` pass.
+3. Complete application-service/MCP integration with explicit `file.replace` and `file.recover` grants.
+4. Keep `file.replace` unavailable until server integration and manual Windows validation pass.

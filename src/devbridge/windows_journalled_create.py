@@ -11,7 +11,6 @@ import sys
 
 from devbridge.create_journal import (
     CreateFileIdentity,
-    CreateJournalError,
     CreateTransactionJournal,
     CreateTransactionState,
 )
@@ -183,7 +182,7 @@ class WindowsJournalledCreateAdapter:
                     transaction_id,
                     workspace_root=workspace_root,
                 )
-            except Exception as recovery_error:
+            except Exception:
                 raise WindowsJournalledCreateError(
                     "Create failed and durable recovery could not complete; manual review is required."
                 ) from primary

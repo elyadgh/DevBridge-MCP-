@@ -234,3 +234,20 @@ def test_replace_and_recovery_tools_register_only_after_paired_opt_in(monkeypatc
     assert runtime.replace_journal._guard.closed
     assert runtime.approval_store is not None
     assert runtime.approval_store._state_directory_guard.closed
+
+
+def test_runtime_rejects_unpaired_replace_grants(tmp_path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    settings = Settings(
+        workspaces=(
+            WorkspaceSetting(
+                "project",
+                str(workspace),
+                True,
+                ("directory.list", "file.read", "file.replace"),
+            ),
+        )
+    )
+    with pytest.raises(ConfigurationError, match="file.replace and file.recover must be enabled together"):
+        create_server_runtime(settings)

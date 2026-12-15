@@ -56,7 +56,7 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [ ] Compute resource fingerprints and previews from actual resources in the application layer.
 - [ ] Revalidate the complete authorization and resource binding immediately before any future mutation.
 
-**Current boundary:** The protocol, Windows IPC adapter, and UI child are present on the draft PR branch, but they are not wired into an application service or MCP tool. No file mutation or process-execution tools exist. The MCP server remains read-only. Windows CI results and interactive desktop behavior must be verified before treating the approval boundary as complete.
+**Current boundary:** The protocol, Windows IPC adapter, Tkinter UI child, and internal `ApprovalService` are present on the draft PR branch. The service is not wired into the MCP server and there is no server-managed identity provider. No file mutation or process-execution tools exist. The MCP server remains read-only. Windows CI results and interactive desktop behavior must be verified before treating the approval boundary as complete.
 
 ### Phase 2C — Carefully scoped file operations (not implemented)
 - [ ] Add create/edit/move operations with preview/diff and atomic replacement.

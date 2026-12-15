@@ -43,7 +43,7 @@ Every filesystem operation is scoped to a named workspace configured in the loca
 - Read only UTF-8 text; reject binary/NUL content.
 - Never rely only on string-prefix checks for containment.
 
-**Residual TOCTOU risk:** Python's portable path APIs do not provide race-free, handle-relative traversal for every Windows filesystem. A hostile local process may race component checks and path-based directory access. The current implementation reduces ordinary link-redirection risks but does not claim complete protection against that threat. Windows-specific handle-based traversal and adversarial race tests are required before production hardening. Hard-link aliasing also remains a separate concern.
+**Platform-specific boundary:** On Windows, the current text-read and directory-listing paths use held directory/file handles on the supported local fixed NTFS profile. Directory names are enumerated from a held directory HANDLE, and each child is opened relative to that same parent HANDLE with reparse-point inspection. The portable non-Windows listing path remains based on Python path/scandir APIs and does not provide the same handle-relative guarantee. Neither implementation is claimed to be universally race-free against hostile kernel components, filesystem filters, or every storage/filesystem concurrency behavior. Randomized race stress, hard-link topology races, and interactive Windows desktop validation remain outstanding. Hard-link aliasing is a separate concern.
 
 ## Human approval
 The AI client must never approve its own pending operation. Approval is submitted only through a trusted local UI or another explicitly trusted user-controlled channel.

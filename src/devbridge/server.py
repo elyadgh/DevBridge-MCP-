@@ -1,26 +1,109 @@
-"""MCP server composition for the local read-only workspace milestone."""
+"""MCP server composition with opt-in, approval-gated file creation."""
 from __future__ import annotations
 
 import logging
+import sys
+from dataclasses import dataclass
 
 from mcp.server import MCPServer
 
 from devbridge import __version__
-from devbridge.authorization import WorkspaceOperation, WorkspacePolicy
-from devbridge.config import load_settings
+from devbridge.approval_service import ApprovalService
+from devbridge.approvals import ApprovalStore
+from devbridge.authorization import WorkspaceGrant, WorkspaceOperation, WorkspacePolicy
+from devbridge.commit_validation import CommitValidationService
+from devbridge.config import ConfigurationError, Settings, load_settings
+from devbridge.create_journal import CreateTransactionJournal
+from devbridge.create_service import CreateApplicationError, CreateApplicationService
 from devbridge.errors import DomainError
+from devbridge.file_preview import FilePreviewService
 from devbridge.filesystem import ReadOnlyWorkspaceFiles
 from devbridge.identity import LocalIdentityProvider
 from devbridge.logging_config import configure_logging
+from devbridge.resource_fingerprint import ResourceFingerprintService
 from devbridge.text_file_service import WorkspaceTextReadService
+from devbridge.windows_journalled_create import WindowsJournalledCreateAdapter
+from devbridge.windows_private_state import WindowsPrivateStateDirectory
 from devbridge.workspaces import Workspace, WorkspaceRegistry
 
 logger = logging.getLogger(__name__)
+_SERVER_SUPPORTED_OPERATIONS = frozenset(
+    {
+        WorkspaceOperation.DIRECTORY_LIST,
+        WorkspaceOperation.FILE_READ,
+        WorkspaceOperation.FILE_CREATE,
+    }
+)
 
 
-def create_server() -> MCPServer:
-    """Build the MCP server with one process-scoped identity and read-only grants."""
-    settings = load_settings()
+@dataclass(slots=True)
+class ServerRuntime:
+    """Own the MCP server and every long-lived service/guard it depends on."""
+
+    server: MCPServer
+    create_service: CreateApplicationService | None = None
+    approval_store: ApprovalStore | None = None
+    journal: CreateTransactionJournal | None = None
+    _closed: bool = False
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        for resource in (self.create_service, self.approval_store, self.journal):
+            if resource is None:
+                continue
+            try:
+                resource.close()
+            except Exception as exc:
+                logger.error("DevBridge shutdown cleanup failed (%s).", type(exc).__name__)
+
+    def __enter__(self) -> "ServerRuntime":
+        if self._closed:
+            raise RuntimeError("Server runtime is already closed.")
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.close()
+
+
+def _build_policy(
+    identity: LocalIdentityProvider,
+    settings: Settings,
+) -> WorkspacePolicy:
+    principal = identity.context.principal_id
+    grants: list[WorkspaceGrant] = []
+    for item in settings.workspaces:
+        if not item.enabled:
+            continue
+        try:
+            operations = frozenset(WorkspaceOperation(value) for value in item.operations)
+        except ValueError as exc:
+            raise ConfigurationError(
+                f"Workspace '{item.name}' contains an unknown operation."
+            ) from exc
+        unsupported = operations - _SERVER_SUPPORTED_OPERATIONS
+        if not operations or unsupported:
+            raise ConfigurationError(
+                f"Workspace '{item.name}' requests operations not supported by this server stage."
+            )
+        grants.append(
+            WorkspaceGrant(
+                principal_id=principal,
+                workspace=item.name,
+                operations=operations,
+            )
+        )
+    return WorkspacePolicy(
+        identity,
+        grants,
+        workspace_list_principals=(principal,),
+    )
+
+
+def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
+    """Build a managed server runtime; callers must close it on shutdown."""
+    settings = settings or load_settings()
     configure_logging(settings.log_level)
 
     registry = WorkspaceRegistry(
@@ -28,55 +111,203 @@ def create_server() -> MCPServer:
     )
     files = ReadOnlyWorkspaceFiles(registry)
     identity = LocalIdentityProvider()
-    policy = WorkspacePolicy.read_only(
-        identity,
-        (item["name"] for item in registry.list_workspaces()),
-    )
+    policy = _build_policy(identity, settings)
+    fingerprints = ResourceFingerprintService(registry)
     text_reader = WorkspaceTextReadService(identity, policy, registry)
 
-    # MCPServer validates log_level; None is not a supported value in SDK 2.x.
-    server = MCPServer(settings.app_name, version=__version__, log_level=settings.log_level)
-
-    @server.tool()
-    def get_server_status() -> dict[str, str]:
-        """Return non-sensitive runtime information about this DevBridge instance."""
-        return {
-            "name": settings.app_name,
-            "version": __version__,
-            "stage": "phase-2c-authorized-mcp-text-read",
-            "transport": identity.context.transport.value,
-            "identity_assurance": identity.context.identity_assurance.value,
-            "session_scope": "server_process",
-            "workspace_access": "read_only",
-            "workspace_policy_version": policy.policy_version,
-        }
-
-    @server.tool()
-    def list_workspaces() -> list[dict[str, str]]:
-        """List enabled workspaces registered in the local configuration."""
-        policy.authorize_workspace_listing(identity.context)
-        return registry.list_workspaces()
-
-    @server.tool()
-    def list_directory(workspace: str, path: str = "") -> dict[str, object]:
-        """List one directory level inside a registered workspace; links are never followed."""
-        try:
-            policy.authorize(identity.context, workspace, WorkspaceOperation.DIRECTORY_LIST)
-            return files.list_directory(workspace, path)
-        except DomainError as exc:
-            return {"error": exc.code.value, "message": exc.message}
-
-    @server.tool()
-    def read_text_file(workspace: str, path: str) -> dict[str, object]:
-        """Read a bounded UTF-8 text file through the authorized workspace service."""
-        try:
-            return text_reader.read_text_file(identity.context, workspace, path)
-        except DomainError as exc:
-            return {"error": exc.code.value, "message": exc.message}
-
-    logger.info(
-        "DevBridge MCP server configured (version=%s, enabled_workspaces=%d).",
-        __version__,
-        len(registry.list_workspaces()),
+    create_enabled = any(
+        item.enabled and "file.create" in item.operations
+        for item in settings.workspaces
     )
-    return server
+    if create_enabled and sys.platform != "win32":
+        raise ConfigurationError(
+            "file.create is supported only by the Windows local approval runtime."
+        )
+
+    journal: CreateTransactionJournal | None = None
+    approval_store: ApprovalStore | None = None
+    create_service: CreateApplicationService | None = None
+    journal_guard: WindowsPrivateStateDirectory | None = None
+    approval_guard: WindowsPrivateStateDirectory | None = None
+    try:
+        if create_enabled:
+            journal_guard = WindowsPrivateStateDirectory.open_default()
+            journal = CreateTransactionJournal.from_private_state_directory(journal_guard)
+            journal_guard = None  # ownership transferred to the journal
+
+            approval_guard = WindowsPrivateStateDirectory.open_default()
+            approval_store = ApprovalStore.from_private_state_directory(approval_guard)
+            approval_guard = None  # ownership transferred to the approval store
+
+            approval_service = ApprovalService(approval_store)
+            commit_validation = CommitValidationService(
+                identity_provider=identity,
+                policy=policy,
+                registry=registry,
+                fingerprints=fingerprints,
+                approvals=approval_store,
+            )
+            create_service = CreateApplicationService(
+                identity_provider=identity,
+                policy=policy,
+                registry=registry,
+                previews=FilePreviewService(fingerprints),
+                approval_service=approval_service,
+                commit_validation=commit_validation,
+                journal=journal,
+                adapter=WindowsJournalledCreateAdapter(),
+            )
+
+        server = MCPServer(
+            settings.app_name,
+            version=__version__,
+            log_level=settings.log_level,
+        )
+
+        @server.tool()
+        def get_server_status() -> dict[str, str]:
+            """Return non-sensitive runtime information about this DevBridge instance."""
+            return {
+                "name": settings.app_name,
+                "version": __version__,
+                "stage": (
+                    "phase-2c-approved-create"
+                    if create_enabled
+                    else "phase-2c-authorized-mcp-text-read"
+                ),
+                "transport": identity.context.transport.value,
+                "identity_assurance": identity.context.identity_assurance.value,
+                "session_scope": "server_process",
+                "workspace_access": (
+                    "configured_per_workspace"
+                    if create_enabled
+                    else "read_only"
+                ),
+                "workspace_policy_version": policy.policy_version,
+                "file_create_enabled": str(create_enabled).lower(),
+            }
+
+        @server.tool()
+        def list_workspaces() -> list[dict[str, str]]:
+            """List enabled workspaces registered in the local configuration."""
+            policy.authorize_workspace_listing(identity.context)
+            return registry.list_workspaces()
+
+        @server.tool()
+        def list_directory(workspace: str, path: str = "") -> dict[str, object]:
+            """List one directory level inside a registered workspace; links are never followed."""
+            try:
+                policy.authorize(identity.context, workspace, WorkspaceOperation.DIRECTORY_LIST)
+                return files.list_directory(workspace, path)
+            except DomainError as exc:
+                return {"error": exc.code.value, "message": exc.message}
+
+        @server.tool()
+        def read_text_file(workspace: str, path: str) -> dict[str, object]:
+            """Read a bounded UTF-8 text file through the authorized workspace service."""
+            try:
+                return text_reader.read_text_file(identity.context, workspace, path)
+            except DomainError as exc:
+                return {"error": exc.code.value, "message": exc.message}
+
+        if create_service is not None:
+            @server.tool()
+            def prepare_create_file(
+                workspace: str,
+                path: str,
+                content: str,
+            ) -> dict[str, object]:
+                """Preview a new file and request explicit approval in the trusted local Windows UI."""
+                try:
+                    response = create_service.prepare_and_request_approval(
+                        request_context=identity.context,
+                        workspace=workspace,
+                        relative_path=path,
+                        content=content,
+                    )
+                    return {
+                        "request_id": response.request_id,
+                        "state": response.state.value,
+                        "target": response.target,
+                        "effect": response.effect,
+                        "preview": response.preview,
+                        "impact": response.impact,
+                        "expires_at": response.expires_at,
+                    }
+                except DomainError as exc:
+                    return {"error": exc.code.value, "message": exc.message}
+                except CreateApplicationError as exc:
+                    return {"error": "create_approval_failed", "message": str(exc)}
+                except Exception as exc:
+                    logger.error("Create approval request failed (%s).", type(exc).__name__)
+                    return {
+                        "error": "create_approval_failed",
+                        "message": "The trusted approval request could not be completed.",
+                    }
+
+            @server.tool()
+            def commit_create_file(request_id: str) -> dict[str, object]:
+                """Commit one previously approved create request; no path/content arguments are accepted."""
+                try:
+                    response = create_service.commit_approved(
+                        request_context=identity.context,
+                        request_id=request_id,
+                    )
+                    return {
+                        "transaction_id": response.transaction_id,
+                        "workspace": response.workspace,
+                        "path": response.relative_path,
+                        "size_bytes": response.size_bytes,
+                        "sha256": response.sha256,
+                    }
+                except DomainError as exc:
+                    return {"error": exc.code.value, "message": exc.message}
+                except CreateApplicationError as exc:
+                    return {
+                        "error": "create_failed",
+                        "message": str(exc),
+                        "transaction_id": exc.transaction_id,
+                        "journal_state": exc.journal_state,
+                    }
+                except Exception as exc:
+                    logger.error("Create commit failed (%s).", type(exc).__name__)
+                    return {
+                        "error": "create_failed",
+                        "message": "The create operation failed; inspect the transaction journal before retrying.",
+                    }
+
+        logger.info(
+            "DevBridge MCP server configured (version=%s, enabled_workspaces=%d, file_create=%s).",
+            __version__,
+            len(registry.list_workspaces()),
+            create_enabled,
+        )
+        return ServerRuntime(
+            server=server,
+            create_service=create_service,
+            approval_store=approval_store,
+            journal=journal,
+        )
+    except BaseException:
+        if create_service is not None:
+            create_service.close()
+        if approval_store is not None:
+            approval_store.close()
+        elif approval_guard is not None and not approval_guard.closed:
+            approval_guard.close()
+        if journal is not None:
+            journal.close()
+        elif journal_guard is not None and not journal_guard.closed:
+            journal_guard.close()
+        raise
+
+
+def create_server() -> MCPServer:
+    """Compatibility wrapper for read-only callers; use create_server_runtime for create-enabled config."""
+    runtime = create_server_runtime()
+    if runtime.create_service is not None:
+        runtime.close()
+        raise ConfigurationError(
+            "A create-enabled server has managed state handles; use create_server_runtime() and close the runtime."
+        )
+    return runtime.server

@@ -5,7 +5,6 @@ This module is an isolated security spike. It does not expose MCP tools or write
 from __future__ import annotations
 
 import ctypes
-import os
 import sys
 from dataclasses import dataclass
 
@@ -17,8 +16,7 @@ from devbridge.windows_native_api import (
     FILE_INFO_CLASS_STANDARD,
     FILE_OPEN,
     FILE_OPEN_REPARSE_POINT,
-    FILE_READ_ATTRIBUTES,
-    FILE_SHARE_READ,
+        FILE_SHARE_READ,
     FILE_SYNCHRONOUS_IO_NONALERT,
     OBJ_CASE_INSENSITIVE,
     SYNCHRONIZE,
@@ -37,13 +35,11 @@ from devbridge.windows_native_api import (
 )
 
 FILE_READ_DATA = 0x0001
-FILE_READ_ATTRIBUTES = 0x0080
 
 # The content API is deliberately bounded. The 1 MiB file cap matches the
 # portable read_text_file policy; each native read is further limited to 64 KiB.
 MAX_FILE_READ_SIZE = 1024 * 1024
 MAX_READ_CHUNK_SIZE = 64 * 1024
-STATUS_END_OF_FILE = ctypes.c_long(0xC0000011).value
 
 
 def parse_relative_file_path(path: str) -> tuple[tuple[str, ...], str]:
@@ -132,16 +128,9 @@ class WindowsOpenedFile:
         return cls(new_handle.value)
 
     def _inspect(self) -> WindowsOpenedFileInfo:
-        kernel32, _ = windows_api()
-        attrs = FileAttributeTagInfo()
-        standard = FileStandardInfo()
-        identity = FileIdInfo()
-        for info_class, value in (
-            (FILE_INFO_CLASS_ATTRIBUTE_TAG, attrs),
-            (FILE_INFO_CLASS_STANDARD, standard),
-            (FILE_INFO_CLASS_ID, identity),
-        ):
-            value = query_handle_info(self._handle, info_class, type(value))
+        attrs = query_handle_info(self._handle, FILE_INFO_CLASS_ATTRIBUTE_TAG, FileAttributeTagInfo)
+        standard = query_handle_info(self._handle, FILE_INFO_CLASS_STANDARD, FileStandardInfo)
+        identity = query_handle_info(self._handle, FILE_INFO_CLASS_ID, FileIdInfo)
 
         if attrs.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT:
             raise WindowsNativeFilesystemError("Reparse-point leaf files are forbidden.")
@@ -194,9 +183,9 @@ class WindowsOpenedFile:
         if offset >= before.size:
             return b""
 
-        _, ntdll = _windows_api()
+        _, ntdll = windows_api()
         buffer = ctypes.create_string_buffer(max_bytes)
-        io_status = _IoStatusBlock()
+        io_status = IoStatusBlock()
         byte_offset = ctypes.c_longlong(offset)
         status = ntdll.NtReadFile(
             ctypes.c_void_p(self._handle),

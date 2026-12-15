@@ -9,7 +9,9 @@ import stat
 from devbridge.errors import DomainError, ErrorCode
 from devbridge.workspaces import WorkspaceRegistry
 
+MAX_FILE_BYTES = 1_048_576
 MAX_DIRECTORY_ENTRIES = 200
+MAX_OUTPUT_CHARS = 1_200_000
 logger = logging.getLogger(__name__)
 
 

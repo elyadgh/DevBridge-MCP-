@@ -237,7 +237,7 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 ### PR #27 — Bounded create-transaction journal (recovery classification only)
 
 - [x] Persist a bounded PREPARED record before any future stage creation.
-- [x] Bind the workspace, exact parent identity chain, random staging name, and target leaf name.
+- [x] Bind the workspace, exact parent identity chain, random staging name, target leaf name, and approved content SHA-256/byte length.
 - [x] Record the stage's handle-derived identity before publication.
 - [x] Permit PUBLISHED only when the final identity exactly matches the recorded stage identity.
 - [x] Mark unfinished PREPARED/STAGE_IDENTIFIED records RECOVERY_REQUIRED on journal startup.

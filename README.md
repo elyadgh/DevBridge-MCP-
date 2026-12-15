@@ -89,6 +89,16 @@ Paths are relative to a named workspace. Use forward slashes between path compon
 
 **Important limitation:** Python's portable path APIs cannot guarantee race-free, handle-relative traversal on every Windows filesystem. The current checks reject observed symlink/reparse-point components and reduce file-open races, but this phase is not a complete defense against a hostile local process racing filesystem changes. Windows-specific handle-based hardening remains required before claiming that threat is fully mitigated.
 
+## Manual Windows approval UI smoke test
+
+On Windows 10/11, after installing the project with the `[dev]` extra, run:
+
+```powershell
+python .\scripts\approval_ui_smoke_test.py
+```
+
+This opens a test-only approval dialog backed by a temporary SQLite database. Approve, Reject, or close the window to exercise the decision path. It does not read or modify workspace files and does not execute processes. The temporary database is removed when the script exits.
+
 ## Documentation
 - [Project specification](docs/PROJECT_SPEC.md)
 - [Architecture](docs/ARCHITECTURE.md)

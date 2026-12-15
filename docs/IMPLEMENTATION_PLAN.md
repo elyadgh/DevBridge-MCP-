@@ -262,7 +262,7 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 **Boundary:** This checkpoint hardens the pure classifier only. It does not open Windows files, delete stages, change journal state, consume approvals, or register an MCP create tool.
 
 
-### PR #29 — Windows handle-relative recovery file primitive
+### PR #30 — Windows handle-relative recovery file primitive
 
 - [x] Open existing stage/target leaves relative to a held parent HANDLE with FILE_OPEN and FILE_OPEN_REPARSE_POINT.
 - [x] Treat only STATUS_OBJECT_NAME_NOT_FOUND as confirmed absence; other open failures remain incomplete observations.
@@ -274,3 +274,21 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 - [ ] Add process-kill tests and randomized hard-link race stress; Windows state-directory ACL provisioning remains required before production use.
 
 **Boundary:** This PR adds a native file HANDLE primitive only. It does not run recovery automatically, mutate journal state, consume approval, or register an MCP tool. Exact cleanup still requires the future executor to verify stage absence and target identity after closing the HANDLE.
+
+
+
+### PR #29 — Explicit Windows create transaction recovery executor
+
+- [x] Orchestrate the journal and pure classifier using the shared WindowsRecoveryFile primitive.
+- [x] Compare the complete held parent directory identity chain with the journal before inspecting stage/target names.
+- [x] Treat only the helper's authoritative STATUS_OBJECT_NAME_NOT_FOUND as confirmed absence; all other open/metadata errors require manual review.
+- [x] Verify READY stage and target SHA-256/byte count through the same HANDLE.
+- [x] Delete an eligible stage only through a DELETE-capable HANDLE after rechecking identity, regular-file type, single-link topology, and READY content.
+- [x] Recheck target identity while the stage DELETE HANDLE is held, then verify stage absence and target identity/absence after cleanup.
+- [x] Add Windows integration tests for exact stage cleanup, unrelated-target preservation, substituted stage names, READY reconciliation/content changes, changed parent, access denial, cleanup failure, and hard-link aliases.
+- [x] Keep recovery an explicit call: no automatic startup hook, no approval consumption, no operation replay, and no MCP tool.
+- [ ] Add process-termination injection at journal/filesystem boundaries and randomized concurrent race stress.
+- [ ] Provision and verify Windows ACLs for the journal/state directory before production use.
+- [ ] Integrate the journal around create-only staging and only then connect trusted approval/commit validation to one create-only MCP tool.
+
+**Boundary:** The executor recovers one explicitly selected transaction. It does not create files, repeat writes/renames, or delete by path. Only the exact stage HANDLE matching the journal identity can be marked for deletion. Ambiguous states are quarantined. The shared WindowsRecoveryFile helper currently enforces the 8 KiB create-content size cap; oversized observations fail closed and require manual review. Replace, move, user-file deletion, process execution, and remote transport remain disabled.

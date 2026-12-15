@@ -74,6 +74,9 @@ def test_real_named_pipe_checks_launched_pid_and_impersonated_sid() -> None:
             )[0]
         finally:
             win32api.CloseHandle(token)
+        system_sid = win32security.LookupAccountName("", "SYSTEM")[0]
+        with pytest.raises(ApprovalIPCError, match="unexpected Windows user"):
+            _verify_client_sid(pipe, expected_sid=system_sid, modules=modules)
         _verify_client_sid(pipe, expected_sid=expected_sid, modules=modules)
         _write_ack(pipe, process_handle, 10000, modules)
         assert child.wait(timeout=10) == 0

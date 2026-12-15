@@ -92,7 +92,7 @@ def validate_component(component: str) -> str:
     """Validate one untrusted Windows path component without rewriting it."""
     if not isinstance(component, str) or not component:
         raise ValueError("A non-empty path component is required.")
-    if component in {".", ".."} or any(ch in component for ch in ("/", "\\\\", ":")):
+    if component in {".", ".."} or any(ch in component for ch in ("/", "\\", ":")):
         raise ValueError("Path separators, dot components and alternate streams are forbidden.")
     if component.endswith((".", " ")) or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in component):
         raise ValueError("Ambiguous trailing characters and control characters are forbidden.")

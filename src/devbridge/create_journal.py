@@ -208,7 +208,36 @@ class CreateTransactionJournal:
         except (OSError, sqlite3.Error) as exc:
             raise CreateJournalError("Create journal initialization failed; file creation is disabled.") from exc
 
+    @classmethod
+    def from_private_state_directory(cls, state_directory):
+        """Open the journal beneath a verified Windows private state-directory guard.
+
+        The returned journal retains the directory HANDLE guard until close() is
+        called. This prevents the guarded state directory from being renamed or
+        deleted while SQLite opens the database by its canonical path.
+        """
+        from devbridge.windows_private_state import WindowsPrivateStateDirectory
+
+        if not isinstance(state_directory, WindowsPrivateStateDirectory):
+            raise TypeError("state_directory must be a verified WindowsPrivateStateDirectory.")
+        if state_directory.closed:
+            raise CreateJournalError("Private Windows state-directory guard is closed.")
+        journal = cls(state_directory.database_path)
+        state_directory.verify_child_file()
+        journal._state_directory_guard = state_directory
+        return journal
+
+    def close(self) -> None:
+        """Release the optional private Windows state-directory HANDLE guard."""
+        guard = getattr(self, "_state_directory_guard", None)
+        self._state_directory_guard = None
+        if guard is not None:
+            guard.close()
+
     def _connect(self) -> sqlite3.Connection:
+        guard = getattr(self, "_state_directory_guard", None)
+        if guard is not None and guard.closed:
+            raise CreateJournalError("Private Windows state-directory guard is closed.")
         try:
             connection = sqlite3.connect(self._path, timeout=5.0, isolation_level=None)
             connection.row_factory = sqlite3.Row

@@ -242,7 +242,7 @@ class CreateTransactionJournal:
         transaction_id = secrets.token_urlsafe(24)
         chain_json = json.dumps(parent_identity_chain, ensure_ascii=True, separators=(",", ":"))
         try:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 active = connection.execute(
                     "SELECT COUNT(*) FROM create_transactions WHERE state IN (?, ?, ?)",
@@ -293,7 +293,7 @@ class CreateTransactionJournal:
         self._require_text(transaction_id, "transaction_id", 128)
         self._require_text(identity, "published identity")
         try:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 row = connection.execute(
                     "SELECT * FROM create_transactions WHERE transaction_id = ?",
@@ -336,7 +336,7 @@ class CreateTransactionJournal:
         event: str,
     ) -> CreateTransaction:
         try:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 row = connection.execute(
                     "SELECT * FROM create_transactions WHERE transaction_id = ?",
@@ -367,7 +367,7 @@ class CreateTransactionJournal:
     def get(self, transaction_id: str) -> CreateTransaction:
         self._require_text(transaction_id, "transaction_id", 128)
         try:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 row = connection.execute(
                     "SELECT * FROM create_transactions WHERE transaction_id = ?",
                     (transaction_id,),
@@ -383,7 +383,7 @@ class CreateTransactionJournal:
     def recovery_candidates(self) -> list[CreateTransaction]:
         """Return facts requiring manual/adapter reconciliation; never mutate files."""
         try:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 rows = connection.execute(
                     "SELECT * FROM create_transactions WHERE state = ? "
                     "ORDER BY created_at, transaction_id",
@@ -396,7 +396,7 @@ class CreateTransactionJournal:
     def events(self, transaction_id: str) -> list[dict[str, object]]:
         self._require_text(transaction_id, "transaction_id", 128)
         try:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 rows = connection.execute(
                     "SELECT event, occurred_at, detail FROM create_transaction_events "
                     "WHERE transaction_id = ? ORDER BY id",

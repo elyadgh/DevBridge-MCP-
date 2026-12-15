@@ -7,7 +7,7 @@ This document records the security architecture and implementation boundary for 
 Implementation status on the current draft branch:
 - The platform-independent decision protocol exists in `approval_protocol.py`.
 - The Windows adapter and Tkinter child UI exist in `windows_approval_ipc.py` and `approval_ui.py`.
-- The adapter is an internal API; it is not wired into an application service or exposed through MCP.
+- An internal `ApprovalService` now persists a request and calls the trusted UI adapter. It is not wired into the MCP server or a server-managed identity provider.
 - Windows integration tests cover the explicit DACL, remote-client rejection flag, real pipe connection, PID binding, and impersonated SID checks. Their GitHub Actions result must be checked before treating them as passing.
 - No file mutation or process-execution tool exists. The MCP server remains read-only.
 - No end-to-end interactive desktop approval has been verified yet.

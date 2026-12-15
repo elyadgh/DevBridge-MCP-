@@ -221,6 +221,9 @@ def _read_one_message(
             raise ApprovalIPCError("The approval UI response could not be finalized.") from exc
         if bytes_read <= 0 or bytes_read > MAX_FRAME_BYTES:
             raise ApprovalIPCError("The approval UI response was empty or exceeded the frame limit.")
+        _first, total_available, _remaining = win32pipe.PeekNamedPipe(pipe, 1)
+        if total_available:
+            raise ApprovalIPCError("The approval UI sent more than one response message.")
         return bytes(result_buffer[:bytes_read])
     finally:
         win32api.CloseHandle(event)
@@ -301,8 +304,10 @@ def request_trusted_approval(
     """
     if sys.platform != "win32":
         raise ApprovalIPCError("Trusted approval is available only on Windows in this phase.")
-    if record.state is not ApprovalState.PENDING:
-        raise ApprovalIPCError("Only a pending approval request can be displayed.")
+    current_record = store.get_request(record.request_id)
+    if current_record.state is not ApprovalState.PENDING or current_record != record:
+        raise ApprovalIPCError("The approval record changed before it could be displayed.")
+    record = current_record
     if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= 600:
         raise ValueError("timeout_seconds must be an integer between 1 and 600.")
 
@@ -353,6 +358,9 @@ def request_trusted_approval(
             frame, secret=secret, expected_request_id=record.request_id,
             expected_nonce=nonce, expires_at=record.expires_at,
         )
+        current_record = store.get_request(record.request_id)
+        if current_record.state is not ApprovalState.PENDING or current_record != record:
+            raise ApprovalIPCError("The approval record changed while the user was reviewing it.")
         updated = store.decide(record.request_id, approved=(decision == "approve"))
         _write_ack(pipe, process_handle, int(remaining * 1000), modules)
         return updated

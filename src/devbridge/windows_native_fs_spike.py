@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import ntpath
 import re
 import sys
 from dataclasses import dataclass
@@ -182,8 +183,15 @@ class WindowsDirectoryHandle:
         """Open the configured root itself without following a reparse point at the leaf."""
         kernel32, _ = _windows_api()
         raw_path = os.fspath(path)
-        if not isinstance(raw_path, str) or not os.path.isabs(raw_path):
-            raise ValueError("Workspace root must be an absolute Windows path.")
+        drive, _ = ntpath.splitdrive(raw_path) if isinstance(raw_path, str) else ("", "")
+        if (
+            not isinstance(raw_path, str)
+            or not os.path.isabs(raw_path)
+            or raw_path.startswith(("\\\\", "//"))
+            or len(drive) != 2
+            or drive[1] != ":"
+        ):
+            raise ValueError("Workspace root must be an absolute local drive path; UNC/device paths are forbidden.")
         handle = kernel32.CreateFileW(
             raw_path,
             FILE_READ_ATTRIBUTES | FILE_TRAVERSE | SYNCHRONIZE,

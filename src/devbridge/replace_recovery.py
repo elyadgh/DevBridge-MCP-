@@ -206,10 +206,8 @@ def classify_replace_recovery(
         )
 
     if state is ReplaceState.STAGE_CLEANUP_PENDING:
-        if stage is not None and not _matches_content(
-            stage, record.expected_new_sha256, record.expected_new_size_bytes
-        ):
-            return _manual(record, "Cleanup-pending stage content differs from the approved replacement.")
+        # Cleanup intent may have been recorded while the stage was only partially
+        # written. Its exact HANDLE identity and safe metadata, not its bytes, bind deletion.
         if target_is_original and backup is None:
             if not _matches_content(target, record.expected_old_sha256, record.expected_old_size_bytes):
                 return _manual(record, "Original target content differs during stage cleanup recovery.")

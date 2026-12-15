@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import sys
 
@@ -156,9 +157,9 @@ def _create_interrupted_backup_transaction(runtime, workspace):
             backup_name=BACKUP,
             parent_identity_chain=parent.identity_chain,
             original_identity=original_identity,
-            expected_old_sha256=__import__("hashlib").sha256(OLD).hexdigest(),
+            expected_old_sha256=hashlib.sha256(OLD).hexdigest(),
             expected_old_size_bytes=len(OLD),
-            expected_new_sha256=__import__("hashlib").sha256(NEW).hexdigest(),
+            expected_new_sha256=hashlib.sha256(NEW).hexdigest(),
             expected_new_size_bytes=len(NEW),
         )
         with WindowsStagedFile.create_relative(parent, STAGE) as staged:

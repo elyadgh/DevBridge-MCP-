@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import stat
+import sys
 
 from devbridge.errors import DomainError, ErrorCode
 from devbridge.workspaces import WorkspaceRegistry
@@ -22,6 +23,8 @@ class ReadOnlyWorkspaceFiles:
     def list_directory(self, workspace: str, relative_path: str = "") -> dict[str, object]:
         logger.info("workspace access decision=check operation=list_directory")
         try:
+            if sys.platform == "win32":
+                return self._list_directory_windows(workspace, relative_path)
             directory = self._registry.resolve(workspace, relative_path, allow_root=True)
             info = directory.stat()
             if not stat.S_ISDIR(info.st_mode):
@@ -62,3 +65,45 @@ class ReadOnlyWorkspaceFiles:
         except OSError as exc:
             logger.warning("workspace access decision=error operation=list_directory")
             raise DomainError(ErrorCode.OPERATION_FAILED, "Directory could not be listed.") from exc
+
+    def _list_directory_windows(
+        self, workspace: str, relative_path: str
+    ) -> dict[str, object]:
+        """List a Windows directory through held handles, never reconstructed child paths."""
+        from devbridge.windows_native_directory import list_directory_from_chain
+        from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
+
+        if not isinstance(relative_path, str) or "\x00" in relative_path:
+            raise DomainError(ErrorCode.INVALID_ARGUMENT, "Path must be a valid relative string.")
+        if relative_path.startswith(("/", "\\")) or "\\" in relative_path or ":" in relative_path:
+            raise DomainError(ErrorCode.PERMISSION_DENIED, "Absolute paths and alternate separators are not allowed.")
+        parts = () if relative_path == "" else tuple(relative_path.split("/"))
+        if any(
+            not part or part in {".", ".."} or part.endswith((".", " "))
+            for part in parts
+        ):
+            raise DomainError(ErrorCode.PERMISSION_DENIED, "Path traversal and ambiguous path components are not allowed.")
+
+        registered = self._registry.get(workspace)
+        try:
+            with WindowsDirectoryChain.open_workspace_root(
+                str(registered.root), list_access=True
+            ) as chain:
+                for part in parts:
+                    chain.descend(part)
+                listing = list_directory_from_chain(
+                    chain, max_entries=MAX_DIRECTORY_ENTRIES
+                )
+        except ValueError as exc:
+            raise DomainError(ErrorCode.PERMISSION_DENIED, "Directory path is not supported.") from exc
+        except OSError as exc:
+            raise DomainError(ErrorCode.OPERATION_FAILED, "Directory could not be listed safely.") from exc
+
+        logger.info("workspace access decision=allow operation=list_directory")
+        return {
+            "workspace": workspace,
+            "path": relative_path,
+            "entries": listing.entries,
+            "truncated": listing.truncated,
+            "max_entries": MAX_DIRECTORY_ENTRIES,
+        }

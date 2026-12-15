@@ -1,0 +1,77 @@
+import struct
+import sys
+from pathlib import Path
+
+import pytest
+
+from devbridge.filesystem import ReadOnlyWorkspaceFiles
+from devbridge.windows_native_directory import parse_file_names_information
+from devbridge.workspaces import Workspace, WorkspaceRegistry
+
+
+def _record(name: str, next_offset: int = 0) -> bytes:
+    encoded = name.encode("utf-16-le")
+    raw = struct.pack("<III", next_offset, 0, len(encoded)) + encoded
+    if next_offset:
+        assert next_offset >= len(raw)
+        raw += b"\x00" * (next_offset - len(raw))
+    return raw
+
+
+def test_parse_file_names_information_single_and_multiple_records() -> None:
+    first = _record("alpha.txt", 32)
+    second = _record("notes")
+    assert parse_file_names_information(first + second) == ["alpha.txt", "notes"]
+
+
+def test_parse_file_names_information_skips_dot_entries() -> None:
+    assert parse_file_names_information(_record(".", 16) + _record("..")) == []
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"\x00" * 11,
+        struct.pack("<III", 0, 0, 3) + b"abc",
+        struct.pack("<III", 4, 0, 2) + b"a\x00",
+        struct.pack("<III", 0, 0, 8) + b"a\x00",
+    ],
+)
+def test_parse_file_names_information_rejects_malformed_records(payload: bytes) -> None:
+    with pytest.raises(OSError):
+        parse_file_names_information(payload)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native HANDLE integration test")
+def test_windows_listing_uses_held_handles_and_classifies_entries(tmp_path: Path) -> None:
+    (tmp_path / "note.txt").write_text("hello", encoding="utf-8")
+    (tmp_path / "folder").mkdir()
+    (tmp_path / "folder" / "nested.txt").write_text("inside", encoding="utf-8")
+    try:
+        (tmp_path / "linked-folder").symlink_to(tmp_path / "folder", target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is unavailable on this Windows runner")
+
+    registry = WorkspaceRegistry((Workspace("project", str(tmp_path)),))
+    listing = ReadOnlyWorkspaceFiles(registry).list_directory("project")
+
+    by_name = {entry["name"]: entry for entry in listing["entries"]}
+    assert by_name["note.txt"] == {"name": "note.txt", "type": "file", "size": 5}
+    assert by_name["folder"] == {"name": "folder", "type": "directory"}
+    assert by_name["linked-folder"] == {"name": "linked-folder", "type": "blocked_link"}
+    assert listing["truncated"] is False
+
+    nested = ReadOnlyWorkspaceFiles(registry).list_directory("project", "folder")
+    assert nested["entries"] == [
+        {"name": "nested.txt", "type": "file", "size": 6}
+    ]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native HANDLE integration test")
+def test_windows_listing_preserves_the_200_entry_limit(tmp_path: Path) -> None:
+    for index in range(205):
+        (tmp_path / f"item-{index:03}.txt").write_text("x", encoding="utf-8")
+    registry = WorkspaceRegistry((Workspace("project", str(tmp_path)),))
+    listing = ReadOnlyWorkspaceFiles(registry).list_directory("project")
+    assert len(listing["entries"]) == 200
+    assert listing["truncated"] is True

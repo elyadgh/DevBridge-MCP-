@@ -98,21 +98,22 @@ class WindowsDirectoryChain:
 
     volume: WindowsVolumeProfile
     _handles: list[WindowsDirectoryHandle] = field(repr=False)
+    list_access: bool = False
     _closed: bool = field(default=False, init=False, repr=False)
 
     @classmethod
     def open_workspace_root(
-        cls, path: str | os.PathLike[str]
+        cls, path: str | os.PathLike[str], *, list_access: bool = False
     ) -> "WindowsDirectoryChain":
         drive_root, components = _parse_absolute_local_path(path)
         volume = _inspect_volume(drive_root)
         handles: list[WindowsDirectoryHandle] = []
         try:
-            current = WindowsDirectoryHandle.open_root(drive_root)
+            current = WindowsDirectoryHandle.open_root(drive_root, list_access=list_access)
             handles.append(current)
             expected_volume = current.identity.volume_serial
             for component in components:
-                child = current.open_child_directory(component)
+                child = current.open_child_directory(component, list_access=list_access)
                 try:
                     if child.identity.volume_serial != expected_volume:
                         raise WindowsNativeFilesystemError(
@@ -126,7 +127,7 @@ class WindowsDirectoryChain:
                     raise
                 handles.append(child)
                 current = child
-            return cls(volume=volume, _handles=handles)
+            return cls(volume=volume, _handles=handles, list_access=list_access)
         except BaseException:
             for handle in reversed(handles):
                 try:
@@ -153,7 +154,9 @@ class WindowsDirectoryChain:
         """Resolve one additional directory while retaining the entire handle chain."""
         self._ensure_open()
         validate_component(component)
-        child = self._handles[-1].open_child_directory(component)
+        child = self._handles[-1].open_child_directory(
+            component, list_access=self.list_access
+        )
         try:
             if child.identity.volume_serial != self._handles[0].identity.volume_serial:
                 raise WindowsNativeFilesystemError(

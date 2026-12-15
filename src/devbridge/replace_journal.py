@@ -26,7 +26,6 @@ MAX_RECORDS = 2048
 MAX_ACTIVE = 64
 MAX_PATH_CHARS = 1024
 MAX_WORKSPACE_CHARS = 256
-_NAME_HEX = re.compile(r"^[0-9a-f]{32}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _IDENTITY = re.compile(r"^[0-9a-f]{16}:[0-9a-f]{32}$")
 _STAGE = re.compile(r"^\.__devbridge_replace_stage__[0-9a-f]{32}$")
@@ -282,13 +281,17 @@ class ReplaceTransactionJournal:
                 raise ValueError("target or parent path mismatch")
             if not _STAGE.fullmatch(row["stage_name"]) or not _BACKUP.fullmatch(row["backup_name"]):
                 raise ValueError("invalid stage or backup name")
-            if row["stage_name"] == row["backup_name"] or row["stage_name"] == target or row["backup_name"] == target:
+            if len({row["stage_name"].casefold(), row["backup_name"].casefold(), target.casefold()}) != 3:
                 raise ValueError("names are not distinct")
             original = CreateFileIdentity(
                 _from_sqlite_u64(int(row["original_volume"])), row["original_file_id"]
             )
+            if original.volume_serial != int(chain[-1].split(":", 1)[0], 16):
+                raise ValueError("original target is not on the parent volume")
             stage = _optional_identity(row["stage_volume"], row["stage_file_id"])
             backup = _optional_identity(row["backup_volume"], row["backup_file_id"])
+            if stage is not None and stage.volume_serial != original.volume_serial:
+                raise ValueError("stage identity is on another volume")
             _digest_size(row["old_sha256"], int(row["old_size"]), "old content")
             _digest_size(row["new_sha256"], int(row["new_size"]), "new content")
             _text(row["workspace"], "workspace", MAX_WORKSPACE_CHARS)
@@ -404,6 +407,8 @@ class ReplaceTransactionJournal:
             raise ReplaceJournalConflict("Only PREPARING can bind a stage identity.")
         if stage_identity.volume_serial != record.original_identity.volume_serial:
             raise ReplaceJournalConflict("Stage is not on the original target volume.")
+        if stage_identity == record.original_identity:
+            raise ReplaceJournalConflict("Stage HANDLE must not identify the original target.")
         return self._transition(
             transaction_id, (ReplaceState.PREPARING,), ReplaceState.STAGED,
             "stage_identity_bound", {"stage_volume": _to_sqlite_u64(stage_identity.volume_serial),
@@ -472,10 +477,14 @@ class ReplaceTransactionJournal:
         record = self.get(transaction_id)
         if (observed_old_sha256, observed_old_size_bytes) != (record.expected_old_sha256, record.expected_old_size_bytes):
             raise ReplaceJournalConflict("Original target content changed.")
+        if original_identity != record.original_identity:
+            raise ReplaceJournalConflict("Original target identity changed.")
+        if target_absence_confirmed is not False:
+            raise ValueError("Original target must be confirmed present for pre-backup abort.")
         if record.state is ReplaceState.PREPARING:
             if original_identity != record.original_identity:
                 raise ReplaceJournalConflict("Original target identity changed.")
-            if target_absence_confirmed:
+            if target_absence_confirmed is not False:
                 raise ValueError("Original target must still exist for PREPARING abort.")
             if stage_cleanup_identity is not None:
                 raise ValueError("PREPARING cannot have a stage cleanup identity.")
@@ -485,7 +494,7 @@ class ReplaceTransactionJournal:
                 raise ReplaceJournalConflict("Original target identity changed.")
             if stage_cleanup_identity != record.stage_identity:
                 raise ReplaceJournalConflict("Abort requires cleanup of the exact staged HANDLE.")
-            if target_absence_confirmed:
+            if target_absence_confirmed is not False:
                 raise ValueError("Original target must still exist for pre-backup abort.")
             expected = (record.state,)
         else:

@@ -3,12 +3,12 @@
 ## Status
 
 Implemented as a read-only application-layer increment on branch
-\`feat/phase-2c-preview-fingerprints\`. This work does not enable file mutation or
+`feat/phase-2c-preview-fingerprints`. This work does not enable file mutation or
 register new MCP tools. It is not a filesystem commit-time race defense.
 
 ## Delivered
 
-- \`ResourceFingerprintService\` inspects an existing regular text file or an absent
+- `ResourceFingerprintService` inspects an existing regular text file or an absent
   destination inside a registered workspace.
 - Fingerprints include the workspace policy version, workspace-root identity,
   parent-directory identities/metadata, target existence/type/metadata, and file
@@ -16,19 +16,19 @@ register new MCP tools. It is not a filesystem commit-time race defense.
 - Symbolic links, reparse points, unsupported objects, files with multiple hard links,
   invalid UTF-8, NUL/binary content, oversized resources, and unsafe relative paths
   are rejected.
-- \`FilePreviewService\` creates bounded unified previews for create and replace only.
+- `FilePreviewService` creates bounded unified previews for create and replace only.
   The service never writes to disk and never invokes approval UI.
-- \`PreparedFileOperation\` keeps canonical approval arguments as immutable JSON text
+- `PreparedFileOperation` keeps canonical approval arguments as immutable JSON text
   and returns a fresh object to the caller.
-- \`ApprovalService.request_prepared\` accepts only a prepared operation, checks the
+- `ApprovalService.request_prepared` accepts only a prepared operation, checks the
   workspace binding, and derives the UI presentation and approval record from it.
-- \`ApprovalContext.from_local_request\` resolves client/session values from the active
+- `ApprovalContext.from_local_request` resolves client/session values from the active
   server-owned local STDIO identity context.
 
 ## Explicit limits
 
-- Proposed content is currently capped at 16 KiB because the existing approval store
-  and UI frame have smaller limits than the 1 MiB read limit. Raising this limit
+- Proposed content is currently capped at 8 KiB and previews at 8 Ki characters to fit
+  the existing approval-store and JSON-escaped UI-frame limits. Raising these limits
   requires a coordinated storage and UI protocol change.
 - Preview fingerprints detect observed state changes; they do not make later writes
   race-free. Portable path checks still have TOCTOU limitations, especially on

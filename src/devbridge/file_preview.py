@@ -14,10 +14,10 @@ from devbridge.approvals import canonicalize_arguments
 from devbridge.errors import DomainError, ErrorCode
 from devbridge.resource_fingerprint import ResourceFingerprintService
 
-# The current approval DB and UI frame have smaller limits than the 1 MiB read limit.
-# Keep the proposed payload small enough for exact argument binding and full UI display.
-MAX_APPROVAL_CONTENT_BYTES = 16 * 1024
-MAX_PREVIEW_CHARS = 64 * 1024
+# The approval IPC payload JSON-escapes displayed strings. These conservative limits
+# keep both exact arguments and the complete preview within the existing 128 KiB frame.
+MAX_APPROVAL_CONTENT_BYTES = 8 * 1024
+MAX_PREVIEW_CHARS = 8 * 1024
 
 
 @dataclass(frozen=True, slots=True)

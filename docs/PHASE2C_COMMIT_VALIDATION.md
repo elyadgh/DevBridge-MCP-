@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented on \`feat/phase-2c-commit-validation\` as a platform-independent
+Implemented on `feat/phase-2c-commit-validation\` as a platform-independent
 application-layer gate. It does not execute filesystem operations and is not a
 replacement for a race-resistant filesystem adapter.
 

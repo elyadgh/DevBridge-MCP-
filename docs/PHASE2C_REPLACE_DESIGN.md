@@ -2,7 +2,7 @@
 
 ## Status
 
-Design only. This document does not implement or enable replacement.
+Design checkpoint. A Windows handle-relative backup-then-publish spike and journalled adapter now exist, but this document does not enable replacement in MCP.
 
 The current supported mutation remains opt-in, approval-gated creation of a new UTF-8 text file on Windows local STDIO. Existing targets must never be replaced by the create operation. The replace operation is a separate capability and must not be added to the current workspace allow-list until its native filesystem protocol, recovery model, and MCP integration pass their own review.
 
@@ -67,7 +67,7 @@ Before implementation is accepted, a Windows-native spike must prove the chosen 
 Required properties:
 - Create a high-entropy staging object exclusively in the target directory, anchored to the held parent HANDLE.
 - Write only the approved new bytes through the staging HANDLE; require full write progress, flush, verify file identity/size/link count, and read back/hash from the same HANDLE.
-- Preserve the original bytes as a recoverable backup until the replacement is durably reconciled.
+- Persist `BACKUP_PRESERVE_PENDING` before renaming the original; preserve the original bytes as a recoverable backup until the replacement is durably reconciled.
 - Never delete or overwrite an unrelated object that appears at a stage, target, or backup name.
 - Publish only through a verified handle-relative native operation; no path-based fallback.
 - Verify the final target name resolves to the exact staged file identity and approved new digest/size.
@@ -104,8 +104,11 @@ Proposed states (final names may change after the prototype):
 - PREPARING
 - STAGED
 - READY
+- BACKUP_PRESERVE_PENDING
 - BACKUP_PRESERVED
 - PUBLISHED
+- STAGE_CLEANUP_PENDING
+- RESTORED
 - CLEANUP_PENDING
 - ABORTED
 - RECOVERY_REQUIRED
@@ -115,6 +118,7 @@ Every state transition must be transactional and monotonic. Recovery must inspec
 ## Recovery rules
 
 - Before the original is moved or atomically replaced, failure must leave the original target unchanged.
+- If the original-preserve intent is journalled but the rename may or may not have completed, recovery must distinguish the exact original still at target from the exact original already at backup. It must never infer success from a missing name alone.
 - If the original has been preserved as a backup but the new target is not published, recovery may restore only the exact original backup identity after proving the target name is absent; otherwise quarantine for manual review.
 - If the new target is published but the journal is not updated, recovery may reconcile only when target identity and new digest/size match the journalled stage identity and approved content.
 - If both target and backup exist, verify both exact identities and contents before any cleanup.

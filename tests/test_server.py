@@ -231,6 +231,6 @@ def test_replace_and_recovery_tools_register_only_after_paired_opt_in(monkeypatc
     assert runtime.replace_service is not None
     assert runtime.recovery_service is not None
     assert runtime.replace_journal is not None
-    assert runtime.replace_journal._state_directory_guard.closed
+    assert runtime.replace_journal._guard.closed
     assert runtime.approval_store is not None
     assert runtime.approval_store._state_directory_guard.closed

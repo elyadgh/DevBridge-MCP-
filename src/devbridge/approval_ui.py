@@ -15,7 +15,7 @@ from devbridge.approval_protocol import MAX_FRAME_BYTES, sign_decision
 _MAX_INPUT_BYTES = 128 * 1024
 _REQUIRED_ROOT = {"version", "request_id", "nonce", "expires_at", "secret", "display"}
 _REQUIRED_DISPLAY = {
-    "operation", "target", "workspace", "client_id", "session_id",
+    "operation", "target", "effect", "resource_fingerprint", "workspace", "client_id", "session_id",
     "arguments", "preview", "impact",
 }
 
@@ -139,6 +139,8 @@ def _run_ui(pipe_name: str, payload: dict[str, Any]) -> int:
     sections = [
         ("ACTION", display["operation"]),
         ("TARGET", display["target"]),
+        ("OPERATION EFFECT", display["effect"]),
+        ("EXPECTED RESOURCE FINGERPRINT", display["resource_fingerprint"]),
         ("WORKSPACE", display["workspace"]),
         ("REQUESTING CLIENT", display["client_id"]),
         ("SESSION", display["session_id"]),

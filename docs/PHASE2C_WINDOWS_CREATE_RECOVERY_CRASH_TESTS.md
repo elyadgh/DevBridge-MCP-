@@ -45,5 +45,6 @@ possible NTFS crash-consistency behavior.
 - The worker is test-only and uses a temporary workspace.
 - Unknown identities and ambiguous crash windows require manual review.
 - Replace, move, delete, terminal execution, and remote transport remain disabled.
-- Windows private state-directory ACL provisioning remains a separate gate before
-  journal integration with a live create flow.
+- The Windows private-state ACL adapter and journal-aware create adapter now exist.
+  The application service must use CreateTransactionJournal.from_private_state_directory
+  and keep the HANDLE guard alive through SQLite use.

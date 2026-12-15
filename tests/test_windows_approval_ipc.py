@@ -36,8 +36,9 @@ def test_pipe_dacl_contains_only_interactive_user_and_system() -> None:
     )
     assert acl.GetAceCount() == 2
     ace_sids = [acl.GetAce(index)[2] for index in range(acl.GetAceCount())]
-    assert any(win32security.EqualSid(sid, user_sid) for sid in ace_sids)
-    assert any(win32security.EqualSid(sid, system_sid) for sid in ace_sids)
+    sid_strings = [win32security.ConvertSidToStringSid(sid) for sid in ace_sids]
+    assert win32security.ConvertSidToStringSid(user_sid) in sid_strings
+    assert win32security.ConvertSidToStringSid(system_sid) in sid_strings
 
 
 def test_real_named_pipe_checks_launched_pid_and_impersonated_sid() -> None:

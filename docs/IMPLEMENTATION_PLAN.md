@@ -59,16 +59,22 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 
 **Current boundary:** The protocol, Windows IPC adapter, Tkinter UI child, internal `ApprovalService`, process-scoped local STDIO identity, default-deny read-only workspace policy, and read-only preview/fingerprint services are implemented. Prepared create/replace previews can be bound to an approval record, but no mutation is executed and no new MCP tool is registered. This is not authenticated vendor identity or multi-client isolation. Fingerprints detect observed state changes but do not eliminate TOCTOU races at a future commit boundary. The interactive Windows desktop smoke test remains outstanding.
 
-### Phase 2C — Preview and pre-commit validation implemented; mutations not implemented
-- [x] Add commit-time authorization/policy/resource revalidation and exact approval consumption.
-- [ ] Implement handle-relative filesystem adapters and crash-safe create/replace operations.
-- [x] Add read-only resource fingerprinting and bounded create/replace preview generation; bind prepared material into the internal approval service.
-- [ ] Add create/edit/move operations with preview/diff and atomic replacement.
-- [ ] Add recovery/backup behavior and crash-interruption tests.
-- [ ] Add delete with separate explicit target and impact confirmation.
-- [ ] Keep all mutation tools disabled until the trusted approval surface is tested.
+### Phase 2C — Preview/pre-commit validation implemented; Windows adapter design checkpoint
 
-Acceptance: AI cannot approve its own request; replayed, expired, altered, cross-session, or stale approvals are rejected; mutations require valid trusted-user approval; interrupted writes do not silently corrupt files.
+- [x] Add commit-time authorization/policy/resource revalidation and exact approval consumption (PR #11).
+- [x] Add read-only resource fingerprinting and bounded create/replace preview generation; bind prepared material into the internal approval service.
+- [x] Document the Windows handle-relative filesystem adapter design and security gates in `docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md`.
+- [ ] Build a Windows-native API spike for component-wise handle-relative opens, reparse rejection, file IDs, hard-link checks and handle lifecycle.
+- [ ] Prove adversarial race behavior for parent substitution and reparse swaps.
+- [ ] Resolve and test the exact replacement-target pinning strategy (including sharing/oplock behavior); if not proven, keep replace disabled.
+- [ ] Validate create-only exclusive staging/publication and process-crash recovery.
+- [ ] Add recovery/backup behavior and crash-interruption tests with precisely scoped durability claims.
+- [ ] Run the trusted approval UI smoke test on an interactive Windows desktop.
+- [ ] Keep all mutation tools disabled until every relevant security gate passes.
+
+**Current boundary:** PR #11 is merged. The Windows adapter work is currently design-only; there is no filesystem mutation implementation and no new MCP tool. The selected direction is component-by-component NtCreateFile resolution relative to held directory handles, with reparse-point rejection and handle-derived file identities. The replacement commit algorithm remains deliberately unresolved pending a Windows-native spike. No power-loss durability guarantee is claimed from FlushFileBuffers alone. See `docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md`.
+
+Acceptance: AI cannot approve its own request; replayed, expired, altered, cross-session, or stale approvals are rejected; mutations require valid trusted-user approval; the filesystem commit must be anchored to held directory/object handles; interrupted writes do not silently corrupt files; unsupported semantics fail closed.
 
 ## Phase 3 — Controlled process and Git tools
 - [ ] Implement process manager behind platform adapter.

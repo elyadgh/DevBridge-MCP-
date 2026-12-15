@@ -49,38 +49,11 @@ def test_rejects_symlink_component(tmp_path: Path) -> None:
         registry.resolve("project", "escape/secret.txt")
 
 
-def test_reads_utf8_text_file_within_workspace(tmp_path: Path) -> None:
-    (tmp_path / "hello.txt").write_bytes(("سلام" + chr(10) + "DevBridge").encode("utf-8"))
-    files = ReadOnlyWorkspaceFiles(make_registry(tmp_path))
-    result = files.read_text_file("project", "hello.txt")
-    assert result["content"] == "سلام\nDevBridge"
-    assert result["size_bytes"] > 0
-
-
-def test_rejects_binary_file_as_text(tmp_path: Path) -> None:
-    (tmp_path / "binary.bin").write_bytes(bytes([0, 255]))
-    files = ReadOnlyWorkspaceFiles(make_registry(tmp_path))
-    with pytest.raises(DomainError) as error:
-        files.read_text_file("project", "binary.bin")
-    assert error.value.code is ErrorCode.INVALID_ARGUMENT
-
-
 def test_lists_directory_without_following_links(tmp_path: Path) -> None:
     (tmp_path / "note.txt").write_text("ok", encoding="utf-8")
     files = ReadOnlyWorkspaceFiles(make_registry(tmp_path))
     result = files.list_directory("project")
     assert result["entries"] == [{"name": "note.txt", "type": "file", "size": 2}]
-
-
-def test_rejects_file_over_size_limit(tmp_path: Path) -> None:
-    from devbridge.filesystem import MAX_FILE_BYTES
-
-    (tmp_path / "large.txt").write_bytes(b"a" * (MAX_FILE_BYTES + 1))
-    files = ReadOnlyWorkspaceFiles(make_registry(tmp_path))
-    with pytest.raises(DomainError) as error:
-        files.read_text_file("project", "large.txt")
-    assert error.value.code is ErrorCode.RESOURCE_LIMIT
-
 
 
 def test_directory_truncation_is_reported_only_when_entries_are_omitted(tmp_path: Path) -> None:

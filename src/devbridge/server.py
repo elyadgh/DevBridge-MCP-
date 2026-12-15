@@ -12,6 +12,7 @@ from devbridge.errors import DomainError
 from devbridge.filesystem import ReadOnlyWorkspaceFiles
 from devbridge.identity import LocalIdentityProvider
 from devbridge.logging_config import configure_logging
+from devbridge.text_file_service import WorkspaceTextReadService
 from devbridge.workspaces import Workspace, WorkspaceRegistry
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ def create_server() -> MCPServer:
         identity,
         (item["name"] for item in registry.list_workspaces()),
     )
+    text_reader = WorkspaceTextReadService(identity, policy, registry)
 
     # MCPServer validates log_level; None is not a supported value in SDK 2.x.
     server = MCPServer(settings.app_name, version=__version__, log_level=settings.log_level)
@@ -41,7 +43,7 @@ def create_server() -> MCPServer:
         return {
             "name": settings.app_name,
             "version": __version__,
-            "stage": "phase-2c-local-identity-policy",
+            "stage": "phase-2c-authorized-mcp-text-read",
             "transport": identity.context.transport.value,
             "identity_assurance": identity.context.identity_assurance.value,
             "session_scope": "server_process",
@@ -66,10 +68,9 @@ def create_server() -> MCPServer:
 
     @server.tool()
     def read_text_file(workspace: str, path: str) -> dict[str, object]:
-        """Read a bounded UTF-8 text file inside a registered workspace."""
+        """Read a bounded UTF-8 text file through the authorized workspace service."""
         try:
-            policy.authorize(identity.context, workspace, WorkspaceOperation.FILE_READ)
-            return files.read_text_file(workspace, path)
+            return text_reader.read_text_file(identity.context, workspace, path)
         except DomainError as exc:
             return {"error": exc.code.value, "message": exc.message}
 

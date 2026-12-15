@@ -1,11 +1,10 @@
-"""Read-only filesystem operations with workspace and output boundaries."""
+"""Read-only directory listing operations with output boundaries."""
 
 from __future__ import annotations
 
 import logging
 import os
 import stat
-from pathlib import Path
 
 from devbridge.errors import DomainError, ErrorCode
 from devbridge.workspaces import WorkspaceRegistry
@@ -63,66 +62,3 @@ class ReadOnlyWorkspaceFiles:
         except OSError as exc:
             logger.warning("workspace access decision=error operation=list_directory")
             raise DomainError(ErrorCode.OPERATION_FAILED, "Directory could not be listed.") from exc
-
-    def read_text_file(self, workspace: str, relative_path: str) -> dict[str, object]:
-        logger.info("workspace access decision=check operation=read_text_file")
-        try:
-            target = self._registry.resolve(workspace, relative_path)
-            before = target.stat()
-            if not stat.S_ISREG(before.st_mode):
-                raise DomainError(ErrorCode.INVALID_ARGUMENT, "Requested path is not a regular file.")
-            if before.st_size > MAX_FILE_BYTES:
-                raise DomainError(ErrorCode.RESOURCE_LIMIT, f"File exceeds the {MAX_FILE_BYTES}-byte read limit.")
-
-            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-            descriptor = os.open(target, flags)
-            try:
-                opened = os.fstat(descriptor)
-                current = target.stat(follow_symlinks=False)
-                current_attributes = getattr(current, "st_file_attributes", 0)
-                reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
-                if (
-                    not stat.S_ISREG(opened.st_mode)
-                    or stat.S_ISLNK(current.st_mode)
-                    or bool(current_attributes & reparse_flag)
-                ):
-                    raise DomainError(ErrorCode.PERMISSION_DENIED, "File changed to an unsafe filesystem object.")
-                if (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino):
-                    raise DomainError(ErrorCode.RESOURCE_CONFLICT, "File changed while it was being opened.")
-                if opened.st_size > MAX_FILE_BYTES:
-                    raise DomainError(ErrorCode.RESOURCE_LIMIT, f"File exceeds the {MAX_FILE_BYTES}-byte read limit.")
-                chunks: list[bytes] = []
-                total = 0
-                while True:
-                    chunk = os.read(descriptor, min(65536, MAX_FILE_BYTES + 1 - total))
-                    if not chunk:
-                        break
-                    chunks.append(chunk)
-                    total += len(chunk)
-                    if total > MAX_FILE_BYTES:
-                        raise DomainError(ErrorCode.RESOURCE_LIMIT, f"File exceeds the {MAX_FILE_BYTES}-byte read limit.")
-                raw = b"".join(chunks)
-            finally:
-                os.close(descriptor)
-
-            try:
-                content = raw.decode("utf-8")
-            except UnicodeDecodeError as exc:
-                raise DomainError(ErrorCode.INVALID_ARGUMENT, "File is not valid UTF-8 text.") from exc
-            if "\x00" in content:
-                raise DomainError(ErrorCode.INVALID_ARGUMENT, "Binary content is not supported by the text reader.")
-            if len(content) > MAX_OUTPUT_CHARS:
-                raise DomainError(ErrorCode.RESOURCE_LIMIT, "Decoded file content exceeds the output limit.")
-            logger.info("workspace access decision=allow operation=read_text_file bytes=%d", len(raw))
-            return {
-                "workspace": workspace,
-                "path": relative_path,
-                "size_bytes": len(raw),
-                "content": content,
-            }
-        except DomainError as exc:
-            logger.warning("workspace access decision=deny operation=read_text_file code=%s", exc.code.value)
-            raise
-        except OSError as exc:
-            logger.warning("workspace access decision=error operation=read_text_file")
-            raise DomainError(ErrorCode.OPERATION_FAILED, "File could not be read safely.") from exc

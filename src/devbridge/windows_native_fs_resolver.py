@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Final
 
 from devbridge.windows_native_fs_spike import WindowsDirectoryHandle
-from devbridge.windows_native_api import WindowsNativeFilesystemError, validate_component
+from devbridge.windows_native_api import WindowsNativeFilesystemError, validate_component, windows_api
 
 DRIVE_FIXED: Final = 3
 SUPPORTED_FILESYSTEM: Final = "NTFS"
@@ -31,20 +31,7 @@ def _inspect_volume(drive_root: str) -> WindowsVolumeProfile:
     if sys.platform != "win32":
         raise OSError("The Windows handle-relative resolver is available only on Windows.")
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.GetDriveTypeW.argtypes = [ctypes.c_wchar_p]
-    kernel32.GetDriveTypeW.restype = ctypes.c_uint
-    kernel32.GetVolumeInformationW.argtypes = [
-        ctypes.c_wchar_p,
-        ctypes.c_wchar_p,
-        ctypes.c_uint,
-        ctypes.POINTER(ctypes.c_uint),
-        ctypes.POINTER(ctypes.c_uint),
-        ctypes.POINTER(ctypes.c_uint),
-        ctypes.c_wchar_p,
-        ctypes.c_uint,
-    ]
-    kernel32.GetVolumeInformationW.restype = ctypes.c_int
+    kernel32, _ = windows_api()
 
     drive_type = int(kernel32.GetDriveTypeW(drive_root))
     if drive_type != DRIVE_FIXED:

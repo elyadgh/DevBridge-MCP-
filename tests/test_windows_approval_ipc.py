@@ -34,7 +34,7 @@ def test_pipe_dacl_contains_only_interactive_user_and_system() -> None:
         win32api, win32con, win32security, pywintypes
     )
     assert acl.GetAceCount() == 2
-    ace_sids = [acl.GetAce(index)[1] for index in range(acl.GetAceCount())]
+    ace_sids = [acl.GetAce(index)[2] for index in range(acl.GetAceCount())]
     assert any(win32security.EqualSid(sid, user_sid) for sid in ace_sids)
     assert any(win32security.EqualSid(sid, system_sid) for sid in ace_sids)
 
@@ -64,10 +64,15 @@ def test_real_named_pipe_checks_launched_pid_and_impersonated_sid() -> None:
         _verify_client_pid(pipe, expected_pid=child.pid, modules=modules)
         frame = _read_one_message(pipe, modules)
         assert frame == b"probe"
-        expected_sid = win32security.GetTokenInformation(
-            win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY),
-            win32security.TokenUser,
-        )[0]
+        token = win32security.OpenProcessToken(
+            win32api.GetCurrentProcess(), win32security.TOKEN_QUERY
+        )
+        try:
+            expected_sid = win32security.GetTokenInformation(
+                token, win32security.TokenUser
+            )[0]
+        finally:
+            win32api.CloseHandle(token)
         _verify_client_sid(pipe, expected_sid=expected_sid, modules=modules)
         win32file.WriteFile(pipe, b"OK")
         assert child.wait(timeout=10) == 0

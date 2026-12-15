@@ -112,7 +112,7 @@ The operation executor must independently revalidate workspace authorization, pa
 
 ## Current implementation gaps
 
-- The adapter is not yet called by an approval application service. There is no server-managed client/session identity provider, and no MCP request can create or decide an approval.
+- `ApprovalService` is an internal application seam, not connected to MCP. There is still no server-managed client/session identity provider, and no MCP request can create or decide an approval.
 - The caller must construct `ApprovalPresentation` from trusted server-side data. No file preview generator or resource-fingerprint calculator is wired yet.
 - The UI/IPC path has not been exercised in an interactive Windows desktop session. The current Windows CI test validates real local named-pipe behavior, but it does not click the Tkinter buttons.
 - The remote-client test currently verifies that the created pipe mode includes `PIPE_REJECT_REMOTE_CLIENTS`; it is not a two-machine network integration test.

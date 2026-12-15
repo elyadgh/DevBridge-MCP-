@@ -69,12 +69,16 @@ def recovery_approval_binding(
     record: ReplaceTransaction,
     decision: RecoveryDecision,
     snapshot: WindowsReplaceRecoverySnapshot,
+    *,
+    policy_version: str,
 ) -> tuple[dict[str, object], str]:
     """Build deterministic arguments/fingerprint for a separate file.recover approval."""
     if not isinstance(record, ReplaceTransaction) or not isinstance(decision, RecoveryDecision):
         raise TypeError("A validated transaction and classifier decision are required.")
     if not isinstance(snapshot, WindowsReplaceRecoverySnapshot):
         raise TypeError("A WindowsReplaceRecoverySnapshot is required.")
+    if not isinstance(policy_version, str) or not policy_version or len(policy_version) > 128:
+        raise ValueError("A valid workspace policy version is required.")
     if snapshot.closed:
         raise WindowsReplaceRecoveryExecutionError("Closed snapshots cannot be approved for recovery.")
     if snapshot.completeness is not ObservationCompleteness.COMPLETE:
@@ -92,6 +96,7 @@ def recovery_approval_binding(
         "stage_name": record.stage_name,
         "backup_name": record.backup_name,
         "journal_state": record.state.value,
+        "policy_version": policy_version,
         "parent_identity_chain": list(record.parent_identity_chain),
         "original_identity": _identity_token(record.original_identity),
         "stage_identity": _identity_token(record.stage_identity),
@@ -132,6 +137,7 @@ class WindowsReplaceRecoveryExecutor:
         consumed_approval: ApprovalRecord,
         expected_client_id: str,
         expected_session_id: str,
+        expected_policy_version: str,
     ) -> WindowsReplaceRecoveryOutcome:
         if sys.platform != "win32":
             raise OSError("Windows replacement recovery is available only on Windows.")
@@ -172,7 +178,9 @@ class WindowsReplaceRecoveryExecutor:
         if fresh_decision != decision:
             raise WindowsReplaceRecoveryExecutionError("Recovery decision changed after approval preview.")
 
-        arguments, fingerprint = recovery_approval_binding(record, decision, snapshot)
+        arguments, fingerprint = recovery_approval_binding(
+            record, decision, snapshot, policy_version=expected_policy_version
+        )
         self._verify_consumed_approval(
             consumed_approval,
             arguments=arguments,

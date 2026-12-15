@@ -16,7 +16,8 @@ from devbridge.approval_service import ApprovalContext, ApprovalService
 from devbridge.approvals import ApprovalRecord, ApprovalState
 from devbridge.authorization import WorkspaceOperation, WorkspacePolicy
 from devbridge.commit_validation import CommitValidationService
-from devbridge.create_journal import CreateTransactionJournal
+from devbridge.create_journal import CreateTransactionJournal, CreateTransactionState
+from devbridge.windows_native_api import WindowsFileIdentity
 from devbridge.errors import DomainError, ErrorCode
 from devbridge.file_preview import FilePreviewService, PreparedFileOperation
 from devbridge.identity import LocalIdentityProvider, RequestContext
@@ -277,6 +278,31 @@ class CreateApplicationService:
                 transaction_id=transaction.transaction_id,
                 journal_state=state,
             ) from exc
+
+        try:
+            final_record = self._journal.get(transaction.transaction_id)
+        except Exception as exc:
+            raise CreateApplicationError(
+                "The adapter returned, but the final journal state could not be verified.",
+                transaction_id=transaction.transaction_id,
+                journal_state="unavailable",
+            ) from exc
+        if (
+            final_record.state is not CreateTransactionState.PUBLISHED
+            or final_record.expected_sha256 != content_digest
+            or final_record.expected_size_bytes != len(content)
+            or final_record.stage_identity is None
+            or not isinstance(result.identity, WindowsFileIdentity)
+            or result.identity.volume_serial != final_record.stage_identity.volume_serial
+            or result.identity.file_id.hex() != final_record.stage_identity.file_id_hex
+            or result.sha256 != content_digest
+            or result.size_bytes != len(content)
+        ):
+            raise CreateApplicationError(
+                "The adapter result does not match the durable PUBLISHED journal identity/content binding.",
+                transaction_id=transaction.transaction_id,
+                journal_state=final_record.state.value,
+            )
 
         return CreateCommitResponse(
             transaction_id=transaction.transaction_id,

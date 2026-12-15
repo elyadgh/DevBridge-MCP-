@@ -2,7 +2,7 @@
 
 ## Status
 
-The recovery classifier is a pure decision component. It is not connected to MCP, the replace adapter, approval consumption, or an executor. It does not open paths or mutate files.
+The recovery classifier is a pure decision component. It does not connect to MCP or the application service and does not open paths or mutate files. A separate approval-bound Windows executor consumes its decisions, but is not yet exposed through MCP.
 
 ## Input contract
 

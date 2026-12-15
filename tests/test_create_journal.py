@@ -74,6 +74,34 @@ def test_create_persists_intent_before_stage_and_never_stores_content(tmp_path: 
     assert "سلام" not in repr(events)
 
 
+@pytest.mark.parametrize(
+    "volume_serial",
+    [0x7FFFFFFFFFFFFFFF, 0x8000000000000000, 0xFFFFFFFFFFFFFFFF],
+)
+def test_unsigned_volume_serial_round_trips_through_sqlite(tmp_path: Path, volume_serial: int):
+    volume_token = f"{volume_serial:016x}"
+    parent_chain = (
+        volume_token + ":" + "1" * 32,
+        volume_token + ":" + "2" * 32,
+    )
+    store = CreateTransactionJournal(tmp_path / f"volume-{volume_token}.sqlite3")
+    record = store.create(
+        workspace="project",
+        relative_path="new.txt",
+        stage_name=".__devbridge_stage__" + secrets.token_hex(16),
+        parent_identity_chain=parent_chain,
+        expected_sha256=CONTENT_SHA256,
+        expected_size_bytes=len(CONTENT),
+    )
+    expected = CreateFileIdentity(volume_serial, "a" * 32)
+
+    staged = store.mark_stage_created(record.transaction_id, stage_identity=expected)
+    reloaded = store.get(record.transaction_id)
+
+    assert staged.stage_identity == expected
+    assert reloaded.stage_identity == expected
+
+
 def test_stage_identity_is_bound_and_audited(tmp_path: Path):
     store = CreateTransactionJournal(tmp_path / "create.sqlite3")
     record = stage_record(store)

@@ -119,8 +119,8 @@ def test_replaced_stage_name_with_different_file_id_is_never_deleted(tmp_path):
         deny_delete_share=True,
     ) as parent:
         original = WindowsStagedFile.create_relative(parent, stage_name)
-        original.mark_delete()
         original.close()
+        os.rename(root / stage_name, root / (stage_name + ".moved"))
 
         replacement = WindowsStagedFile.create_relative(parent, stage_name)
         replacement.write_all(b"replacement object")

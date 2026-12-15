@@ -222,7 +222,7 @@ class ResourceFingerprintService:
                     raise DomainError(ErrorCode.RESOURCE_CONFLICT, "Target changed while it was being inspected.")
             finally:
                 os.close(descriptor)
-            if sys.platform == "win32":
+            if sys.platform == "win32" and not allow_missing:
                 try:
                     native_parent_chain, target_handle_identity, native_raw = _windows_target_snapshot(
                         root, parts[:-1], parts[-1]

@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import math
 import sys
 import time
 from datetime import datetime
@@ -32,7 +33,11 @@ def _read_payload() -> dict[str, Any]:
     raw = sys.stdin.buffer.read(_MAX_INPUT_BYTES + 1)
     if not raw or len(raw) > _MAX_INPUT_BYTES:
         raise ValueError("Approval request payload is empty or too large.")
-    payload = json.loads(raw.decode("utf-8", errors="strict"), object_pairs_hook=_unique_object)
+    payload = json.loads(
+        raw.decode("utf-8", errors="strict"),
+        object_pairs_hook=_unique_object,
+        parse_constant=lambda value: (_ for _ in ()).throw(ValueError("Non-finite JSON values are not allowed.")),
+    )
     if not isinstance(payload, dict) or set(payload) != _REQUIRED_ROOT:
         raise ValueError("Approval request payload has an invalid schema.")
     if payload["version"] != 1 or isinstance(payload["version"], bool):
@@ -45,12 +50,24 @@ def _read_payload() -> dict[str, Any]:
             raise ValueError(f"Approval display field {key} is invalid.")
     if not isinstance(payload["request_id"], str) or not isinstance(payload["nonce"], str):
         raise ValueError("Approval request identity is invalid.")
-    if not isinstance(payload["expires_at"], (int, float)) or isinstance(payload["expires_at"], bool):
+    if (
+        not isinstance(payload["expires_at"], (int, float))
+        or isinstance(payload["expires_at"], bool)
+        or not math.isfinite(float(payload["expires_at"]))
+    ):
         raise ValueError("Approval expiry is invalid.")
+    if not payload["request_id"] or len(payload["request_id"]) > 256:
+        raise ValueError("Approval request identity is invalid.")
+    if not payload["nonce"] or len(payload["nonce"]) > 256:
+        raise ValueError("Approval request identity is invalid.")
+    if any(ord(char) < 0x20 for char in payload["request_id"] + payload["nonce"]):
+        raise ValueError("Approval request identity is invalid.")
+    if any(len(value) > 64 * 1024 for value in display.values()):
+        raise ValueError("Approval display field exceeds the size limit.")
     if not isinstance(payload["secret"], str):
         raise ValueError("Approval capability is invalid.")
     secret = base64.b64decode(payload["secret"], validate=True)
-    if len(secret) < 32:
+    if len(secret) != 32:
         raise ValueError("Approval capability is invalid.")
     return payload
 

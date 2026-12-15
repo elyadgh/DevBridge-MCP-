@@ -231,3 +231,20 @@ Acceptance: security tests pass; backup/restore tested; OS-specific code isolate
 
 **Boundary:** The adapter is isolated from MCP and approval consumption. It does not expose a create tool and does not activate any filesystem mutation for clients. Random stage names may briefly appear in directory listings, and read sharing currently permits a local process to read a stage object while it is being written. Process-crash recovery is not implemented. Replace, move, delete, process execution, and remote access remain disabled.
 
+
+
+
+### PR #26 — Create transaction journal and pure recovery classification
+
+- [x] Add a bounded SQLite journal with PREPARING, STAGED, READY, PUBLISHED, ABORTED, and RECOVERY_REQUIRED states.
+- [x] Persist the parent identity chain, random stage name, exact stage file identity, approved content digest, and byte count; never persist file content or approval tokens.
+- [x] Enforce atomic transitions, audit events, a 4,096-record limit, and a 128-unresolved-transaction limit.
+- [x] Require a same-volume stage identity and exact target identity checks before READY/PUBLISHED/ABORTED transitions.
+- [x] Add a pure recovery classifier that never deletes, writes, replays, or consumes approvals.
+- [x] Add English and Persian recovery documentation.
+- [ ] Implement a Windows recovery executor that enumerates/opens stage and target names relative to held parent HANDLEs and deletes only an exact identity match.
+- [ ] Add process-interruption injection tests around each journal and filesystem boundary.
+- [ ] Review Windows state-directory ACL provisioning before production journal use.
+- [ ] Only after these gates, integrate journal transitions into the create-only adapter and then the trusted-approval/MCP create path.
+
+**Boundary:** PR #26 adds journal persistence and a decision planner only. No filesystem cleanup, restart-time mutation, approval replay, MCP create tool, or Windows journal ACL setup is included. Unknown/moved stage files and conflicting observations require manual review. No power-loss durability guarantee is claimed.

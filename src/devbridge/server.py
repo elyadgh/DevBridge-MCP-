@@ -151,8 +151,8 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
         raise ConfigurationError(
             f"{enabled} is supported only by the Windows local approval runtime."
         )
-    if recovery_enabled and not replace_enabled:
-        raise ConfigurationError("file.recover requires file.replace in the same enabled workspace.")
+    if replace_enabled != recovery_enabled:
+        raise ConfigurationError("file.replace and file.recover must be enabled together.")
 
     journal: CreateTransactionJournal | None = None
     replace_journal: ReplaceTransactionJournal | None = None

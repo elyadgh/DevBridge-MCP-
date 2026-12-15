@@ -304,8 +304,10 @@ class ReplaceTransactionJournal:
             if state in (ReplaceState.STAGED, ReplaceState.READY, ReplaceState.BACKUP_PRESERVED,
                          ReplaceState.PUBLISHED, ReplaceState.CLEANUP_PENDING) and stage is None:
                 raise ValueError("state requires stage identity")
+            if backup is not None and backup != original:
+                raise ValueError("backup identity must always equal the exact original target identity")
             if state in (ReplaceState.BACKUP_PRESERVED, ReplaceState.PUBLISHED,
-                         ReplaceState.CLEANUP_PENDING) and backup != original:
+                         ReplaceState.CLEANUP_PENDING) and backup is None:
                 raise ValueError("state requires exact original backup identity")
             if state in (ReplaceState.PREPARING, ReplaceState.STAGED, ReplaceState.READY,
                          ReplaceState.ABORTED) and backup is not None:

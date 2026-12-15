@@ -51,7 +51,7 @@ DELETE: Final = 0x00010000
 FILE_ATTRIBUTE_NORMAL: Final = 0x00000080
 FILE_NON_DIRECTORY_FILE: Final = 0x00000040
 FILE_CREATE: Final = 0x00000002
-FILE_INFO_CLASS_RENAME: Final = 3
+FILE_INFO_CLASS_RENAME: Final = 10
 FILE_INFO_CLASS_DISPOSITION: Final = 4
 MAX_CREATE_BYTES: Final = 8 * 1024
 MAX_NATIVE_WRITE: Final = 64 * 1024
@@ -273,15 +273,19 @@ class WindowsStagedFile:
         )
         ctypes.c_uint32.from_buffer(info, length_offset).value = len(filename)
         ctypes.memmove(ctypes.addressof(info) + name_offset, filename, len(filename))
-        kernel32, _ = windows_api()
-        ok = kernel32.SetFileInformationByHandle(
+        _, ntdll = windows_api()
+        io_status = IoStatusBlock()
+        status = ntdll.NtSetInformationFile(
             ctypes.c_void_p(self._handle),
-            FILE_INFO_CLASS_RENAME,
+            ctypes.byref(io_status),
             ctypes.cast(info, ctypes.c_void_p),
             total_size,
+            FILE_INFO_CLASS_RENAME,
         )
-        if not ok:
-            raise ctypes.WinError(ctypes.get_last_error())
+        if status < 0:
+            raise WindowsNativeFilesystemError(
+                f"Handle-relative no-replace rename failed with NTSTATUS 0x{status & 0xFFFFFFFF:08X}."
+            )
 
     def mark_delete(self) -> None:
         """Delete only the file object represented by this exact HANDLE."""
@@ -401,7 +405,6 @@ class WindowsCreateOnlyAdapter:
 
             stage_name = _STAGE_PREFIX + secrets.token_hex(16)
             staged = WindowsStagedFile.create_relative(parent, stage_name)
-            published = False
             try:
                 staged.write_all(content)
                 staged.flush()
@@ -416,7 +419,6 @@ class WindowsCreateOnlyAdapter:
                         "Staged file read-back does not match the approved content."
                     )
                 staged.publish_no_replace(parent, leaf_name)
-                published = True
                 after_publish_identity, after_publish_size, after_links = staged.inspect()
                 if (
                     after_publish_identity != before_publish_identity

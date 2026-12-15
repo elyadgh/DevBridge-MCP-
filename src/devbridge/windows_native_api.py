@@ -179,6 +179,11 @@ def windows_api():
         ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong,
     ]
     ntdll.NtCreateFile.restype = ctypes.c_long
+    ntdll.NtSetInformationFile.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(IoStatusBlock), ctypes.c_void_p,
+        ctypes.c_ulong, ctypes.c_int,
+    ]
+    ntdll.NtSetInformationFile.restype = ctypes.c_long
     ntdll.NtReadFile.argtypes = [
         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
         ctypes.POINTER(IoStatusBlock), ctypes.c_void_p, ctypes.c_ulong,

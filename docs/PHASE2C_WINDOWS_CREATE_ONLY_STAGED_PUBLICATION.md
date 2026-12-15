@@ -30,9 +30,12 @@ recovery, or power-loss durability guarantees.
 6. Write the approved bytes through that HANDLE, require full forward progress,
    call FlushFileBuffers, inspect the handle-derived file identity/type/size/
    link count, and read the bytes back from the same HANDLE at explicit offsets.
-7. Publish using SetFileInformationByHandle(FileRenameInfo) with the held
-   parent directory HANDLE as RootDirectory and ReplaceIfExists=FALSE.
-   There is no path-based rename fallback.
+7. Publish using NtSetInformationFile(FileRenameInformation) with the held
+   parent directory HANDLE as RootDirectory and ReplaceIfExists=FALSE. The
+   native status is checked directly; there is no path-based rename fallback.
+   The equivalent Win32 SetFileInformationByHandle(FileRenameInfo) call returned
+   ERROR_INVALID_PARAMETER (87) on the Windows CI runner with a non-null
+   RootDirectory, so it is not used for this relative-handle operation.
 8. Recheck metadata on the same HANDLE and reopen the final name relative to the
    same held parent HANDLE. The final name must resolve to the exact same volume
    and file ID, with one link, and no reparse-point or directory attributes.

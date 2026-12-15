@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _ALLOWED_LOG_LEVELS = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
+_ALLOWED_WORKSPACE_OPERATIONS = {"directory.list", "file.read", "file.create"}
+_DEFAULT_WORKSPACE_OPERATIONS = ("directory.list", "file.read")
 
 
 class ConfigurationError(ValueError):
@@ -19,6 +21,7 @@ class WorkspaceSetting:
     name: str
     root: str
     enabled: bool = True
+    operations: tuple[str, ...] = _DEFAULT_WORKSPACE_OPERATIONS
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +72,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
     for name, value in workspaces.items():
         if not isinstance(name, str) or not name.strip() or not isinstance(value, dict):
             raise ConfigurationError("Each workspace must be a named TOML table.")
-        if set(value) - {"root", "enabled"}:
+        if set(value) - {"root", "enabled", "operations"}:
             raise ConfigurationError(f"Workspace '{name}' contains unsupported keys.")
         root = value.get("root")
         enabled = value.get("enabled", True)
@@ -77,7 +80,27 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
             raise ConfigurationError(f"Workspace '{name}' requires a non-empty root path.")
         if not isinstance(enabled, bool):
             raise ConfigurationError(f"Workspace '{name}'.enabled must be boolean.")
-        configured_workspaces.append(WorkspaceSetting(name.strip(), root.strip(), enabled))
+        operations = value.get("operations", list(_DEFAULT_WORKSPACE_OPERATIONS))
+        if (
+            not isinstance(operations, list)
+            or not operations
+            or any(not isinstance(item, str) or not item.strip() for item in operations)
+        ):
+            raise ConfigurationError(
+                f"Workspace '{name}'.operations must be a non-empty array of operation names."
+            )
+        normalized_operations = tuple(item.strip() for item in operations)
+        if len(set(normalized_operations)) != len(normalized_operations):
+            raise ConfigurationError(f"Workspace '{name}'.operations must not contain duplicates.")
+        unsupported_operations = set(normalized_operations) - _ALLOWED_WORKSPACE_OPERATIONS
+        if unsupported_operations:
+            raise ConfigurationError(
+                f"Workspace '{name}' requests unsupported operations: "
+                + ", ".join(sorted(unsupported_operations))
+            )
+        configured_workspaces.append(
+            WorkspaceSetting(name.strip(), root.strip(), enabled, normalized_operations)
+        )
 
     return Settings(
         app_name=app_name.strip(),

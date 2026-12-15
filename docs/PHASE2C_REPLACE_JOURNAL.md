@@ -24,12 +24,16 @@ The journal stores metadata only; it never stores file contents, approval tokens
 
 `PREPARING → STAGED → READY → BACKUP_PRESERVED → PUBLISHED`
 
+Recovery adds the explicit states `STAGE_CLEANUP_PENDING` and `RESTORED`.
+
 - **PREPARING:** intent is durable before the staging object is created. The original identity and old/new digests are already bound.
 - **STAGED:** the stage name is bound to a verified same-volume file HANDLE identity.
 - **READY:** same-HANDLE read-back verified the exact approved new digest and size.
 - **BACKUP_PRESERVED:** the backup HANDLE identity equals the original target identity, and absence of the original target name was confirmed relative to the held parent HANDLE.
 - **PUBLISHED:** the target name was reopened and verified to identify the exact staged object with the approved new digest and size.
-- **CLEANUP_PENDING:** reserved for a separately authorized backup-retention workflow. No cleanup implementation exists.
+- **STAGE_CLEANUP_PENDING:** durable intent recorded before deleting the exact stage HANDLE. It allows recovery to distinguish a stage that remains from one whose deletion completed before a crash.
+- **RESTORED:** the exact original file is back at the target name, and both stage and backup names are confirmed absent.
+- **CLEANUP_PENDING:** reserved for a separately authorized backup-retention workflow. No backup cleanup implementation exists.
 - **ABORTED:** allowed only before backup preservation, with the original identity and old content unchanged. STAGED/READY abort additionally requires external cleanup of the exact stage HANDLE.
 - **RECOVERY_REQUIRED:** a bounded reason is recorded; no automatic recovery is attempted.
 

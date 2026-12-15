@@ -22,6 +22,8 @@ Each file observation includes the exact volume/file identity, link count, repar
 |---|---|---|
 | PREPARING | Original target and old content intact; stage/backup absent | ABORT_NO_STAGE |
 | STAGED / READY | Original intact; exact journalled stage present; backup absent | REMOVE_EXACT_STAGE |
+| BACKUP_PRESERVE_PENDING | Original target intact; exact stage present; backup absent | REMOVE_EXACT_STAGE |
+| BACKUP_PRESERVE_PENDING | Target absent; exact original at backup; exact ready stage present | MARK_BACKUP_PRESERVED |
 | BACKUP_PRESERVED | Exact original backup intact; target absent; exact stage remains | REMOVE_EXACT_STAGE first |
 | BACKUP_PRESERVED | Exact original backup intact; target and stage absent | RESTORE_ORIGINAL_BACKUP |
 | BACKUP_PRESERVED | Original target restored; exact stage remains; backup absent | REMOVE_EXACT_STAGE first |
@@ -40,11 +42,12 @@ The table is intentionally conservative. Missing expected identities, changed pa
 
 - `REMOVE_EXACT_STAGE` means an external executor may consider deleting only the exact stage object through a held HANDLE after separate review.
 - `RESTORE_ORIGINAL_BACKUP` means an external executor may consider renaming only the exact original backup to an absent target name, with explicit recovery authorization and a no-replace operation.
+- `MARK_BACKUP_PRESERVED` is journal reconciliation only after the exact original has already moved to the recorded backup name; it does not rename or rewrite a file.
 - `MARK_PUBLISHED` is journal reconciliation only; it does not rename or rewrite a file.
 - `ABORT_NO_STAGE` is a journal-only abort after the external observer has proved the stage name absent and the original target unchanged.
 - `KEEP_PUBLISHED` and `NO_ACTION` require no filesystem mutation.
 
-No decision consumes the original file-replacement approval. Recovery authorization is a separate policy boundary and must be implemented before an executor exists.
+No decision consumes the original file-replacement approval. Recovery authorization is a separate policy boundary; an approval-bound Windows executor and application service now exist, but MCP exposure remains disabled.
 
 ## Non-goals
 

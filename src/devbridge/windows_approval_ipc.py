@@ -126,6 +126,7 @@ def _wait_for_connection(pipe: Any, process_handle: Any, timeout_ms: int, module
         if result == winerror.ERROR_IO_PENDING:
             wait_result = win32event.WaitForMultipleObjects((event, process_handle), False, max(0, timeout_ms))
             if wait_result in (win32event.WAIT_OBJECT_0 + 1, win32event.WAIT_TIMEOUT):
+                _cancel_and_drain(pipe, event, overlapped, modules)
                 return False
             if wait_result != win32event.WAIT_OBJECT_0:
                 raise ApprovalIPCError("The approval UI connection wait failed.")
@@ -133,6 +134,23 @@ def _wait_for_connection(pipe: Any, process_handle: Any, timeout_ms: int, module
         return True
     finally:
         win32api.CloseHandle(event)
+
+
+def _cancel_and_drain(pipe: Any, event: Any, overlapped: Any, modules: tuple[Any, ...]) -> None:
+    """Cancel this thread's pending pipe I/O and retire its OVERLAPPED before cleanup."""
+    win32file, win32event, win32pipe = modules[4], modules[3], modules[5]
+    try:
+        win32file.CancelIo(pipe)
+    except Exception:
+        pass
+    try:
+        win32event.WaitForSingleObject(event, win32event.INFINITE)
+    except Exception:
+        return
+    try:
+        win32pipe.GetOverlappedResult(pipe, overlapped, False)
+    except Exception:
+        pass
 
 
 def _verify_client_pid(pipe: Any, *, expected_pid: int, modules: tuple[Any, ...]) -> None:
@@ -193,6 +211,7 @@ def _read_one_message(
                 (event, process_handle), False, max(0, timeout_ms)
             )
             if wait_result != win32event.WAIT_OBJECT_0:
+                _cancel_and_drain(pipe, event, overlapped, modules)
                 raise ApprovalIPCError("The approval UI did not complete its response before timeout.")
         elif status not in (0, None):
             raise ApprovalIPCError("The approval UI response returned an invalid I/O status.")
@@ -227,6 +246,7 @@ def _write_ack(
                 (event, process_handle), False, max(0, timeout_ms)
             )
             if wait_result != win32event.WAIT_OBJECT_0:
+                _cancel_and_drain(pipe, event, overlapped, modules)
                 raise ApprovalIPCError("The approval UI did not receive the decision acknowledgement.")
             try:
                 win32pipe.GetOverlappedResult(pipe, overlapped, False)

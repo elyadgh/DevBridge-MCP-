@@ -16,7 +16,7 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 
 ## Phase 1 — Workspace registry and read-only tools
 - [x] Register workspaces through named TOML tables and validate enabled roots.
-- [ ] Establish authenticated local client/session context (not part of this PR; STDIO currently represents one local trust context).
+- [x] Establish a server-generated process-scoped local STDIO request context (this is a local trust boundary, not vendor/client authentication; see `docs/PHASE2C_LOCAL_IDENTITY_AND_WORKSPACE_AUTHORIZATION.md`).
 - [x] Implement workspace-scoped path resolution and reject observed symlink/reparse-point components.
 - [x] Add `list_workspaces`, `list_directory`, and `read_text_file` MCP tools.
 - [x] Enforce a 1 MiB file-read limit, 200-entry directory limit, UTF-8-only text handling, and output bounds.
@@ -53,11 +53,11 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [x] Add a manual Windows desktop smoke-test script that performs no filesystem/process operation.
 - [ ] Run the Tkinter smoke test interactively on a Windows desktop, including close-window rejection and expiry.
 - [ ] Wire the adapter into an internal approval application service; do not register an MCP approval tool.
-- [ ] Add a server-managed client/session identity provider and enforce workspace grants.
+- [x] Add a server-managed process-scoped local identity provider and enforce explicit read-only workspace grants with a default-deny policy. Per-client authentication remains deferred to Phase 4.
 - [ ] Compute resource fingerprints and previews from actual resources in the application layer.
 - [ ] Revalidate the complete authorization and resource binding immediately before any future mutation.
 
-**Current boundary:** The protocol, Windows IPC adapter, Tkinter UI child, and internal `ApprovalService` are present on the draft PR branch. The service is not wired into the MCP server and there is no server-managed identity provider. No file mutation or process-execution tools exist. The MCP server remains read-only. Windows CI results and interactive desktop behavior must be verified before treating the approval boundary as complete.
+**Current boundary:** The protocol, Windows IPC adapter, Tkinter UI child, and internal `ApprovalService` are implemented. A process-scoped local STDIO identity provider and default-deny read-only workspace policy are now integrated with the existing read tools. This is not authenticated vendor identity or multi-client isolation. The approval service is not wired into mutations; no file mutation or process-execution tools exist. The MCP server remains read-only. Windows CI results and interactive desktop behavior must be verified before treating the approval boundary as complete.
 
 ### Phase 2C — Carefully scoped file operations (not implemented)
 - [ ] Add create/edit/move operations with preview/diff and atomic replacement.

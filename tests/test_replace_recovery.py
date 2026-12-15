@@ -517,3 +517,41 @@ def test_cleanup_pending_can_remove_exact_partial_stage_by_identity(tmp_path):
         backup=None,
     )
     assert decision.action is RecoveryAction.REMOVE_EXACT_STAGE
+
+
+def test_stage_cleanup_pending_with_restored_original_reconciles_journal(tmp_path):
+    journal = ReplaceTransactionJournal(tmp_path / "replace.sqlite3")
+    record = journal.create(
+        workspace="project",
+        relative_path="config/settings.txt",
+        stage_name=STAGE_NAME,
+        backup_name=BACKUP_NAME,
+        parent_identity_chain=PARENT,
+        original_identity=ORIGINAL,
+        expected_old_sha256=OLD_HASH,
+        expected_old_size_bytes=len(OLD),
+        expected_new_sha256=NEW_HASH,
+        expected_new_size_bytes=len(NEW),
+    )
+    record = journal.mark_stage_created(record.transaction_id, stage_identity=STAGE)
+    record = journal.mark_ready(
+        record.transaction_id,
+        stage_identity=STAGE,
+        observed_sha256=NEW_HASH,
+        observed_size_bytes=len(NEW),
+    )
+    record = journal.mark_backup_preserved(
+        record.transaction_id,
+        backup_identity=ORIGINAL,
+        observed_old_sha256=OLD_HASH,
+        observed_old_size_bytes=len(OLD),
+        target_absence_confirmed=True,
+    )
+    record = journal.mark_stage_cleanup_pending(record.transaction_id, stage_identity=STAGE)
+    decision = classify(
+        record,
+        target=observation(),
+        stage=None,
+        backup=None,
+    )
+    assert decision.action is RecoveryAction.MARK_RESTORED

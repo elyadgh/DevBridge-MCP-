@@ -32,6 +32,7 @@ class RecoveryAction(StrEnum):
     ABORT_NO_STAGE = "abort_no_stage"
     REMOVE_EXACT_STAGE = "remove_exact_stage"
     MARK_PUBLISHED = "mark_published"
+    MARK_RESTORED = "mark_restored"
     RESTORE_ORIGINAL_BACKUP = "restore_original_backup"
     KEEP_PUBLISHED = "keep_published"
     MANUAL_REVIEW = "manual_review"
@@ -205,18 +206,34 @@ def classify_replace_recovery(
         )
 
     if state is ReplaceState.BACKUP_PRESERVED:
+        if backup is None:
+            if (
+                target_is_original
+                and stage is None
+                and _matches_content(target, record.expected_old_sha256, record.expected_old_size_bytes)
+            ):
+                return RecoveryDecision(
+                    RecoveryAction.MARK_RESTORED,
+                    "The exact original is back at the target name and the backup/stage names are absent; reconcile the journal only.",
+                    record.original_identity, record.stage_identity, record.backup_identity,
+                )
+            return _manual(record, "BACKUP_PRESERVED is missing its backup without a verified restored original.")
         if not backup_is_original:
             return _manual(record, "BACKUP_PRESERVED requires the exact original backup.")
         if not _matches_content(backup, record.expected_old_sha256, record.expected_old_size_bytes):
             return _manual(record, "Preserved backup content differs from the original.")
         if target is None:
-            if stage is not None and not _matches_content(
-                stage, record.expected_new_sha256, record.expected_new_size_bytes
-            ):
-                return _manual(record, "Stage content differs from the approved replacement.")
+            if stage is not None:
+                if not _matches_content(stage, record.expected_new_sha256, record.expected_new_size_bytes):
+                    return _manual(record, "Stage content differs from the approved replacement.")
+                return RecoveryDecision(
+                    RecoveryAction.REMOVE_EXACT_STAGE,
+                    "The original backup is intact; remove only the exact staged replacement before restoring the original.",
+                    record.original_identity, record.stage_identity, record.backup_identity,
+                )
             return RecoveryDecision(
                 RecoveryAction.RESTORE_ORIGINAL_BACKUP,
-                "Target name is absent and the exact original backup is intact; restore only with explicit recovery approval.",
+                "Target and stage names are absent and the exact original backup is intact; restore only with explicit recovery approval.",
                 record.original_identity, record.stage_identity, record.backup_identity,
             )
         if not target_is_stage:
@@ -243,6 +260,20 @@ def classify_replace_recovery(
             "Published target and preserved original backup both match; no filesystem action is required.",
             record.original_identity, record.stage_identity, record.backup_identity,
         )
+
+    if state is ReplaceState.RESTORED:
+        if (
+            target_is_original
+            and stage is None
+            and backup is None
+            and _matches_content(target, record.expected_old_sha256, record.expected_old_size_bytes)
+        ):
+            return RecoveryDecision(
+                RecoveryAction.NO_ACTION,
+                "Original file is restored and all transaction names are absent.",
+                record.original_identity, None, None,
+            )
+        return _manual(record, "RESTORED namespace does not match the verified original-only state.")
 
     if state is ReplaceState.CLEANUP_PENDING:
         return _manual(record, "Backup cleanup is not implemented; preserve all objects for operator review.")

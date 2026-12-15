@@ -174,25 +174,21 @@ def test_replace_service_detects_identical_content_file_identity_swap(tmp_path):
         service.close()
 
 
-def test_replace_service_supports_original_files_larger_than_stage_limit(tmp_path):
+def test_replace_service_rejects_diff_larger_than_trusted_ui_limit(tmp_path):
     old = b"large existing text file\n" * 3000
-    root, identity, _policy, approvals, journal, _fake, service = make_service(tmp_path, old_bytes=old)
+    root, identity, _policy, approvals, journal, fake, service = make_service(tmp_path, old_bytes=old)
     try:
-        prepared = service.prepare_and_request_approval(
-            request_context=identity.context,
-            workspace="project",
-            relative_path=TARGET,
-            content=NEW_TEXT,
-        )
-        result = service.commit_approved(
-            request_context=identity.context,
-            request_id=prepared.request_id,
-        )
-        assert journal.get(result.transaction_id).state is ReplaceState.PUBLISHED
-        assert (root / TARGET).read_bytes() == NEW
-        assert (root / result.backup_relative_path).read_bytes() == old
-        assert result.original_sha256 == hashlib.sha256(old).hexdigest()
-        assert approvals.get_request(prepared.request_id).state is ApprovalState.CONSUMED
+        with pytest.raises(DomainError) as error:
+            service.prepare_and_request_approval(
+                request_context=identity.context,
+                workspace="project",
+                relative_path=TARGET,
+                content=NEW_TEXT,
+            )
+        assert error.value.code is ErrorCode.RESOURCE_LIMIT
+        assert fake.requests == 0
+        assert journal.list_recovery_candidates() == ()
+        assert (root / TARGET).read_bytes() == old
     finally:
         service.close()
 

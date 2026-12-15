@@ -386,7 +386,7 @@ class WindowsCreateRecoveryExecutor:
                 transaction_id,
                 record.state,
                 RecoveryReason.OPERATOR_INTERVENTION,
-                f"Recovery could not complete its handle-relative inspection: {type(exc).__name__}.",
+                f"Recovery inspection failed: {type(exc).__name__}: {str(exc)[:120]}.",
             )
 
     def _observe_both(

@@ -131,7 +131,10 @@ class WindowsStagedFile:
         if sys.platform != "win32":
             raise OSError("Windows staged publication is available only on Windows.")
         parent._ensure_open()
-        _, _, attributes = _relative_object_attributes(parent._handles[-1]._handle, stage_name)
+        # Keep the name buffer and UNICODE_STRING alive until NtCreateFile returns.
+        name_buffer, name, attributes = _relative_object_attributes(
+            parent._handles[-1]._handle, stage_name
+        )
         _, ntdll = windows_api()
         io_status = IoStatusBlock()
         new_handle = ctypes.c_void_p()
@@ -328,7 +331,10 @@ def _verify_published_name(
     expected_identity: WindowsFileIdentity,
 ) -> None:
     """Reopen the published leaf relative to the same parent and compare file IDs."""
-    _, _, attributes = _relative_object_attributes(parent._handles[-1]._handle, leaf_name)
+    # Keep the name buffer and UNICODE_STRING alive until NtCreateFile returns.
+    name_buffer, name, attributes = _relative_object_attributes(
+        parent._handles[-1]._handle, leaf_name
+    )
     _, ntdll = windows_api()
     io_status = IoStatusBlock()
     handle = ctypes.c_void_p()

@@ -66,7 +66,6 @@ class ReadOnlyWorkspaceFiles:
             logger.warning("workspace access decision=error operation=list_directory")
             raise DomainError(ErrorCode.OPERATION_FAILED, "Directory could not be listed.") from exc
 
-
     def _list_directory_windows(
         self, workspace: str, relative_path: str
     ) -> dict[str, object]:

@@ -205,6 +205,41 @@ def classify_replace_recovery(
             record.original_identity, record.stage_identity, None,
         )
 
+    if state is ReplaceState.STAGE_CLEANUP_PENDING:
+        if stage is not None and not _matches_content(
+            stage, record.expected_new_sha256, record.expected_new_size_bytes
+        ):
+            return _manual(record, "Cleanup-pending stage content differs from the approved replacement.")
+        if target_is_original and backup is None:
+            if not _matches_content(target, record.expected_old_sha256, record.expected_old_size_bytes):
+                return _manual(record, "Original target content differs during stage cleanup recovery.")
+            if stage is not None:
+                return RecoveryDecision(
+                    RecoveryAction.REMOVE_EXACT_STAGE,
+                    "The original target is intact; remove only the exact cleanup-pending stage.",
+                    record.original_identity, record.stage_identity, None,
+                )
+            return RecoveryDecision(
+                RecoveryAction.ABORT_NO_STAGE,
+                "The original target is intact and the cleanup-pending stage is already absent.",
+                record.original_identity, record.stage_identity, None,
+            )
+        if target is None and backup_is_original:
+            if not _matches_content(backup, record.expected_old_sha256, record.expected_old_size_bytes):
+                return _manual(record, "Original backup content differs during stage cleanup recovery.")
+            if stage is not None:
+                return RecoveryDecision(
+                    RecoveryAction.REMOVE_EXACT_STAGE,
+                    "The original backup is intact; remove only the exact cleanup-pending stage before restoring.",
+                    record.original_identity, record.stage_identity, record.backup_identity,
+                )
+            return RecoveryDecision(
+                RecoveryAction.RESTORE_ORIGINAL_BACKUP,
+                "The stage is absent and the exact original backup is intact; restore with explicit approval.",
+                record.original_identity, None, record.backup_identity,
+            )
+        return _manual(record, "Cleanup-pending namespace does not match either safe pre-backup or backup-preserved state.")
+
     if state is ReplaceState.BACKUP_PRESERVED:
         if backup is None:
             if (

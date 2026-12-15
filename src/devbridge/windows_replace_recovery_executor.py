@@ -294,29 +294,31 @@ class WindowsReplaceRecoveryExecutor:
                     "Stage name remains after exact-HANDLE cleanup; manual review is required."
                 )
 
-            if record.backup_identity is None:
-                if (
-                    after.target is None
-                    or after.target.identity != record.original_identity
-                    or after.backup is not None
-                    or after.target.content_sha256 != record.expected_old_sha256
-                    or after.target.content_size_bytes != record.expected_old_size_bytes
-                ):
-                    journal.mark_recovery_required(
+            if (
+                after.target is not None
+                and after.target.identity == record.original_identity
+                and after.target.content_sha256 == record.expected_old_sha256
+                and after.target.content_size_bytes == record.expected_old_size_bytes
+                and after.backup is None
+            ):
+                if record.backup_identity is None:
+                    updated = journal.mark_aborted(
                         record.transaction_id,
-                        reason=ReplaceReason.ORIGINAL_IDENTITY_CHANGED,
+                        original_identity=after.target.identity,
+                        observed_old_sha256=after.target.content_sha256,
+                        observed_old_size_bytes=after.target.content_size_bytes,
+                        stage_cleanup_identity=record.stage_identity,
+                        stage_absence_confirmed=True,
                     )
-                    raise WindowsReplaceRecoveryExecutionError(
-                        "Original target changed during stage cleanup; journal is quarantined."
+                else:
+                    updated = journal.mark_restored(
+                        record.transaction_id,
+                        restored_target_identity=after.target.identity,
+                        observed_old_sha256=after.target.content_sha256,
+                        observed_old_size_bytes=after.target.content_size_bytes,
+                        backup_absence_confirmed=True,
+                        stage_absence_confirmed=True,
                     )
-                updated = journal.mark_aborted(
-                    record.transaction_id,
-                    original_identity=after.target.identity,
-                    observed_old_sha256=after.target.content_sha256,
-                    observed_old_size_bytes=after.target.content_size_bytes,
-                    stage_cleanup_identity=record.stage_identity,
-                    stage_absence_confirmed=True,
-                )
                 return WindowsReplaceRecoveryOutcome(
                     record.transaction_id, decision.action, updated.state, decision.reason
                 )

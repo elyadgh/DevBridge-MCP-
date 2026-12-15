@@ -1,17 +1,17 @@
 """Internal application service coordinating approval persistence and trusted UI.
 
 This module is deliberately not imported by the MCP server. ApprovalContext must be
-constructed by a future server-managed identity provider, never from model arguments.
+constructed from server-owned identity, never from model arguments.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 from devbridge.approvals import ApprovalRecord, ApprovalState, ApprovalStore
-from devbridge.windows_approval_ipc import (
-    ApprovalPresentation,
-    request_trusted_approval,
-)
+from devbridge.file_preview import PreparedFileOperation
+from devbridge.identity import LocalIdentityProvider, RequestContext
+from devbridge.windows_approval_ipc import ApprovalPresentation, request_trusted_approval
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +36,21 @@ class ApprovalContext:
             ):
                 raise ValueError(f"Approval context {name} is invalid.")
 
+    @classmethod
+    def from_local_request(
+        cls,
+        identity_provider: LocalIdentityProvider,
+        request_context: RequestContext,
+        workspace: str,
+    ) -> ApprovalContext:
+        """Resolve approval identity only from the active server-owned STDIO context."""
+        identity_provider.require_active(request_context)
+        return cls(
+            client_id=request_context.principal_id,
+            session_id=request_context.session_id,
+            workspace=workspace,
+        )
+
 
 class ApprovalServiceError(RuntimeError):
     """The approval adapter returned a result outside the expected request boundary."""
@@ -44,13 +59,40 @@ class ApprovalServiceError(RuntimeError):
 class ApprovalService:
     """Create a bound pending record and obtain a trusted local decision.
 
-    This is an internal service seam only. It does not authenticate the context itself,
-    compute resource fingerprints, generate previews, or authorize/perform mutations.
-    Those responsibilities belong to future application services and adapters.
+    This internal service does not perform mutations. The caller must authorize the
+    workspace before requesting approval and must revalidate policy/resource state
+    again immediately before any future commit operation.
     """
 
     def __init__(self, store: ApprovalStore) -> None:
         self._store = store
+
+    def request_prepared(
+        self,
+        *,
+        context: ApprovalContext,
+        prepared: PreparedFileOperation,
+        ttl_seconds: int = 120,
+    ) -> ApprovalRecord:
+        """Bind only server-generated preview material to the persisted approval."""
+        if not isinstance(prepared, PreparedFileOperation):
+            raise TypeError("prepared must be a server-generated PreparedFileOperation.")
+        if prepared.workspace != context.workspace:
+            raise ApprovalServiceError("Prepared operation workspace does not match the trusted context.")
+        presentation = ApprovalPresentation(
+            target=prepared.presentation_target,
+            effect=prepared.presentation_effect,
+            preview=prepared.presentation_preview,
+            impact=prepared.presentation_impact,
+        )
+        return self.request(
+            context=context,
+            operation=prepared.operation,
+            arguments=prepared.approval_arguments(),
+            resource_fingerprint=prepared.resource_fingerprint,
+            presentation=presentation,
+            ttl_seconds=ttl_seconds,
+        )
 
     def request(
         self,

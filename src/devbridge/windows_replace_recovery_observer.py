@@ -43,9 +43,6 @@ from devbridge.windows_native_api import (
 from devbridge.windows_native_fs_create import DELETE, _relative_object_attributes
 from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
 
-STATUS_OBJECT_PATH_NOT_FOUND = ctypes.c_long(0xC000003A).value
-
-
 class WindowsReplaceObservationError(RuntimeError):
     """The replacement namespace could not be observed completely and safely."""
 
@@ -156,6 +153,9 @@ def _open_relative_optional(
     if status == STATUS_OBJECT_NAME_NOT_FOUND:
         return None, status
     if status < 0 or not handle.value:
+        if handle.value:
+            kernel32, _ = windows_api()
+            kernel32.CloseHandle(handle)
         return None, status
     return int(handle.value), status
 
@@ -323,7 +323,7 @@ def observe_replace_namespace(
             stage_file=opened["stage"],
             backup_file=opened["backup"],
         )
-    except BaseException as exc:
+    except Exception as exc:
         for item in (opened["backup"], opened["stage"], opened["target"]):
             if item is not None:
                 try:

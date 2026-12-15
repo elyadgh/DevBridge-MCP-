@@ -16,45 +16,68 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 
 ## Phase 1 — Workspace registry and read-only tools
 - [x] Register workspaces through named TOML tables and validate enabled roots.
-- [x] Establish a server-generated process-scoped local STDIO request context (this is a local trust boundary, not vendor/client authentication; see \`docs/PHASE2C_LOCAL_IDENTITY_AND_WORKSPACE_AUTHORIZATION.md\`).
+- [x] Establish a server-generated process-scoped local STDIO request context (this is a local trust boundary, not vendor/client authentication; see `docs/PHASE2C_LOCAL_IDENTITY_AND_WORKSPACE_AUTHORIZATION.md`).
 - [x] Implement workspace-scoped path resolution and reject observed symlink/reparse-point components.
-- [x] Add \`list_workspaces\`, \`list_directory\`, and \`read_text_file\` MCP tools.
+- [x] Add `list_workspaces`, `list_directory`, and `read_text_file` MCP tools.
 - [x] Enforce a 1 MiB file-read limit, 200-entry directory limit, UTF-8-only text handling, and output bounds.
-- [ ] Replace portable Windows path traversal with the native held-handle resolver before treating the local read boundary as hardened.
+- [x] Reject traversal, absolute paths, alternate separators, UNC roots, Windows alternate data streams, and ambiguous trailing-dot/space components.
+- [ ] Wire the isolated native held-handle resolver into the Windows read-only MCP path after leaf-file and race validation.
 - [x] Audit allow/deny decisions without logging file contents or user-supplied path strings.
+- [ ] Validate CI on Linux and Windows and review Windows junction/reparse behavior.
 
-**Security limitation:** The existing portable implementation remains the MCP read path. The native resolver is an isolated Windows-only read-only component and is not wired into the server yet.
+**Scope boundary:** No file mutation, approval workflow, process execution, Git command execution, remote HTTP listener, or Cloudflare integration is included. Workspace registration is configuration-backed; no UI for adding roots exists yet.
+
+**Security limitation:** The portable implementation performs component checks, uses no-follow flags where available, and verifies opened file identity. It cannot guarantee race-free, handle-relative traversal on every Windows filesystem. Treat this as a read-only development milestone, not a fully hardened boundary against a hostile local process. See SECURITY.md.
 
 ## Phase 2 — Approval and safe file mutations
 
-### Phase 2A — Persistent approval foundation
+### Phase 2A — Persistent approval foundation (this PR)
 - [x] Define pending/approved/rejected/expired/consumed states plus invalidated terminal state.
 - [x] Persist approval records and lifecycle audit events in SQLite transactions.
 - [x] Bind requests to client, session, workspace, operation, canonical arguments, and resource fingerprint.
 - [x] Enforce short TTL and atomic single-use consumption.
 - [x] Expire all pending/approved records on process restart; fail closed on corrupt/unavailable storage.
+- [x] Add negative tests for replay, expiry, changed arguments/resource fingerprint, cross-session/client, and restart.
 - [x] Keep approval decision methods out of the MCP tool surface.
 
+**Scope boundary:** No trusted UI, authenticated approval IPC, mutation tools, preview/diff, process execution, or multi-client identity provider is included. The internal decision method is only an integration seam and is not itself a trusted-user boundary.
+
 ### Phase 2B — Trusted approval surface and mutation preview
-- [x] Implement the versioned HMAC decision protocol and Windows named-pipe adapter.
-- [x] Implement the Tkinter approval UI and internal ApprovalService.
-- [x] Add process-scoped local identity and default-deny read-only workspace grants.
-- [x] Add bounded create/replace previews, resource fingerprints and pre-commit authorization validation.
-- [ ] Run the trusted approval UI smoke test interactively on a Windows desktop.
+- [x] Define the Windows-first trusted UI/IPC threat model and protocol boundary in `docs/PHASE2B_TRUSTED_APPROVAL_UI.md`.
+- [x] Implement the platform-independent versioned HMAC decision protocol and strict frame validation.
+- [x] Add a Windows-first named-pipe adapter with explicit current-user/SYSTEM DACL, one instance, message mode, remote-client rejection flag, launched-child PID check, and impersonated SID check.
+- [x] Add a separate Tkinter child UI with explicit Approve/Reject controls, expiry countdown, plain-text operation details, and close-window rejection behavior.
+- [x] Add an internal `ApprovalService` that persists exact request bindings and invokes the trusted UI adapter.
+- [x] Add Windows-only real named-pipe integration tests for DACL, PID, and SID checks.
+- [x] Complete Windows and Ubuntu CI for the current implementation branch (Ubuntu: 79 passed, 3 Windows-only skips; Windows: 82 passed).
+- [x] Add a manual Windows desktop smoke-test script that performs no filesystem/process operation.
+- [ ] Run the Tkinter smoke test interactively on a Windows desktop, including close-window rejection and expiry.
+- [x] Wire the trusted UI adapter through the internal `ApprovalService`; do not register an MCP approval tool.
+- [x] Add a server-managed process-scoped local identity provider and enforce explicit read-only workspace grants with a default-deny policy. Per-client authentication remains deferred to Phase 4.
+- [x] Compute bounded create/replace previews and resource fingerprints from actual workspace resources in the application layer (preview-only; no writes).
+- [x] Add a platform-independent pre-commit gate that revalidates identity, workspace authorization, policy version, and resource fingerprint, then consumes the exact approval. This is not race-free filesystem commit protection.
 
-### Phase 2C — Windows native-handle filesystem boundary
+**Current boundary:** The protocol, Windows IPC adapter, Tkinter UI child, internal `ApprovalService`, process-scoped local STDIO identity, default-deny read-only workspace policy, and read-only preview/fingerprint services are implemented. Prepared create/replace previews can be bound to an approval record, but no mutation is executed and no new MCP tool is registered. This is not authenticated vendor identity or multi-client isolation. Fingerprints detect observed state changes but do not eliminate TOCTOU races at a future commit boundary. The interactive Windows desktop smoke test remains outstanding.
 
-- [x] Add isolated one-component native directory-open spike (PR #13).
-- [x] Add a read-only workspace-root resolver that walks from the local drive root using held directory handles and rejects non-fixed/non-NTFS volumes (resolver increment).
-- [ ] Add handle-relative leaf-file opening and inspect type, reparse attributes, link count, size and identity from the same handle.
-- [ ] Add adversarial tests for root/ancestor rename, replacement and reparse-point swaps.
-- [ ] Prove hard-link rejection for regular-file leaves.
+### Phase 2C — Windows native-handle spike in progress; mutations remain disabled
+
+- [x] Add commit-time authorization/policy/resource revalidation and exact approval consumption (PR #11).
+- [x] Add read-only resource fingerprinting and bounded create/replace preview generation; bind prepared material into the internal approval service.
+- [x] Document the Windows handle-relative filesystem adapter design and security gates (PR #12).
+- [x] Add an isolated, read-only Windows native API spike for one-component relative directory opens, handle-derived file IDs, reparse rejection and deterministic handle closure.
+- [ ] Validate the native spike in Windows CI and inspect actual Windows results; Linux CI cannot validate Windows API behavior.
+- [x] Add a read-only held-handle workspace-root component walker and fixed-NTFS profile gate (PR #14; isolated, not wired into MCP).
+- [ ] Add handle-relative leaf-file opening and regular-file hard-link checks.
+- [ ] Prove adversarial race behavior for parent substitution and reparse swaps.
+- [ ] Resolve and test the exact replacement-target pinning strategy (including sharing/oplock behavior); if not proven, keep replace disabled.
 - [ ] Validate create-only exclusive staging/publication and process-crash recovery.
-- [ ] Resolve replacement-target pinning/oplock semantics; if not proven, keep replace disabled.
+- [ ] Add recovery/backup behavior and crash-interruption tests with precisely scoped durability claims.
 - [ ] Run the trusted approval UI smoke test on an interactive Windows desktop.
-- [ ] Keep every mutation tool disabled until all applicable security gates pass.
+- [ ] Keep all mutation tools disabled until every relevant security gate passes.
 
-**Current boundary:** The new resolver remains isolated from MCP and approval services. It is read-only and cannot create, replace, move or delete files. Volume profile inspection is path-based before root open; the subsequently held chain is checked for consistent volume identity. Adversarial race coverage and leaf-file/hard-link validation remain incomplete.
+**Current boundary:** The prototype is isolated from the MCP server and is read-only. It does not create, replace, move or delete files. It opens the configured root using CreateFileW and opens one child component at a time relative to a held directory handle using NtCreateFile. It omits FILE_DIRECTORY_FILE when FILE_OPEN_REPARSE_POINT is used, then checks the returned handle for reparse-point attributes and directory type. The isolated resolver now walks configured workspace-root ancestors from the drive root and gates local fixed NTFS volumes, but it is not wired into MCP. Leaf-file opening, hard-link checks, adversarial race tests and all mutation/recovery work remain outstanding. See `docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md`.
+
+Acceptance: AI cannot approve its own request; replayed, expired, altered, cross-session, or stale approvals are rejected; mutations require valid trusted-user approval; the filesystem commit must be anchored to held directory/object handles; interrupted writes do not silently corrupt files; unsupported semantics fail closed.
 
 ## Phase 3 — Controlled process and Git tools
 - [ ] Implement process manager behind platform adapter.
@@ -64,6 +87,9 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [ ] Add process-tree termination.
 - [ ] Add read-only Git status, diff, and branch inspection.
 - [ ] Add separately approved Git mutations only if needed.
+- [ ] Treat test commands as approved process executions.
+
+Acceptance: no unrestricted shell tool; approval shows executable, arguments, and working directory; timeouts/output limits enforced; operations audited.
 
 ## Phase 4 — Multi-client and session isolation
 - [ ] Define server-managed client identities.
@@ -73,12 +99,17 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [ ] Add concurrency and per-client resource limits.
 - [ ] Test two or more independent clients.
 
+Acceptance: clients cannot impersonate each other or read each other's sessions; revocation invalidates access and pending approvals; permissions enforced in shared services.
+
 ## Phase 5 — Remote Streamable HTTP
 - [ ] Add HTTP transport adapter reusing application services.
 - [ ] Select MCP authentication supported by intended hosts.
 - [ ] Bind listener to loopback only.
 - [ ] Add request/rate limits and safe proxy handling.
 - [ ] Test authentication, isolation, expiry, and revocation.
+- [ ] Document only verified client/auth combinations.
+
+Acceptance: local STDIO unchanged; remote requests pass the same authorization and approval checks; no public interface binding; unsupported combinations documented.
 
 ## Phase 6 — Cloudflare Tunnel
 - [ ] Document Tunnel to loopback gateway.
@@ -86,6 +117,9 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [ ] Verify TLS and identity handling end to end.
 - [ ] Ensure router inbound port forwarding is unnecessary.
 - [ ] Test tunnel loss, restart, and credential revocation.
+- [ ] Document monitoring and recovery.
+
+Acceptance: gateway reachable only through intended tunnel/proxy; MCP auth independently enforced; tunnel failure does not weaken local authorization; no secrets committed.
 
 ## Phase 7 — Hardening and Linux readiness
 - [ ] Complete SECURITY.md checklist.
@@ -95,6 +129,20 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - [ ] Implement Linux platform adapter when ready.
 - [ ] Run cross-platform tests.
 - [ ] Add packaging and installation documentation.
+
+Acceptance: security tests pass; backup/restore tested; OS-specific code isolated; Linux support claimed only after runtime and CI validation.
+
+## Milestones
+| Milestone | Deliverable |
+|---|---|
+| M0 | Reproducible Python project and minimal STDIO server |
+| M1 | Workspace registry and bounded read-only file access |
+| M2 | Human approval and safe file mutation |
+| M3 | Controlled process execution and Git inspection |
+| M4 | Multi-client/session isolation |
+| M5 | Remote HTTP transport |
+| M6 | Cloudflare Tunnel deployment |
+| M7 | Security hardening and Linux readiness |
 
 ## Engineering workflow
 1. Define behavior and threat implications.
@@ -114,3 +162,13 @@ Build and validate a secure local-only MVP before remote access. Each phase need
 - Never claim tests passed unless actually run.
 - Keep changes focused and summarize changes with test evidence.
 - Ask before destructive repository operations or scope changes.
+
+
+### PR #14 — Read-only workspace-root handle resolver (open draft)
+
+- Starts at the local drive root and opens every configured root component relative to the previous held directory handle.
+- Retains the full handle chain and verifies volume-serial consistency.
+- Requires a local fixed NTFS drive profile; rejects UNC/device, drive-relative, forward-slash, empty, traversal, ADS, reserved-name and reparse-point paths.
+- Remains isolated from MCP and approval services; no leaf-file opens or mutations.
+- Volume profile inspection is path-based before root-handle acquisition; adversarial rename/reparse-swap tests remain outstanding.
+- Windows approval UI manual smoke test remains outstanding.

@@ -17,7 +17,7 @@ from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
     ("path", "parents", "leaf"),
     [
         ("file.txt", (), "file.txt"),
-        (r"nested\deep\file.txt", ("nested", "deep"), "file.txt"),
+        (r"nested\\deep\\file.txt", ("nested", "deep"), "file.txt"),
     ],
 )
 def test_parses_relative_file_path(path, parents, leaf):
@@ -28,12 +28,12 @@ def test_parses_relative_file_path(path, parents, leaf):
     "path",
     [
         "",
-        r"\rooted.txt",
+        r"\\rooted.txt",
         "/rooted.txt",
         r"nested//file.txt",
-        r"nested\",
-        r"nested\..\file.txt",
-        r"nested\file.txt:stream",
+        "nested" + chr(92),
+        r"nested\\..\\file.txt",
+        r"nested\\file.txt:stream",
         "nested/file.txt",
     ],
 )
@@ -50,7 +50,7 @@ def test_opens_nested_regular_file_by_held_parent_handles(tmp_path):
     target.write_text("hello", encoding="utf-8")
 
     with WindowsDirectoryChain.open_workspace_root(tmp_path) as chain:
-        with open_workspace_file(chain, r"one\two\sample.txt") as opened:
+        with open_workspace_file(chain, r"one\\two\\sample.txt") as opened:
             assert opened.info.size == 5
             assert opened.info.link_count == 1
             assert len(opened.info.identity.file_id) == 16

@@ -15,6 +15,7 @@ from devbridge.authorization import WorkspaceOperation, WorkspacePolicy
 from devbridge.errors import DomainError, ErrorCode
 from devbridge.identity import LocalIdentityProvider, RequestContext
 from devbridge.workspaces import WorkspaceRegistry
+from devbridge.windows_native_api import validate_component
 
 MAX_TEXT_FILE_BYTES = 1024 * 1024
 MAX_TEXT_OUTPUT_CHARS = 1_200_000
@@ -40,10 +41,11 @@ def _canonical_parts(relative_path: str) -> tuple[str, ...]:
     parts = tuple(relative_path.split("/"))
     if any(not part or part in {".", ".."} for part in parts):
         raise DomainError(ErrorCode.PERMISSION_DENIED, "Path traversal and empty components are forbidden.")
-    if any(":" in part or part.endswith((".", " ")) for part in parts):
-        raise DomainError(ErrorCode.PERMISSION_DENIED, "Alternate streams and ambiguous path names are forbidden.")
-    if any(any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in part) for part in parts):
-        raise DomainError(ErrorCode.INVALID_ARGUMENT, "Control characters are forbidden in path components.")
+    try:
+        for part in parts:
+            validate_component(part)
+    except ValueError as exc:
+        raise DomainError(ErrorCode.INVALID_ARGUMENT, "Path contains an unsupported Windows-compatible component.") from exc
     return parts
 
 
@@ -72,7 +74,12 @@ class PortableWorkspaceByteReader:
         current = root
         try:
             root_info = root.lstat()
-            if not stat.S_ISDIR(root_info.st_mode) or stat.S_ISLNK(root_info.st_mode):
+            root_attrs = getattr(root_info, "st_file_attributes", 0)
+            if (
+                not stat.S_ISDIR(root_info.st_mode)
+                or stat.S_ISLNK(root_info.st_mode)
+                or root_attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+            ):
                 raise DomainError(ErrorCode.PERMISSION_DENIED, "Workspace root is not a safe directory.")
             for component in parts[:-1]:
                 current = current / component
@@ -142,6 +149,10 @@ class PortableWorkspaceByteReader:
             if _stat_signature(opened) != _stat_signature(after) or _stat_signature(after) != _stat_signature(final_path):
                 raise DomainError(ErrorCode.RESOURCE_CONFLICT, "File changed during the read; content was discarded.")
             return raw
+        except DomainError:
+            raise
+        except OSError as exc:
+            raise DomainError(ErrorCode.OPERATION_FAILED, "File changed or became unavailable during the read.") from exc
         finally:
             os.close(descriptor)
 
@@ -183,11 +194,7 @@ class WindowsHandleByteReader:
                             ErrorCode.RESOURCE_CONFLICT,
                             "The held file returned a short read; content was discarded.",
                         )
-                    if opened.info.size != expected_size:
-                        raise DomainError(
-                            ErrorCode.RESOURCE_CONFLICT,
-                            "File size changed during the read; content was discarded.",
-                        )
+                    opened.verify_unchanged()
                     return raw
         except DomainError:
             raise
@@ -226,6 +233,7 @@ class WorkspaceTextReadService:
         relative_path: str,
     ) -> dict[str, object]:
         # Authorization precedes registry lookup and all filesystem operations.
+        self._identity.require_active(context)
         self._policy.authorize(context, workspace_name, WorkspaceOperation.FILE_READ)
         workspace = self._registry.get(workspace_name)
         raw = self._reader.read_bytes(workspace.root, relative_path)

@@ -50,11 +50,12 @@ def make_record(tmp_path, state: ReplaceState):
     if state in (
         ReplaceState.STAGED, ReplaceState.READY, ReplaceState.BACKUP_PRESERVED,
         ReplaceState.PUBLISHED, ReplaceState.CLEANUP_PENDING, ReplaceState.RECOVERY_REQUIRED,
+        ReplaceState.STAGE_CLEANUP_PENDING, ReplaceState.RESTORED,
     ):
         record = journal.mark_stage_created(record.transaction_id, stage_identity=STAGE)
     if state in (
         ReplaceState.READY, ReplaceState.BACKUP_PRESERVED, ReplaceState.PUBLISHED,
-        ReplaceState.CLEANUP_PENDING,
+        ReplaceState.CLEANUP_PENDING, ReplaceState.STAGE_CLEANUP_PENDING, ReplaceState.RESTORED,
     ):
         record = journal.mark_ready(
             record.transaction_id,
@@ -71,6 +72,31 @@ def make_record(tmp_path, state: ReplaceState):
             observed_old_sha256=OLD_HASH,
             observed_old_size_bytes=len(OLD),
             target_absence_confirmed=True,
+        )
+    if state is ReplaceState.STAGE_CLEANUP_PENDING:
+        record = journal.mark_stage_cleanup_pending(
+            record.transaction_id,
+            stage_identity=STAGE,
+        )
+    if state is ReplaceState.RESTORED:
+        record = journal.mark_backup_preserved(
+            record.transaction_id,
+            backup_identity=ORIGINAL,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
+            target_absence_confirmed=True,
+        )
+        record = journal.mark_stage_cleanup_pending(
+            record.transaction_id,
+            stage_identity=STAGE,
+        )
+        record = journal.mark_restored(
+            record.transaction_id,
+            restored_target_identity=ORIGINAL,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
+            backup_absence_confirmed=True,
+            stage_absence_confirmed=True,
         )
     if state is ReplaceState.PUBLISHED:
         record = journal.mark_published(

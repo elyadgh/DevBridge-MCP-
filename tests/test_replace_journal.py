@@ -68,6 +68,8 @@ def backup_record(journal):
     return journal.mark_backup_preserved(
         record.transaction_id,
         backup_identity=ORIGINAL,
+        observed_old_sha256=OLD_HASH,
+        observed_old_size_bytes=len(OLD),
         target_absence_confirmed=True,
     )
 
@@ -141,12 +143,16 @@ def test_backup_must_be_exact_original_identity_and_absence_confirmed(tmp_path):
         journal.mark_backup_preserved(
             record.transaction_id,
             backup_identity=STAGE,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
             target_absence_confirmed=True,
         )
     with pytest.raises(ValueError, match="Target absence"):
         journal.mark_backup_preserved(
             record.transaction_id,
             backup_identity=ORIGINAL,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
             target_absence_confirmed=False,
         )
     assert journal.get(record.transaction_id).state is ReplaceState.READY
@@ -239,6 +245,8 @@ def test_abort_is_not_allowed_after_original_backup_was_moved(tmp_path):
         journal.mark_aborted(
             record.transaction_id,
             original_identity=ORIGINAL,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
             observed_old_sha256=OLD_HASH,
             observed_old_size_bytes=len(OLD),
             stage_cleanup_identity=STAGE,
@@ -361,3 +369,32 @@ def test_stage_name_cannot_equal_target_name_case_insensitively(tmp_path):
             expected_new_sha256=NEW_HASH,
             expected_new_size_bytes=len(NEW),
         )
+
+
+def test_backup_content_must_match_original_digest_and_size(tmp_path):
+    journal = make_journal(tmp_path)
+    record = ready_record(journal)
+    with pytest.raises(ReplaceJournalConflict, match="backup content"):
+        journal.mark_backup_preserved(
+            record.transaction_id,
+            backup_identity=ORIGINAL,
+            observed_old_sha256="0" * 64,
+            observed_old_size_bytes=len(OLD),
+            target_absence_confirmed=True,
+        )
+    assert journal.get(record.transaction_id).state is ReplaceState.READY
+
+
+def test_stage_cleanup_requires_explicit_absence_confirmation(tmp_path):
+    journal = make_journal(tmp_path)
+    record = stage_record(journal)
+    with pytest.raises(ValueError, match="Stage absence"):
+        journal.mark_aborted(
+            record.transaction_id,
+            original_identity=ORIGINAL,
+            observed_old_sha256=OLD_HASH,
+            observed_old_size_bytes=len(OLD),
+            stage_cleanup_identity=STAGE,
+            stage_absence_confirmed=False,
+        )
+    assert journal.get(record.transaction_id).state is ReplaceState.STAGED

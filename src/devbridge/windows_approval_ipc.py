@@ -339,7 +339,10 @@ def request_trusted_approval(
         remaining = min(float(timeout_seconds), max(0.0, record.expires_at - time.time()))
         connected = _wait_for_connection(pipe, process_handle, int(remaining * 1000), modules)
         if not connected:
-            if process.poll() is None:
+            child_exit_code = process.poll()
+            if child_exit_code is not None and child_exit_code != 0:
+                raise ApprovalIPCError("The approval UI child process failed before a decision was received.")
+            if child_exit_code is None:
                 process.terminate()
             if time.time() >= record.expires_at:
                 return store.get_request(record.request_id)

@@ -27,7 +27,7 @@ PREPARING → STAGED → READY → PUBLISHED
 
 انتقال به ABORTED یا RECOVERY_REQUIRED فقط با شرط‌های مشخص مجاز است.
 هر تغییر وضعیت و رویداد audit در یک تراکنش SQLite ثبت می‌شوند. از
-BEGIN IMMEDIATE و synchronous=FULL و نسخهٔ schema استفاده شده است.
+BEGIN IMMEDIATE و synchronous=FULL و نسخهٔ schema استفاده شده است. شمارهٔ volume در ویندوز به‌صورت متن hexadecimal شانزده‌رقمی با پیشوند ذخیره می‌شود تا محدودهٔ کامل unsigned 64-bit در SQLite که INTEGER آن signed است حفظ شود؛ مقادیر قدیمی signed نیز قابل‌خواندن باقی می‌مانند.
 
 ## محدودیت‌ها و داده‌های ذخیره‌شده
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-Experimental only. This spike is not connected to MCP tools, workspace grants, approval consumption, transaction journals, recovery, or production services. It does not enable `file.replace`.
+Historical prototype only. This spike is superseded by `PHASE2C_WINDOWS_JOURNALLED_REPLACE_ADAPTER.md`, which adds the journalled adapter and separate recovery path. This original spike remains disconnected from MCP and does not enable `file.replace`.
 
 ## Protocol under test
 

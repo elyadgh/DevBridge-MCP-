@@ -63,7 +63,8 @@ def parse_file_names_information(data: bytes) -> list[str]:
             raise WindowsNativeFilesystemError("Filename extends beyond the directory result buffer.")
         try:
             name = data[offset + 12 : record_end].decode("utf-16-le", errors="strict")
-            validate_component(name)
+            if name not in {".", ".."}:
+                validate_component(name)
         except (UnicodeDecodeError, ValueError) as exc:
             raise WindowsNativeFilesystemError("Invalid filename in native directory result.") from exc
         if name not in {".", ".."}:

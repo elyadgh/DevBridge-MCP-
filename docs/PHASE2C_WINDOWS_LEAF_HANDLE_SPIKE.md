@@ -72,3 +72,12 @@ Policy enforced by the method:
 This share-mode policy improves consistency for ordinary Win32 file opens but is not a snapshot guarantee. It does not prove immutability against every pre-existing mapped section, filesystem filter, kernel component, or storage fault. The API returns bytes only; strict UTF-8 decoding belongs in a higher application layer and is not wired to MCP.
 
 PR #17 CI completed successfully: Windows / Python 3.12 reported 196 passed; Ubuntu reported 168 passed and 28 Windows-only skips. The Windows run validates the native `NtReadFile` call and ordinary sharing behavior on the hosted runner; Linux validates portable parsing only. This is not a manual desktop test or a universal snapshot guarantee. No content-read MCP tool, approval integration, or mutation is added.
+
+
+## Shared native API and ABI validation
+
+The native ctypes declarations now live in `devbridge.windows_native_api`. It owns the shared structure definitions, native function signatures, volume API signatures, handle-information queries, file-identity conversion, NTSTATUS constants, and Windows path-component validation. The directory resolver and leaf reader consume these named declarations rather than importing private ctypes structures from another module.
+
+Before loading the native APIs, the module checks the expected sizes of `UNICODE_STRING`, `OBJECT_ATTRIBUTES`, `IO_STATUS_BLOCK`, `FILE_ATTRIBUTE_TAG_INFO`, `FILE_STANDARD_INFO`, and `FILE_ID_INFO` for 32-bit or 64-bit Windows. A mismatch fails closed. This check is an ABI sanity guard, not proof that every Windows version/filesystem behavior is supported.
+
+PR #18 is an internal refactor only. No MCP integration, UTF-8 decoding, approval integration, or mutation is added.

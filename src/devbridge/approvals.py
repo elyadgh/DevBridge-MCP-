@@ -1,0 +1,485 @@
+"""Persistent, single-use approval state machine.
+
+This module is deliberately not registered as an MCP tool. The decision method is an
+internal seam for a future trusted local UI; it must never be called from AI-controlled
+tool arguments or an MCP request.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import secrets
+import sqlite3
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from typing import Callable, Iterator
+
+
+MAX_ARGUMENT_BYTES = 64 * 1024
+MIN_TTL_SECONDS = 1
+MAX_TTL_SECONDS = 600
+
+
+class ApprovalStoreError(RuntimeError):
+    """Persistence is unavailable or corrupt; callers must fail closed."""
+
+
+class ApprovalConflict(RuntimeError):
+    """The approval is missing, stale, expired, replayed, or incorrectly bound."""
+
+
+class ApprovalState(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+    CONSUMED = "consumed"
+    INVALIDATED = "invalidated"
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalRecord:
+    request_id: str
+    state: ApprovalState
+    client_id: str
+    session_id: str
+    workspace: str
+    operation: str
+    arguments: dict[str, object]
+    resource_fingerprint: str
+    created_at: float
+    expires_at: float
+    decision_at: float | None
+
+
+def canonicalize_arguments(arguments: dict[str, object]) -> str:
+    """Return deterministic JSON for an exact operation-argument binding."""
+    if not isinstance(arguments, dict):
+        raise ValueError("Operation arguments must be a JSON object.")
+    try:
+        encoded = json.dumps(
+            arguments,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Operation arguments must contain only finite JSON values.") from exc
+    if len(encoded.encode("utf-8")) > MAX_ARGUMENT_BYTES:
+        raise ValueError("Operation arguments exceed the 64 KiB approval limit.")
+    return encoded
+
+
+def fingerprint_arguments(arguments: dict[str, object]) -> str:
+    """Hash canonical arguments without exposing them in audit metadata."""
+    return hashlib.sha256(canonicalize_arguments(arguments).encode("utf-8")).hexdigest()
+
+
+class ApprovalStore:
+    """SQLite-backed approval state machine with atomic single-use consumption.
+
+    Constructing a store represents a server start. Any previously pending or approved
+    requests are expired immediately: persisted approvals never survive a process restart.
+    The caller must supply a private application-state database path.
+    """
+
+    def __init__(self, database_path: str | Path, *, clock: Callable[[], float] = time.time) -> None:
+        self._path = Path(database_path).expanduser().absolute()
+        self._clock = clock
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        if self._path.exists() and self._path.is_symlink():
+            raise ApprovalStoreError("Approval database must not be a symbolic link.")
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        try:
+            connection = sqlite3.connect(self._path, timeout=5.0, isolation_level=None)
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA busy_timeout = 5000")
+            connection.execute("PRAGMA synchronous = FULL")
+            return connection
+        except sqlite3.Error as exc:
+            raise ApprovalStoreError("Approval database is unavailable.") from exc
+
+    @contextmanager
+    def _transaction(self) -> Iterator[sqlite3.Connection]:
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        except sqlite3.Error as exc:
+            connection.rollback()
+            raise ApprovalStoreError("Approval database transaction failed.") from exc
+        finally:
+            connection.close()
+
+    def _initialize(self) -> None:
+        try:
+            with self._transaction() as connection:
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS approvals (
+                        request_id TEXT PRIMARY KEY,
+                        state TEXT NOT NULL,
+                        client_id TEXT NOT NULL,
+                        session_id TEXT NOT NULL,
+                        workspace TEXT NOT NULL,
+                        operation TEXT NOT NULL,
+                        arguments_json TEXT NOT NULL,
+                        resource_fingerprint TEXT NOT NULL,
+                        created_at REAL NOT NULL,
+                        expires_at REAL NOT NULL,
+                        decision_at REAL,
+                        decision_reason TEXT
+                    )
+                    """
+                )
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS approval_audit (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        request_id TEXT NOT NULL,
+                        event TEXT NOT NULL,
+                        state TEXT NOT NULL,
+                        occurred_at REAL NOT NULL,
+                        detail TEXT NOT NULL DEFAULT ''
+                    )
+                    """
+                )
+                version = connection.execute("PRAGMA user_version").fetchone()[0]
+                if version not in (0, 1):
+                    raise ApprovalStoreError("Unsupported approval database schema version.")
+                connection.execute("PRAGMA user_version = 1")
+                now = self._clock()
+                stale = connection.execute(
+                    "SELECT request_id, state FROM approvals WHERE state IN (?, ?)",
+                    (ApprovalState.PENDING.value, ApprovalState.APPROVED.value),
+                ).fetchall()
+                connection.execute(
+                    "UPDATE approvals SET state = ?, decision_at = ?, decision_reason = ? "
+                    "WHERE state IN (?, ?)",
+                    (
+                        ApprovalState.EXPIRED.value,
+                        now,
+                        "server_restart",
+                        ApprovalState.PENDING.value,
+                        ApprovalState.APPROVED.value,
+                    ),
+                )
+                for row in stale:
+                    self._audit(
+                        connection,
+                        row["request_id"],
+                        "server_restart",
+                        ApprovalState.EXPIRED,
+                        now,
+                        "outstanding approval invalidated on startup",
+                    )
+        except ApprovalStoreError:
+            raise
+        except (sqlite3.Error, OSError) as exc:
+            raise ApprovalStoreError("Approval database initialization failed; approvals are disabled.") from exc
+        if os.name != "nt":
+            try:
+                os.chmod(self._path, 0o600)
+            except OSError as exc:
+                raise ApprovalStoreError("Could not restrict approval database permissions.") from exc
+
+    @staticmethod
+    def _audit(
+        connection: sqlite3.Connection,
+        request_id: str,
+        event: str,
+        state: ApprovalState,
+        occurred_at: float,
+        detail: str = "",
+    ) -> None:
+        connection.execute(
+            "INSERT INTO approval_audit(request_id, event, state, occurred_at, detail) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (request_id, event, state.value, occurred_at, detail),
+        )
+
+    @staticmethod
+    def _record(row: sqlite3.Row) -> ApprovalRecord:
+        try:
+            arguments = json.loads(row["arguments_json"])
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise ApprovalStoreError("Approval record is corrupt; refusing to use it.") from exc
+        if not isinstance(arguments, dict):
+            raise ApprovalStoreError("Approval arguments are corrupt; refusing to use them.")
+        return ApprovalRecord(
+            request_id=row["request_id"],
+            state=ApprovalState(row["state"]),
+            client_id=row["client_id"],
+            session_id=row["session_id"],
+            workspace=row["workspace"],
+            operation=row["operation"],
+            arguments=arguments,
+            resource_fingerprint=row["resource_fingerprint"],
+            created_at=row["created_at"],
+            expires_at=row["expires_at"],
+            decision_at=row["decision_at"],
+        )
+
+    @staticmethod
+    def _require_text(value: str, field: str, limit: int = 256) -> None:
+        if not isinstance(value, str) or not value.strip() or len(value) > limit or "\x00" in value:
+            raise ValueError(f"{field} must be a non-empty bounded string.")
+
+    def create_request(
+        self,
+        *,
+        client_id: str,
+        session_id: str,
+        workspace: str,
+        operation: str,
+        arguments: dict[str, object],
+        resource_fingerprint: str,
+        ttl_seconds: int = 120,
+    ) -> ApprovalRecord:
+        for value, field in (
+            (client_id, "client_id"),
+            (session_id, "session_id"),
+            (workspace, "workspace"),
+            (operation, "operation"),
+            (resource_fingerprint, "resource_fingerprint"),
+        ):
+            self._require_text(value, field)
+        if not isinstance(ttl_seconds, int) or isinstance(ttl_seconds, bool):
+            raise ValueError("ttl_seconds must be an integer.")
+        if not MIN_TTL_SECONDS <= ttl_seconds <= MAX_TTL_SECONDS:
+            raise ValueError("Approval TTL must be between 1 and 600 seconds.")
+        arguments_json = canonicalize_arguments(arguments)
+        now = self._clock()
+        request_id = secrets.token_urlsafe(32)
+        expires_at = now + ttl_seconds
+        try:
+            with self._transaction() as connection:
+                connection.execute(
+                    """
+                    INSERT INTO approvals (
+                        request_id, state, client_id, session_id, workspace, operation,
+                        arguments_json, resource_fingerprint, created_at, expires_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        request_id,
+                        ApprovalState.PENDING.value,
+                        client_id,
+                        session_id,
+                        workspace,
+                        operation,
+                        arguments_json,
+                        resource_fingerprint,
+                        now,
+                        expires_at,
+                    ),
+                )
+                self._audit(connection, request_id, "created", ApprovalState.PENDING, now)
+                row = connection.execute(
+                    "SELECT * FROM approvals WHERE request_id = ?", (request_id,)
+                ).fetchone()
+            return self._record(row)
+        except sqlite3.Error as exc:
+            raise ApprovalStoreError("Could not persist approval request.") from exc
+
+    def get_request(self, request_id: str) -> ApprovalRecord:
+        self._require_text(request_id, "request_id", 128)
+        now = self._clock()
+        try:
+            with self._transaction() as connection:
+                row = connection.execute(
+                    "SELECT * FROM approvals WHERE request_id = ?", (request_id,)
+                ).fetchone()
+                if row is None:
+                    raise ApprovalConflict("Approval request does not exist.")
+                state = ApprovalState(row["state"])
+                if state in (ApprovalState.PENDING, ApprovalState.APPROVED) and now >= row["expires_at"]:
+                    connection.execute(
+                        "UPDATE approvals SET state = ?, decision_at = ?, decision_reason = ? "
+                        "WHERE request_id = ? AND state = ?",
+                        (ApprovalState.EXPIRED.value, now, "ttl_elapsed", request_id, state.value),
+                    )
+                    self._audit(connection, request_id, "expired", ApprovalState.EXPIRED, now)
+                    row = connection.execute(
+                        "SELECT * FROM approvals WHERE request_id = ?", (request_id,)
+                    ).fetchone()
+            return self._record(row)
+        except sqlite3.Error as exc:
+            raise ApprovalStoreError("Could not read approval request.") from exc
+
+    def decide(self, request_id: str, *, approved: bool) -> ApprovalRecord:
+        """Record a decision; callable only by a future trusted local approval adapter.
+
+        This method is intentionally not exposed through MCP. Its caller must be a
+        separately authenticated, user-controlled UI, never an AI client.
+        """
+        if not isinstance(approved, bool):
+            raise ValueError("approved must be boolean.")
+        self._require_text(request_id, "request_id", 128)
+        now = self._clock()
+        target = ApprovalState.APPROVED if approved else ApprovalState.REJECTED
+        try:
+            with self._transaction() as connection:
+                row = connection.execute(
+                    "SELECT * FROM approvals WHERE request_id = ?", (request_id,)
+                ).fetchone()
+                if row is None:
+                    raise ApprovalConflict("Approval request does not exist.")
+                if row["state"] != ApprovalState.PENDING.value:
+                    raise ApprovalConflict("Only a pending approval can receive a decision.")
+                if now >= row["expires_at"]:
+                    connection.execute(
+                        "UPDATE approvals SET state = ?, decision_at = ?, decision_reason = ? "
+                        "WHERE request_id = ? AND state = ?",
+                        (
+                            ApprovalState.EXPIRED.value,
+                            now,
+                            "ttl_elapsed",
+                            request_id,
+                            ApprovalState.PENDING.value,
+                        ),
+                    )
+                    self._audit(connection, request_id, "expired", ApprovalState.EXPIRED, now)
+                    expired = True
+                else:
+                    connection.execute(
+                        "UPDATE approvals SET state = ?, decision_at = ? "
+                        "WHERE request_id = ? AND state = ?",
+                        (target.value, now, request_id, ApprovalState.PENDING.value),
+                    )
+                    self._audit(connection, request_id, target.value, target, now)
+                    expired = False
+                updated = connection.execute(
+                    "SELECT * FROM approvals WHERE request_id = ?", (request_id,)
+                ).fetchone()
+            if expired:
+                raise ApprovalConflict("Approval request has expired.")
+            return self._record(updated)
+        except sqlite3.Error as exc:
+            raise ApprovalStoreError("Could not record approval decision.") from exc
+
+    def consume(
+        self,
+        request_id: str,
+        *,
+        client_id: str,
+        session_id: str,
+        workspace: str,
+        operation: str,
+        arguments: dict[str, object],
+        resource_fingerprint: str,
+    ) -> ApprovalRecord:
+        """Atomically consume one approved request after exact binding revalidation."""
+        expected_json = canonicalize_arguments(arguments)
+        expected = (client_id, session_id, workspace, operation, expected_json, resource_fingerprint)
+        for value, field in (
+            (client_id, "client_id"),
+            (session_id, "session_id"),
+            (workspace, "workspace"),
+            (operation, "operation"),
+            (resource_fingerprint, "resource_fingerprint"),
+        ):
+            self._require_text(value, field)
+        self._require_text(request_id, "request_id", 128)
+        now = self._clock()
+        mismatch = False
+        expired = False
+        try:
+            with self._transaction() as connection:
+                row = connection.execute(
+                    "SELECT * FROM approvals WHERE request_id = ?", (request_id,)
+                ).fetchone()
+                if row is None:
+                    raise ApprovalConflict("Approval request does not exist.")
+                if row["state"] != ApprovalState.APPROVED.value:
+                    raise ApprovalConflict("Approval is not approved or has already been used.")
+                if now >= row["expires_at"]:
+                    connection.execute(
+                        "UPDATE approvals SET state = ?, decision_at = ?, decision_reason = ? "
+                        "WHERE request_id = ? AND state = ?",
+                        (
+                            ApprovalState.EXPIRED.value,
+                            now,
+                            "ttl_elapsed",
+                            request_id,
+                            ApprovalState.APPROVED.value,
+                        ),
+                    )
+                    self._audit(connection, request_id, "expired", ApprovalState.EXPIRED, now)
+                    expired = True
+                else:
+                    actual = (
+                        row["client_id"],
+                        row["session_id"],
+                        row["workspace"],
+                        row["operation"],
+                        row["arguments_json"],
+                        row["resource_fingerprint"],
+                    )
+                    if actual != expected:
+                        connection.execute(
+                            "UPDATE approvals SET state = ?, decision_at = ?, decision_reason = ? "
+                            "WHERE request_id = ? AND state = ?",
+                            (
+                                ApprovalState.INVALIDATED.value,
+                                now,
+                                "binding_mismatch",
+                                request_id,
+                                ApprovalState.APPROVED.value,
+                            ),
+                        )
+                        self._audit(
+                            connection,
+                            request_id,
+                            "invalidated",
+                            ApprovalState.INVALIDATED,
+                            now,
+                            "approval binding mismatch",
+                        )
+                        mismatch = True
+                    else:
+                        connection.execute(
+                            "UPDATE approvals SET state = ?, decision_at = ? "
+                            "WHERE request_id = ? AND state = ?",
+                            (
+                                ApprovalState.CONSUMED.value,
+                                now,
+                                request_id,
+                                ApprovalState.APPROVED.value,
+                            ),
+                        )
+                        self._audit(connection, request_id, "consumed", ApprovalState.CONSUMED, now)
+                updated = connection.execute(
+                    "SELECT * FROM approvals WHERE request_id = ?", (request_id,)
+                ).fetchone()
+            if expired:
+                raise ApprovalConflict("Approval request has expired.")
+            if mismatch:
+                raise ApprovalConflict("Approval binding changed; a new approval is required.")
+            return self._record(updated)
+        except sqlite3.Error as exc:
+            raise ApprovalStoreError("Could not consume approval.") from exc
+
+    def audit_events(self, request_id: str) -> list[dict[str, object]]:
+        self._require_text(request_id, "request_id", 128)
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    "SELECT event, state, occurred_at, detail FROM approval_audit "
+                    "WHERE request_id = ? ORDER BY id",
+                    (request_id,),
+                ).fetchall()
+            return [dict(row) for row in rows]
+        except sqlite3.Error as exc:
+            raise ApprovalStoreError("Could not read approval audit events.") from exc

@@ -41,3 +41,14 @@ exactly one.
 - A separately designed and validated mutation commit adapter.
 
 No mutation tool may be registered based on these tests.
+
+
+## CI result
+
+The PR workflow completed successfully for both jobs:
+
+- Windows: 237 passed, 1 skipped.
+- Ubuntu: 205 passed, 33 skipped (the Windows-native integration tests are skipped).
+
+These results validate the automated test suite on the hosted runners only. They do not replace
+interactive Windows desktop approval-UI validation or broader randomized race testing.

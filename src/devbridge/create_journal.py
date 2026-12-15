@@ -536,12 +536,17 @@ class CreateTransactionJournal:
         *,
         cleanup_identity: CreateFileIdentity,
         target_identity: CreateFileIdentity | None,
+        target_absence_confirmed: bool = False,
     ) -> CreateTransaction:
-        """Abort only after exact-stage cleanup and a target check proving it is not the same object."""
+        """Abort only after exact-stage cleanup and a completed target identity/absence check."""
         if not isinstance(cleanup_identity, CreateFileIdentity):
             raise TypeError("cleanup_identity must come from the exact staged-file HANDLE.")
         if target_identity is not None and not isinstance(target_identity, CreateFileIdentity):
             raise TypeError("target_identity must be None or come from the target HANDLE.")
+        if target_identity is None and target_absence_confirmed is not True:
+            raise ValueError("A missing target requires explicit handle-relative absence confirmation.")
+        if target_identity is not None and target_absence_confirmed is not False:
+            raise ValueError("target_absence_confirmed must be false when a target identity is supplied.")
         record = self.get(transaction_id)
         if record.state not in (CreateTransactionState.STAGED, CreateTransactionState.READY):
             raise CreateJournalConflict("Only STAGED or READY transactions can be aborted after cleanup.")

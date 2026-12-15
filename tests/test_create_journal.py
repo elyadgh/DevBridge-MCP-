@@ -185,6 +185,7 @@ def test_stage_can_be_aborted_only_after_exact_identity_cleanup(tmp_path: Path):
         staged.transaction_id,
         cleanup_identity=STAGE_IDENTITY,
         target_identity=None,
+        target_absence_confirmed=True,
     )
     assert aborted.state is CreateTransactionState.ABORTED
 
@@ -395,3 +396,17 @@ def test_parent_identity_chain_cannot_span_multiple_volumes(tmp_path):
             expected_sha256=CONTENT_SHA256,
             expected_size_bytes=len(CONTENT),
         )
+
+
+def test_aborted_after_cleanup_requires_confirmed_target_absence(tmp_path):
+    store = CreateTransactionJournal(tmp_path / "create.sqlite3")
+    staged = stage_record(store)
+
+    with pytest.raises(ValueError, match="absence confirmation"):
+        store.mark_aborted_after_cleanup(
+            staged.transaction_id,
+            cleanup_identity=STAGE_IDENTITY,
+            target_identity=None,
+        )
+
+    assert store.get(staged.transaction_id).state is CreateTransactionState.STAGED

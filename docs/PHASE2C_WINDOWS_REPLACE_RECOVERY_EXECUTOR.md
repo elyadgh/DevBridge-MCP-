@@ -27,7 +27,7 @@ Backup restoration uses a no-replace handle-relative rename. If a target appears
 ## Approval binding
 
 The `file.recover` approval is separate from the original `file.replace` approval. Its arguments and resource fingerprint bind:
-- transaction ID, workspace and relative path;
+- transaction ID, workspace, relative path, parent path, target/stage/backup names, and journal state;
 - full parent HANDLE identity chain;
 - original, stage and backup identities;
 - old/new content hashes and byte lengths;

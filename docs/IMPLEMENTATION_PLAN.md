@@ -76,7 +76,7 @@ The repository currently provides:
 - [x] Add Windows MCP end-to-end tests for replacement, retained backup, approval replay rejection, restart without automatic recovery, and separately approved recovery steps.
 - [x] Update English/Persian README and opt-in documentation.
 
-**Merged checkpoint:** PR #46 merged to `main` as commit `2c74b1a9766667923bb3a533125f841460aa4376`. PR CI passed on Windows and Ubuntu. Post-merge main CI is tracked separately and must also complete successfully.
+**Merged checkpoint:** PR #46 merged to `main` as commit `2c74b1a9766667923bb3a533125f841460aa4376`. Both PR CI and the post-merge main CI for this exact commit completed successfully on Windows and Ubuntu.
 
 **Safety boundary and remaining validation:**
 

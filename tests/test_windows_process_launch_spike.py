@@ -15,14 +15,15 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_launches_exact_image_suspended_verifies_and_returns_exit_code():
+@pytest.mark.parametrize("exit_code", [23, 259])
+def test_launches_exact_image_suspended_verifies_and_returns_exit_code(exit_code):
     result = run_suspended_process_job_spike(
         sys.executable,
-        ("-c", "raise SystemExit(23)"),
+        ("-c", f"raise SystemExit({exit_code})"),
         timeout_seconds=5,
     )
 
-    assert result.exit_code == 23
+    assert result.exit_code == exit_code
     assert result.timed_out is False
     assert result.process_id > 0
     assert result.executable_sha256

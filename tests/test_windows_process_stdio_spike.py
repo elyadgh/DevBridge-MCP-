@@ -48,8 +48,8 @@ def test_combined_output_limit_terminates_the_job_and_bounds_returned_bytes():
         sys.executable,
         (
             "-c",
-            "import sys, time; sys.stdout.write('x' * 500000); "
-            "sys.stdout.flush(); time.sleep(30)",
+            "import sys, time; sys.stdout.write('x' * 600); sys.stdout.flush(); "
+            "sys.stderr.write('y' * 600); sys.stderr.flush(); time.sleep(30)",
         ),
         timeout_seconds=8,
         max_output_bytes=1024,

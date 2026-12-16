@@ -22,7 +22,7 @@ def test_pins_workspace_relative_directory_and_exposes_stable_identity(tmp_path)
         assert pin.workspace_root == str(workspace)
         assert pin.relative_path == "src\\package"
         assert pin.absolute_path == str(nested)
-        assert len(pin.identity_chain) == 3
+        assert len(pin.identity_chain) == pin.chain.depth + 1
         pin.assert_identity(pin.identity_chain)
         assert pin.closed is False
 

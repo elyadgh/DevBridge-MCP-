@@ -23,7 +23,6 @@ from devbridge.windows_process_launch_spike import (
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     MAX_ARGUMENTS,
     MAX_ARGUMENT_BYTES,
-    PROCESS_INFORMATION,
     SW_HIDE,
     STARTF_USESHOWWINDOW,
     WAIT_FAILED,
@@ -263,7 +262,6 @@ def run_bounded_output_process_spike(
     max_output_bytes: int = 256 * 1024,
 ) -> BoundedProcessIOResult:
     """Launch a pinned executable suspended with restricted stdio handles and bounded output."""
-    import os
     import subprocess
     import sys
 
@@ -332,7 +330,6 @@ def run_bounded_output_process_spike(
         ):
             raise ctypes.WinError(ctypes.get_last_error())
 
-        command_line = subprocess.list2cmdline([pinned.path.as_posix(), *arguments])
         # Use the native Windows path in lpApplicationName and the command line.
         command_line = subprocess.list2cmdline([str(pinned.path), *arguments])
         command_buffer = ctypes.create_unicode_buffer(command_line)

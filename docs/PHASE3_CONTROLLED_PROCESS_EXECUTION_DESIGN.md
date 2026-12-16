@@ -2,7 +2,7 @@
 
 ## Status
 
-Design checkpoint only. No process-execution MCP tool, process adapter, or Git tool is implemented by this document. The current server remains local STDIO with read-only access and explicitly approved file create/replace capabilities.
+Design checkpoint only. No process-execution MCP tool, process adapter, or Git tool is implemented by this document. The current server remains local STDIO, with workspace reads plus explicitly approved file create/replace capabilities.
 
 ## Goal
 

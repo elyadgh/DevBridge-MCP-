@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+import sys
+
+import pytest
+
+from devbridge.windows_process_stdio_spike import (
+    run_bounded_output_process_spike,
+)
+
+pytestmark = pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="The bounded Windows process I/O spike requires Windows.",
+)
+
+
+def test_captures_stdout_and_stderr_separately_and_preserves_exit_code():
+    result = run_bounded_output_process_spike(
+        sys.executable,
+        (
+            "-c",
+            "import sys; sys.stdout.write('out'); sys.stderr.write('err'); raise SystemExit(7)",
+        ),
+        timeout_seconds=5,
+    )
+
+    assert result.stdout == b"out"
+    assert result.stderr == b"err"
+    assert result.exit_code == 7
+    assert result.timed_out is False
+    assert result.output_limit_exceeded is False
+
+
+def test_child_stdin_is_closed_and_reads_eof():
+    result = run_bounded_output_process_spike(
+        sys.executable,
+        ("-c", "import sys; print('EOF' if sys.stdin.read() == '' else 'NOT_EOF')"),
+        timeout_seconds=5,
+    )
+
+    assert b"EOF" in result.stdout
+    assert b"NOT_EOF" not in result.stdout
+    assert result.exit_code == 0
+
+
+def test_combined_output_limit_terminates_the_job_and_bounds_returned_bytes():
+    result = run_bounded_output_process_spike(
+        sys.executable,
+        (
+            "-c",
+            "import sys, time; sys.stdout.write('x' * 500000); "
+            "sys.stdout.flush(); time.sleep(30)",
+        ),
+        timeout_seconds=8,
+        max_output_bytes=1024,
+    )
+
+    assert result.output_limit_exceeded is True
+    assert result.timed_out is False
+    assert len(result.stdout) + len(result.stderr) <= 1024
+    assert result.exit_code != 0
+
+
+def test_timeout_terminates_job_and_keeps_output_captured_before_timeout():
+    result = run_bounded_output_process_spike(
+        sys.executable,
+        (
+            "-c",
+            "import sys, time; print('started', flush=True); time.sleep(30)",
+        ),
+        timeout_seconds=0.25,
+        max_output_bytes=1024,
+    )
+
+    assert result.timed_out is True
+    assert b"started" in result.stdout
+    assert result.exit_code != 0
+
+
+@pytest.mark.parametrize("limit", [0, -1, 1024 * 1024 + 1, True])
+def test_rejects_invalid_output_limits(limit):
+    with pytest.raises(ValueError, match="max_output_bytes"):
+        run_bounded_output_process_spike(
+            sys.executable,
+            (),
+            max_output_bytes=limit,
+        )
+
+
+def test_rejects_invalid_argument_before_process_creation():
+    with pytest.raises(ValueError, match="NUL-free"):
+        run_bounded_output_process_spike(
+            sys.executable,
+            ("bad\x00arg",),
+        )

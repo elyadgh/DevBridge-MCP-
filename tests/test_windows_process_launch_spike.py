@@ -46,7 +46,8 @@ def test_closing_job_kills_child_processes_after_root_exits(tmp_path):
     child_script = tmp_path / "child.py"
     child_script.write_text(
         "import os, time\n"
-        f"open({str(child_pid_file)!r}, 'w', encoding='ascii').write(str(os.getpid()))\n"
+        f"with open({str(child_pid_file)!r}, 'w', encoding='ascii') as stream:\n"
+        "    stream.write(str(os.getpid()))\n"
         "time.sleep(30)\n",
         encoding="utf-8",
     )
@@ -55,10 +56,15 @@ def test_closing_job_kills_child_processes_after_root_exits(tmp_path):
         "import os, subprocess, sys, time\n"
         f"subprocess.Popen([sys.executable, {str(child_script)!r}])\n"
         f"pid_file = {str(child_pid_file)!r}\n"
+        "pid_text = ''\n"
         "for _ in range(300):\n"
-        "    if os.path.exists(pid_file): break\n"
+        "    try:\n"
+        "        with open(pid_file, encoding='ascii') as stream: pid_text = stream.read()\n"
+        "    except FileNotFoundError:\n"
+        "        pass\n"
+        "    if pid_text: break\n"
         "    time.sleep(0.01)\n"
-        "if not os.path.exists(pid_file): raise SystemExit(91)\n",
+        "if not pid_text: raise SystemExit(91)\n",
         encoding="utf-8",
     )
     result = run_suspended_process_job_spike(

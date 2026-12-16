@@ -7,12 +7,14 @@ readers. It is still not a production process manager or OS sandbox.
 from __future__ import annotations
 
 import ctypes
+import os
 import threading
 import time
 from dataclasses import dataclass
 from typing import Final
 
-from devbridge.windows_native_api import windows_api
+from devbridge.windows_native_api import WindowsNativeFilesystemError, windows_api
+from devbridge.windows_process_cwd_spike import WindowsWorkingDirectoryPin
 from devbridge.windows_process_launch_spike import (
     CREATE_NO_WINDOW,
     CREATE_SUSPENDED,
@@ -76,6 +78,8 @@ class BoundedProcessIOResult:
     executable_path: str
     executable_sha256: str
     executable_file_id: str
+    working_directory: str
+    working_directory_identity: tuple[str, ...]
 
 
 class _CaptureState:
@@ -266,6 +270,9 @@ def run_bounded_output_process_spike(
     *,
     timeout_seconds: float = 10.0,
     max_output_bytes: int = 256 * 1024,
+    workspace_root: str | os.PathLike[str] | None = None,
+    working_directory_relative_path: str = "",
+    expected_working_directory_identity: tuple[str, ...] | None = None,
 ) -> BoundedProcessIOResult:
     """Launch a pinned executable suspended with restricted stdio handles and bounded output."""
     import subprocess
@@ -288,7 +295,43 @@ def run_bounded_output_process_spike(
     ):
         raise ValueError("max_output_bytes must be between 1 byte and 1 MiB.")
 
-    pinned = _PinnedExecutable.open(executable_path)
+    if workspace_root is None:
+        if working_directory_relative_path or expected_working_directory_identity is not None:
+            raise ValueError("A workspace root is required when a working-directory identity is supplied.")
+        working_directory_pin = None
+    else:
+        if (
+            not isinstance(expected_working_directory_identity, tuple)
+            or not expected_working_directory_identity
+            or any(not isinstance(item, str) or not item for item in expected_working_directory_identity)
+        ):
+            raise ValueError("A complete expected working-directory identity chain is required.")
+        working_directory_pin = WindowsWorkingDirectoryPin.open(
+            workspace_root,
+            working_directory_relative_path,
+        )
+        try:
+            working_directory_pin.assert_identity(expected_working_directory_identity)
+        except BaseException:
+            working_directory_pin.close()
+            raise
+
+    try:
+        pinned = _PinnedExecutable.open(executable_path)
+    except BaseException:
+        if working_directory_pin is not None:
+            working_directory_pin.close()
+        raise
+    working_directory = (
+        working_directory_pin.absolute_path
+        if working_directory_pin is not None
+        else str(pinned.path.parent)
+    )
+    working_directory_identity = (
+        working_directory_pin.identity_chain
+        if working_directory_pin is not None
+        else ()
+    )
     kernel32, _ = windows_api()
     _configure_process_apis(kernel32)
     _configure_pipe_apis(kernel32)
@@ -363,7 +406,7 @@ def run_bounded_output_process_spike(
             True,
             flags,
             ctypes.cast(environment, ctypes.c_void_p),
-            str(pinned.path.parent),
+            working_directory,
             ctypes.byref(startup),
             ctypes.byref(info),
         )
@@ -478,6 +521,8 @@ def run_bounded_output_process_spike(
             executable_path=str(pinned.path),
             executable_sha256=pinned.sha256,
             executable_file_id=pinned.identity,
+            working_directory=working_directory,
+            working_directory_identity=working_directory_identity,
         )
     finally:
         if process and not completed:
@@ -506,3 +551,5 @@ def run_bounded_output_process_spike(
         if process:
             kernel32.CloseHandle(ctypes.c_void_p(process))
         pinned.close()
+        if working_directory_pin is not None:
+            working_directory_pin.close()

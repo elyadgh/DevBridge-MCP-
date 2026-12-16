@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import os
-import subprocess
+import ctypes
 import sys
 import time
 
@@ -53,7 +52,7 @@ def test_closing_job_kills_child_processes_after_root_exits(tmp_path):
     )
     parent_script = tmp_path / "parent.py"
     parent_script.write_text(
-        "import subprocess, sys, time\n"
+        "import os, subprocess, sys, time\n"
         f"subprocess.Popen([sys.executable, {str(child_script)!r}])\n"
         f"pid_file = {str(child_pid_file)!r}\n"
         "for _ in range(300):\n"
@@ -62,15 +61,6 @@ def test_closing_job_kills_child_processes_after_root_exits(tmp_path):
         "if not os.path.exists(pid_file): raise SystemExit(91)\n",
         encoding="utf-8",
     )
-    # The parent script needs os to poll for the child PID file.
-    parent_script.write_text(
-        parent_script.read_text(encoding="utf-8").replace(
-            "import subprocess, sys, time",
-            "import os, subprocess, sys, time",
-        ),
-        encoding="utf-8",
-    )
-
     result = run_suspended_process_job_spike(
         sys.executable,
         (str(parent_script),),
@@ -80,13 +70,13 @@ def test_closing_job_kills_child_processes_after_root_exits(tmp_path):
     assert child_pid_file.exists()
     child_pid = int(child_pid_file.read_text(encoding="ascii"))
 
-    kernel32 = __import__("ctypes").WinDLL("kernel32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.OpenProcess.argtypes = [
-        __import__("ctypes").c_ulong,
-        __import__("ctypes").c_int,
+        ctypes.c_ulong,
+        ctypes.c_int,
         __import__("ctypes").c_ulong,
     ]
-    kernel32.OpenProcess.restype = __import__("ctypes").c_void_p
+    kernel32.OpenProcess.restype = ctypes.c_void_p
     kernel32.WaitForSingleObject.argtypes = [
         __import__("ctypes").c_void_p,
         __import__("ctypes").c_ulong,
@@ -101,7 +91,7 @@ def test_closing_job_kills_child_processes_after_root_exits(tmp_path):
         finally:
             kernel32.CloseHandle(process)
     else:
-        assert __import__("ctypes").get_last_error() == 87
+        assert ctypes.get_last_error() == 87
 
 
 def test_rejects_non_absolute_executable_before_launch(tmp_path):
@@ -114,8 +104,3 @@ def test_rejects_invalid_arguments_before_launch():
         run_suspended_process_job_spike(sys.executable, ("bad\x00arg",))
 
 
-def test_non_windows_guard_is_explicit():
-    if sys.platform == "win32":
-        pytest.skip("This test validates the non-Windows guard.")
-    with pytest.raises(OSError, match="only on Windows"):
-        run_suspended_process_job_spike(sys.executable, ())

@@ -137,6 +137,7 @@ The script uses a temporary SQLite database and exercises Approve, Reject, and w
 - [Approved create application service](docs/PHASE2C_CREATE_APPLICATION_SERVICE.md)
 - [Opt-in Windows create tools and server lifecycle](docs/PHASE2C_SERVER_CREATE_OPT_IN.md)
 - [Opt-in Windows replace and recovery MCP tools](docs/PHASE2C_SERVER_REPLACE_OPT_IN.md)
+- [Phase 3 controlled process execution design](docs/PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.md)
 - [Windows create recovery process-interruption tests](docs/PHASE2C_WINDOWS_CREATE_RECOVERY_CRASH_TESTS.md)
 - [دفتر ثبت تراکنش و طبقه‌بندی بازیابی](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.fa.md)
 - [Replace design and journal](docs/PHASE2C_REPLACE_DESIGN.md)

@@ -125,6 +125,8 @@ python .\scripts\approval_ui_smoke_test.py
 - [معماری](docs/ARCHITECTURE.md)
 - [مدل امنیتی](docs/SECURITY.md)
 - [برنامهٔ پیاده‌سازی](docs/IMPLEMENTATION_PLAN.md)
+- [وضعیت فعلی پیاده‌سازی به فارسی](docs/IMPLEMENTATION_STATUS.fa.md)
+- [طراحی اجرای کنترل‌شدهٔ فرایندها](docs/PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.fa.md)
 - [طراحی تأیید فاز ۲](docs/PHASE2_APPROVAL_DESIGN.md)
 - [طراحی رابط و IPC تأیید مورداعتماد فاز ۲B](docs/PHASE2B_TRUSTED_APPROVAL_UI.md)
 - [طراحی آداپتور فایل‌سیستم مبتنی بر HANDLE در ویندوز](docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md)

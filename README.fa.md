@@ -129,6 +129,7 @@ python .\scripts\approval_ui_smoke_test.py
 - [طراحی اجرای کنترل‌شدهٔ فرایندها](docs/PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.fa.md)
 - [آزمایش اجرای فرایند ویندوز و Job Object](docs/PHASE3_WINDOWS_PROCESS_LAUNCH_SPIKE.fa.md)
 - [آزمایش محدودسازی stdout و stderr در ویندوز](docs/PHASE3_WINDOWS_PROCESS_STDIO_SPIKE.fa.md)
+- [آزمایش Pin کردن پوشهٔ کاری Workspace](docs/PHASE3_WINDOWS_PROCESS_CWD_PIN_SPIKE.fa.md)
 - [طراحی تأیید فاز ۲](docs/PHASE2_APPROVAL_DESIGN.md)
 - [طراحی رابط و IPC تأیید مورداعتماد فاز ۲B](docs/PHASE2B_TRUSTED_APPROVAL_UI.md)
 - [طراحی آداپتور فایل‌سیستم مبتنی بر HANDLE در ویندوز](docs/PHASE2C_WINDOWS_FILESYSTEM_ADAPTER_DESIGN.md)

@@ -141,6 +141,8 @@ The script uses a temporary SQLite database and exercises Approve, Reject, and w
 - [طرح فارسی اجرای کنترل‌شدهٔ فرایندها](docs/PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.fa.md)
 - [Windows process launch spike](docs/PHASE3_WINDOWS_PROCESS_LAUNCH_SPIKE.md)
 - [آزمایش اجرای فرایند ویندوز](docs/PHASE3_WINDOWS_PROCESS_LAUNCH_SPIKE.fa.md)
+- [Windows bounded process I/O spike](docs/PHASE3_WINDOWS_PROCESS_STDIO_SPIKE.md)
+- [آزمایش محدودسازی ورودی/خروجی فرایند در Windows](docs/PHASE3_WINDOWS_PROCESS_STDIO_SPIKE.fa.md)
 - [Windows create recovery process-interruption tests](docs/PHASE2C_WINDOWS_CREATE_RECOVERY_CRASH_TESTS.md)
 - [دفتر ثبت تراکنش و طبقه‌بندی بازیابی](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.fa.md)
 - [Replace design and journal](docs/PHASE2C_REPLACE_DESIGN.md)

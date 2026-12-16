@@ -425,6 +425,10 @@ def run_suspended_process_job_spike(
         previous_suspend_count = kernel32.ResumeThread(ctypes.c_void_p(thread))
         if previous_suspend_count == 0xFFFFFFFF:
             raise ctypes.WinError(ctypes.get_last_error())
+        if previous_suspend_count != 1:
+            raise WindowsProcessSpikeError(
+                "Primary thread did not have the expected single suspended state."
+            )
 
         timeout_ms = max(1, int(timeout_seconds * 1000))
         wait = kernel32.WaitForSingleObject(ctypes.c_void_p(process), timeout_ms)

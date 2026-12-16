@@ -301,7 +301,7 @@ def _configure_process_apis(kernel32) -> None:
     kernel32.QueryFullProcessImageNameW.restype = ctypes.c_int
 
 
-def _minimal_environment(executable: Path) -> ctypes.Array:
+def _minimal_environment() -> ctypes.Array:
     system_root = os.environ.get("SystemRoot")
     if not system_root:
         raise WindowsProcessSpikeError("SystemRoot is unavailable; refusing to inherit the environment.")
@@ -311,7 +311,7 @@ def _minimal_environment(executable: Path) -> ctypes.Array:
         "WINDIR": system_root,
         "TEMP": os.environ.get("TEMP", system_root),
         "TMP": os.environ.get("TMP", system_root),
-        "PATH": str(executable.parent) + os.pathsep + system32,
+        "PATH": system32,
     }
     block = "\0".join(f"{key}={values[key]}" for key in sorted(values, key=str.casefold)) + "\0\0"
     return ctypes.create_unicode_buffer(block)
@@ -390,7 +390,7 @@ def run_suspended_process_job_spike(
 
         command_line = subprocess.list2cmdline([str(pinned.path), *arguments])
         command_buffer = ctypes.create_unicode_buffer(command_line)
-        environment = _minimal_environment(pinned.path)
+        environment = _minimal_environment()
         startup = StartupInfoW()
         startup.cb = ctypes.sizeof(startup)
         startup.dwFlags = STARTF_USESHOWWINDOW

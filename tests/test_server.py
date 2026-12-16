@@ -157,3 +157,97 @@ def test_create_tools_are_registered_only_after_explicit_workspace_opt_in(
     assert runtime.journal._state_directory_guard.closed
     assert runtime.approval_store is not None
     assert runtime.approval_store._state_directory_guard.closed
+
+
+def test_file_replace_and_recovery_opt_in_is_rejected_on_non_windows(tmp_path) -> None:
+    if sys.platform == "win32":
+        pytest.skip("Windows replace runtime is covered by the Windows integration tests.")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    settings = Settings(
+        workspaces=(
+            WorkspaceSetting(
+                "project",
+                str(workspace),
+                True,
+                (
+                    "directory.list",
+                    "file.read",
+                    "file.replace",
+                    "file.recover",
+                ),
+            ),
+        )
+    )
+    with pytest.raises(ConfigurationError, match="Windows local approval runtime"):
+        create_server_runtime(settings)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows replace runtime integration test.")
+def test_replace_and_recovery_tools_register_only_after_paired_opt_in(monkeypatch, tmp_path):
+    local_app_data = tmp_path / "LocalAppData"
+    local_app_data.mkdir()
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setenv("LOCALAPPDATA", str(local_app_data))
+    settings = Settings(
+        workspaces=(
+            WorkspaceSetting(
+                "project",
+                str(workspace),
+                True,
+                (
+                    "directory.list",
+                    "file.read",
+                    "file.replace",
+                    "file.recover",
+                ),
+            ),
+        )
+    )
+    runtime = create_server_runtime(settings)
+
+    async def exercise():
+        async with Client(runtime.server, raise_exceptions=True) as client:
+            tools = await client.list_tools()
+            names = {tool.name for tool in tools.tools}
+            assert {
+                "prepare_replace_file",
+                "commit_replace_file",
+                "list_replace_recovery_candidates",
+                "prepare_file_recovery",
+                "commit_file_recovery",
+            } <= names
+            status = await client.call_tool("get_server_status", {})
+            assert '"file_replace_enabled": "true"' in status.content[0].text
+            assert '"file_recovery_enabled": "true"' in status.content[0].text
+            assert "phase-2c-approved-replace-with-recovery" in status.content[0].text
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        runtime.close()
+
+    assert runtime.replace_service is not None
+    assert runtime.recovery_service is not None
+    assert runtime.replace_journal is not None
+    assert runtime.replace_journal._guard.closed
+    assert runtime.approval_store is not None
+    assert runtime.approval_store._state_directory_guard.closed
+
+
+def test_runtime_rejects_unpaired_replace_grants(tmp_path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    settings = Settings(
+        workspaces=(
+            WorkspaceSetting(
+                "project",
+                str(workspace),
+                True,
+                ("directory.list", "file.read", "file.replace"),
+            ),
+        )
+    )
+    with pytest.raises(ConfigurationError, match="file.replace and file.recover must be enabled together"):
+        create_server_runtime(settings)

@@ -4,7 +4,7 @@
 
 DevBridge MCP is a self-hosted Model Context Protocol (MCP) server that gives compatible AI clients controlled access to explicitly registered development workspaces.
 
-> **Current status:** Workspace discovery, directory listing, and bounded UTF-8 text reads are implemented. Workspaces are read-only by default. On Windows, a workspace can explicitly opt in to new-file creation with `operations = ["directory.list", "file.read", "file.create"]`; this conditionally registers `prepare_create_file` and `commit_create_file`, both gated by the trusted local approval UI and commit-time revalidation. Replace, move, delete, process execution, remote access, and multi-client identity management are not enabled. This is not a production-hardened security release.
+> **Current status:** Workspace discovery, directory listing, and bounded UTF-8 text reads are implemented. Workspaces are read-only by default. On Windows, `file.create` can be opted in separately. Existing-file replacement requires the paired grants `file.replace` and `file.recover`; this registers preview/commit tools plus separately approved recovery tools. Replacement uses a journalled backup-then-publish protocol, retains the original backup, and has a short interval where the target name is absent; it is not atomic. Move, delete, process execution, remote access, and multi-client identity management remain disabled. This is not a production-hardened security release.
 
 ## Project goals
 
@@ -56,9 +56,11 @@ root = "C:/Users/YourName/Projects/example"
 enabled = true
 # Optional: explicitly enable new-file creation on Windows only.
 # operations = ["directory.list", "file.read", "file.create"]
+# Optional: replace existing UTF-8 text files and enable explicit recovery together.
+# operations = ["directory.list", "file.read", "file.replace", "file.recover"]
 ```
 
-Omitting `operations` keeps the workspace read-only. `file.create` is Windows-only and requires an explicit trusted UI approval for every operation. Only explicitly configured, existing absolute local directories are registered. UNC/network roots, symbolic links, junctions, and reparse points are rejected. Do not register broad locations such as an entire user profile or drive.
+Omitting `operations` keeps the workspace read-only. `file.create` is Windows-only and requires explicit trusted UI approval for every operation. `file.replace` and `file.recover` must be enabled together; each replacement and each recovery step requires its own trusted UI approval. Replacement is limited to UTF-8 text files, with a bounded preview, a 1 MiB original-file limit, and an 8 KiB replacement-content limit. Only explicitly configured, existing absolute local directories are registered. UNC/network roots, symbolic links, junctions, and reparse points are rejected. Do not register broad locations such as an entire user profile or drive.
 
 Start the local MCP server:
 
@@ -78,14 +80,22 @@ The server waits for an MCP host over STDIO. Standard output is reserved for pro
 | `read_text_file(workspace, path)` | Reads UTF-8 text files up to 1 MiB |
 | `prepare_create_file(workspace, path, content)` | Windows only; previews a new file and requests trusted local approval when opted in |
 | `commit_create_file(request_id)` | Windows only; commits one previously approved request ID, with no mutable path/content arguments |
+| `prepare_replace_file(workspace, path, content)` | Windows only; previews replacing an existing UTF-8 text file and requests approval |
+| `commit_replace_file(request_id)` | Windows only; commits one approved replacement and retains the original backup |
+| `list_replace_recovery_candidates(workspace)` | Lists unfinished replacement transactions in one authorized workspace |
+| `prepare_file_recovery(transaction_id)` | Requests separate approval for one server-classified recovery action |
+| `commit_file_recovery(request_id)` | Executes one approved recovery step; path/action arguments are not accepted |
 
 Paths are relative to a named workspace and use forward slashes between components. Absolute paths, traversal, ambiguous separators, UNC paths, Windows alternate data streams, and trailing-dot/space names are rejected. Binary files, invalid UTF-8, and files over the configured limit are not readable.
 
 ## Security boundaries and disabled capabilities
 
-- Without an explicit per-workspace `file.create` grant, the server exposes only read/list tools.
+- Without explicit per-workspace mutation grants, the server exposes only read/list tools.
 - Opt-in `file.create` creates new files only; it cannot replace an existing target.
-- Every create requires trusted Windows UI approval, a one-time request ID, commit-time policy/fingerprint revalidation, and a durable transaction journal.
+- `file.replace` and `file.recover` are paired workspace grants. Every replacement and each subsequent recovery action has a distinct one-time approval.
+- Every create and replace requires trusted Windows UI approval, a one-time request ID, commit-time policy/fingerprint revalidation, and a durable transaction journal.
+- Replace is backup-then-publish, not atomic. The target name is briefly absent between two handle-relative no-replace renames. The original backup is retained; no automatic backup cleanup occurs.
+- Recovery never runs automatically at startup. Recovery candidates are listed and handled one action/approval at a time; ambiguous namespace states require manual review.
 - Shell/process execution and Git command execution are unavailable.
 - No remote listener, HTTP transport, or Cloudflare Tunnel is enabled.
 - Current identity is a server-created process-local STDIO context; independent multi-client authentication is not yet provided.
@@ -126,8 +136,13 @@ The script uses a temporary SQLite database and exercises Approve, Reject, and w
 - [Journal-aware Windows create adapter](docs/PHASE2C_JOURNALLED_WINDOWS_CREATE_ADAPTER.md)
 - [Approved create application service](docs/PHASE2C_CREATE_APPLICATION_SERVICE.md)
 - [Opt-in Windows create tools and server lifecycle](docs/PHASE2C_SERVER_CREATE_OPT_IN.md)
+- [Opt-in Windows replace and recovery MCP tools](docs/PHASE2C_SERVER_REPLACE_OPT_IN.md)
 - [Windows create recovery process-interruption tests](docs/PHASE2C_WINDOWS_CREATE_RECOVERY_CRASH_TESTS.md)
 - [دفتر ثبت تراکنش و طبقه‌بندی بازیابی](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.fa.md)
+- [Replace design and journal](docs/PHASE2C_REPLACE_DESIGN.md)
+- [Windows journalled replace adapter](docs/PHASE2C_WINDOWS_JOURNALLED_REPLACE_ADAPTER.md)
+- [Replace recovery application service](docs/PHASE2C_REPLACE_RECOVERY_APPLICATION_SERVICE.md)
+- [Replace recovery executor](docs/PHASE2C_WINDOWS_REPLACE_RECOVERY_EXECUTOR.md)
 
 ## High-level roadmap
 

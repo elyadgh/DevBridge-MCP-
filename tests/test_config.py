@@ -99,5 +99,35 @@ def test_rejects_empty_duplicate_or_unsupported_workspace_operations(
         f"operations = {operations}\n",
         encoding="utf-8",
     )
-    with pytest.raises(ConfigurationError, match="operations"):
+    with pytest.raises(ConfigurationError, match="operations|file.replace"):
+        load_settings(config)
+
+
+def test_workspace_must_opt_in_to_replace_and_recovery_together(tmp_path: Path) -> None:
+    config = tmp_path / "config.toml"
+    config.write_text(
+        '[workspaces.project]\nroot = "/tmp/project"\n'
+        'operations = ["directory.list", "file.read", "file.replace", "file.recover"]\n',
+        encoding="utf-8",
+    )
+    assert load_settings(config).workspaces[0].operations == (
+        "directory.list",
+        "file.read",
+        "file.replace",
+        "file.recover",
+    )
+
+
+@pytest.mark.parametrize("operation", ["file.replace", "file.recover"])
+def test_workspace_cannot_enable_replace_without_recovery_or_recovery_without_replace(
+    tmp_path: Path,
+    operation: str,
+) -> None:
+    config = tmp_path / "config.toml"
+    config.write_text(
+        '[workspaces.project]\nroot = "/tmp/project"\n'
+        f'operations = ["directory.list", "file.read", "{operation}"]\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigurationError, match="file.replace and file.recover together"):
         load_settings(config)

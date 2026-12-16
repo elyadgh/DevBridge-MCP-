@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _ALLOWED_LOG_LEVELS = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
-_ALLOWED_WORKSPACE_OPERATIONS = {"directory.list", "file.read", "file.create"}
+_ALLOWED_WORKSPACE_OPERATIONS = {"directory.list", "file.read", "file.create", "file.replace", "file.recover"}
 _DEFAULT_WORKSPACE_OPERATIONS = ("directory.list", "file.read")
 
 
@@ -97,6 +97,11 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
             raise ConfigurationError(
                 f"Workspace '{name}' requests unsupported operations: "
                 + ", ".join(sorted(unsupported_operations))
+            )
+        operation_set = set(normalized_operations)
+        if ("file.replace" in operation_set) != ("file.recover" in operation_set):
+            raise ConfigurationError(
+                f"Workspace '{name}' must enable file.replace and file.recover together."
             )
         configured_workspaces.append(
             WorkspaceSetting(name.strip(), root.strip(), enabled, normalized_operations)

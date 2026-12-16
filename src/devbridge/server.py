@@ -1,4 +1,4 @@
-"""MCP server composition with opt-in, approval-gated file creation."""
+"""MCP server composition with opt-in, approval-gated file mutations."""
 from __future__ import annotations
 
 import logging
@@ -16,6 +16,12 @@ from devbridge.config import ConfigurationError, Settings, load_settings
 from devbridge.create_journal import CreateTransactionJournal
 from devbridge.create_service import CreateApplicationError, CreateApplicationService
 from devbridge.errors import DomainError
+from devbridge.replace_journal import ReplaceTransactionJournal
+from devbridge.replace_service import ReplaceApplicationError, ReplaceApplicationService
+from devbridge.replace_recovery_service import (
+    ReplaceRecoveryApplicationError,
+    ReplaceRecoveryApplicationService,
+)
 from devbridge.file_preview import FilePreviewService
 from devbridge.filesystem import ReadOnlyWorkspaceFiles
 from devbridge.identity import LocalIdentityProvider
@@ -23,6 +29,7 @@ from devbridge.logging_config import configure_logging
 from devbridge.resource_fingerprint import ResourceFingerprintService
 from devbridge.text_file_service import WorkspaceTextReadService
 from devbridge.windows_journalled_create import WindowsJournalledCreateAdapter
+from devbridge.windows_journalled_replace import WindowsJournalledReplaceAdapter
 from devbridge.windows_private_state import WindowsPrivateStateDirectory
 from devbridge.workspaces import Workspace, WorkspaceRegistry
 
@@ -32,6 +39,8 @@ _SERVER_SUPPORTED_OPERATIONS = frozenset(
         WorkspaceOperation.DIRECTORY_LIST,
         WorkspaceOperation.FILE_READ,
         WorkspaceOperation.FILE_CREATE,
+        WorkspaceOperation.FILE_REPLACE,
+        WorkspaceOperation.FILE_RECOVER,
     }
 )
 
@@ -42,15 +51,25 @@ class ServerRuntime:
 
     server: MCPServer
     create_service: CreateApplicationService | None = None
+    replace_service: ReplaceApplicationService | None = None
+    recovery_service: ReplaceRecoveryApplicationService | None = None
     approval_store: ApprovalStore | None = None
     journal: CreateTransactionJournal | None = None
+    replace_journal: ReplaceTransactionJournal | None = None
     _closed: bool = False
 
     def close(self) -> None:
         if self._closed:
             return
         self._closed = True
-        for resource in (self.create_service, self.approval_store, self.journal):
+        for resource in (
+            self.recovery_service,
+            self.replace_service,
+            self.create_service,
+            self.approval_store,
+            self.journal,
+            self.replace_journal,
+        ):
             if resource is None:
                 continue
             try:
@@ -119,15 +138,30 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
         item.enabled and "file.create" in item.operations
         for item in settings.workspaces
     )
-    if create_enabled and sys.platform != "win32":
+    replace_enabled = any(
+        item.enabled and "file.replace" in item.operations
+        for item in settings.workspaces
+    )
+    recovery_enabled = any(
+        item.enabled and "file.recover" in item.operations
+        for item in settings.workspaces
+    )
+    if replace_enabled != recovery_enabled:
+        raise ConfigurationError("file.replace and file.recover must be enabled together.")
+    if (create_enabled or replace_enabled) and sys.platform != "win32":
+        enabled = "file.replace/file.recover" if replace_enabled else "file.create"
         raise ConfigurationError(
-            "file.create is supported only by the Windows local approval runtime."
+            f"{enabled} is supported only by the Windows local approval runtime."
         )
 
     journal: CreateTransactionJournal | None = None
+    replace_journal: ReplaceTransactionJournal | None = None
     approval_store: ApprovalStore | None = None
     create_service: CreateApplicationService | None = None
+    replace_service: ReplaceApplicationService | None = None
+    recovery_service: ReplaceRecoveryApplicationService | None = None
     journal_guard: WindowsPrivateStateDirectory | None = None
+    replace_journal_guard: WindowsPrivateStateDirectory | None = None
     approval_guard: WindowsPrivateStateDirectory | None = None
     try:
         if create_enabled:
@@ -135,6 +169,14 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
             journal = CreateTransactionJournal.from_private_state_directory(journal_guard)
             journal_guard = None  # ownership transferred to the journal
 
+        if replace_enabled:
+            replace_journal_guard = WindowsPrivateStateDirectory.open_default()
+            replace_journal = ReplaceTransactionJournal.from_private_state_directory(
+                replace_journal_guard
+            )
+            replace_journal_guard = None  # ownership transferred to the replace journal
+
+        if create_enabled or replace_enabled:
             approval_guard = WindowsPrivateStateDirectory.open_default()
             approval_store = ApprovalStore.from_private_state_directory(approval_guard)
             approval_guard = None  # ownership transferred to the approval store
@@ -147,16 +189,43 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
                 fingerprints=fingerprints,
                 approvals=approval_store,
             )
-            create_service = CreateApplicationService(
-                identity_provider=identity,
-                policy=policy,
-                registry=registry,
-                previews=FilePreviewService(fingerprints),
-                approval_service=approval_service,
-                commit_validation=commit_validation,
-                journal=journal,
-                adapter=WindowsJournalledCreateAdapter(),
-            )
+            previews = FilePreviewService(fingerprints)
+
+            if create_enabled:
+                assert journal is not None
+                create_service = CreateApplicationService(
+                    identity_provider=identity,
+                    policy=policy,
+                    registry=registry,
+                    previews=previews,
+                    approval_service=approval_service,
+                    commit_validation=commit_validation,
+                    journal=journal,
+                    adapter=WindowsJournalledCreateAdapter(),
+                )
+
+            if replace_enabled:
+                assert replace_journal is not None
+                replace_service = ReplaceApplicationService(
+                    identity_provider=identity,
+                    policy=policy,
+                    registry=registry,
+                    previews=previews,
+                    approval_service=approval_service,
+                    approval_store=approval_store,
+                    commit_validation=commit_validation,
+                    journal=replace_journal,
+                    adapter=WindowsJournalledReplaceAdapter(),
+                )
+                if recovery_enabled:
+                    recovery_service = ReplaceRecoveryApplicationService(
+                        identity_provider=identity,
+                        policy=policy,
+                        registry=registry,
+                        approval_service=approval_service,
+                        approval_store=approval_store,
+                        journal=replace_journal,
+                    )
 
         server = MCPServer(
             settings.app_name,
@@ -167,24 +236,28 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
         @server.tool()
         def get_server_status() -> dict[str, str]:
             """Return non-sensitive runtime information about this DevBridge instance."""
+            if replace_enabled:
+                stage = "phase-2c-approved-replace-with-recovery"
+            elif create_enabled:
+                stage = "phase-2c-approved-create"
+            else:
+                stage = "phase-2c-authorized-mcp-text-read"
+            configured_mutations = create_enabled or replace_enabled
             return {
                 "name": settings.app_name,
                 "version": __version__,
-                "stage": (
-                    "phase-2c-approved-create"
-                    if create_enabled
-                    else "phase-2c-authorized-mcp-text-read"
-                ),
+                "stage": stage,
                 "transport": identity.context.transport.value,
                 "identity_assurance": identity.context.identity_assurance.value,
+                "identity_boundary": "local_process_boundary",
                 "session_scope": "server_process",
                 "workspace_access": (
-                    "configured_per_workspace"
-                    if create_enabled
-                    else "read_only"
+                    "configured_per_workspace" if configured_mutations else "read_only"
                 ),
                 "workspace_policy_version": policy.policy_version,
                 "file_create_enabled": str(create_enabled).lower(),
+                "file_replace_enabled": str(replace_enabled).lower(),
+                "file_recovery_enabled": str(recovery_enabled).lower(),
             }
 
         @server.tool()
@@ -276,38 +349,198 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
                         "message": "The create operation failed; inspect the transaction journal before retrying.",
                     }
 
+        if replace_service is not None:
+            @server.tool()
+            def prepare_replace_file(
+                workspace: str,
+                path: str,
+                content: str,
+            ) -> dict[str, object]:
+                """Preview replacing an existing UTF-8 text file and request trusted local approval."""
+                try:
+                    response = replace_service.prepare_and_request_approval(
+                        request_context=identity.context,
+                        workspace=workspace,
+                        relative_path=path,
+                        content=content,
+                    )
+                    return {
+                        "request_id": response.request_id,
+                        "state": response.state.value,
+                        "target": response.target,
+                        "effect": response.effect,
+                        "preview": response.preview,
+                        "impact": response.impact,
+                        "expires_at": response.expires_at,
+                    }
+                except DomainError as exc:
+                    return {"error": exc.code.value, "message": exc.message}
+                except ReplaceApplicationError as exc:
+                    return {"error": "replace_approval_failed", "message": str(exc)}
+                except Exception as exc:
+                    logger.error("Replace approval request failed (%s).", type(exc).__name__)
+                    return {
+                        "error": "replace_approval_failed",
+                        "message": "The trusted replacement approval request could not be completed.",
+                    }
+
+            @server.tool()
+            def commit_replace_file(request_id: str) -> dict[str, object]:
+                """Commit one approved replacement; no path or content arguments are accepted."""
+                try:
+                    response = replace_service.commit_approved(
+                        request_context=identity.context,
+                        request_id=request_id,
+                    )
+                    return {
+                        "transaction_id": response.transaction_id,
+                        "approval_request_id": response.approval_request_id,
+                        "workspace": response.workspace,
+                        "path": response.relative_path,
+                        "backup_path": response.backup_relative_path,
+                        "size_bytes": response.size_bytes,
+                        "sha256": response.sha256,
+                        "original_sha256": response.original_sha256,
+                        "backup_retained": True,
+                    }
+                except DomainError as exc:
+                    return {"error": exc.code.value, "message": exc.message}
+                except ReplaceApplicationError as exc:
+                    return {
+                        "error": "replace_failed",
+                        "message": str(exc),
+                        "transaction_id": exc.transaction_id,
+                        "journal_state": exc.journal_state,
+                    }
+                except Exception as exc:
+                    logger.error("Replace commit failed (%s).", type(exc).__name__)
+                    return {
+                        "error": "replace_failed",
+                        "message": "The replace operation failed; inspect the transaction journal and recovery candidates.",
+                    }
+
+        if recovery_service is not None:
+            @server.tool()
+            def list_replace_recovery_candidates(workspace: str) -> dict[str, object]:
+                """List unfinished replacement transactions for one authorized workspace."""
+                try:
+                    return {
+                        "candidates": list(
+                            recovery_service.list_recovery_candidates(
+                                request_context=identity.context,
+                                workspace=workspace,
+                            )
+                        )
+                    }
+                except DomainError as exc:
+                    return {"error": exc.code.value, "message": exc.message, "candidates": []}
+
+            @server.tool()
+            def prepare_file_recovery(transaction_id: str) -> dict[str, object]:
+                """Inspect one unfinished replacement transaction and request separate recovery approval."""
+                try:
+                    response = recovery_service.prepare_and_request_approval(
+                        request_context=identity.context,
+                        transaction_id=transaction_id,
+                    )
+                    return {
+                        "request_id": response.request_id,
+                        "state": response.state.value if response.state is not None else None,
+                        "action": response.action.value,
+                        "target": response.target,
+                        "effect": response.effect,
+                        "preview": response.preview,
+                        "impact": response.impact,
+                        "expires_at": response.expires_at,
+                    }
+                except DomainError as exc:
+                    return {"error": exc.code.value, "message": exc.message}
+                except ReplaceRecoveryApplicationError as exc:
+                    return {"error": "recovery_approval_failed", "message": str(exc)}
+                except Exception as exc:
+                    logger.error("Recovery approval request failed (%s).", type(exc).__name__)
+                    return {
+                        "error": "recovery_approval_failed",
+                        "message": "The trusted recovery approval request could not be completed.",
+                    }
+
+            @server.tool()
+            def commit_file_recovery(request_id: str) -> dict[str, object]:
+                """Execute one separately approved recovery action; no path or action arguments are accepted."""
+                try:
+                    response = recovery_service.commit_approved(
+                        request_context=identity.context,
+                        request_id=request_id,
+                    )
+                    return {
+                        "transaction_id": response.transaction_id,
+                        "approval_request_id": response.approval_request_id,
+                        "workspace": response.workspace,
+                        "path": response.relative_path,
+                        "action": response.action.value,
+                        "resulting_state": response.resulting_state,
+                        "reason": response.reason,
+                    }
+                except DomainError as exc:
+                    return {"error": exc.code.value, "message": exc.message}
+                except ReplaceRecoveryApplicationError as exc:
+                    return {"error": "recovery_failed", "message": str(exc)}
+                except Exception as exc:
+                    logger.error("Recovery commit failed (%s).", type(exc).__name__)
+                    return {
+                        "error": "recovery_failed",
+                        "message": "The recovery operation failed; inspect the transaction journal before retrying.",
+                    }
+
         logger.info(
-            "DevBridge MCP server configured (version=%s, enabled_workspaces=%d, file_create=%s).",
+            "DevBridge MCP server configured (version=%s, enabled_workspaces=%d, file_create=%s, file_replace=%s, file_recover=%s).",
             __version__,
             len(registry.list_workspaces()),
             create_enabled,
+            replace_enabled,
+            recovery_enabled,
         )
         return ServerRuntime(
             server=server,
             create_service=create_service,
+            replace_service=replace_service,
+            recovery_service=recovery_service,
             approval_store=approval_store,
             journal=journal,
+            replace_journal=replace_journal,
         )
     except BaseException:
-        if create_service is not None:
-            create_service.close()
+        for resource in (recovery_service, replace_service, create_service):
+            if resource is not None:
+                try:
+                    resource.close()
+                except Exception:
+                    pass
         if approval_store is not None:
             approval_store.close()
-        elif approval_guard is not None and not approval_guard.closed:
-            approval_guard.close()
         if journal is not None:
             journal.close()
         elif journal_guard is not None and not journal_guard.closed:
             journal_guard.close()
+        if replace_journal is not None:
+            replace_journal.close()
+        elif replace_journal_guard is not None and not replace_journal_guard.closed:
+            replace_journal_guard.close()
+        if approval_guard is not None and not approval_guard.closed:
+            approval_guard.close()
         raise
 
 
 def create_server() -> MCPServer:
-    """Compatibility wrapper for read-only callers; use create_server_runtime for create-enabled config."""
+    """Compatibility wrapper for read-only callers; use create_server_runtime for managed mutation."""
     runtime = create_server_runtime()
-    if runtime.create_service is not None:
+    if (
+        runtime.create_service is not None
+        or runtime.replace_service is not None
+        or runtime.recovery_service is not None
+    ):
         runtime.close()
         raise ConfigurationError(
-            "A create-enabled server has managed state handles; use create_server_runtime() and close the runtime."
+            "A mutation-enabled server has managed state handles; use create_server_runtime() and close the runtime."
         )
     return runtime.server

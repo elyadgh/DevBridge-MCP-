@@ -261,3 +261,29 @@ def test_application_service_invalidates_approved_request_when_policy_version_ch
         assert journal.get(record.transaction_id).state is ReplaceState.PREPARING
     finally:
         service.close()
+
+
+def test_list_recovery_candidates_is_scoped_to_authorized_workspace(tmp_path):
+    root, identity, _policy, _registry, journal, _approvals, _fake, service, record = make_service(tmp_path)
+    try:
+        other = journal.create(
+            workspace="other",
+            relative_path="secret.txt",
+            stage_name=".__devbridge_replace_stage__" + "c" * 32,
+            backup_name=".__devbridge_replace_backup__" + "d" * 32,
+            parent_identity_chain=record.parent_identity_chain,
+            original_identity=record.original_identity,
+            expected_old_sha256=OLD_HASH,
+            expected_old_size_bytes=len(OLD),
+            expected_new_sha256=NEW_HASH,
+            expected_new_size_bytes=len(NEW),
+        )
+        candidates = service.list_recovery_candidates(
+            request_context=identity.context,
+            workspace="project",
+        )
+        assert [item["transaction_id"] for item in candidates] == [record.transaction_id]
+        assert all(item["workspace"] == "project" for item in candidates)
+        assert other.transaction_id not in {item["transaction_id"] for item in candidates}
+    finally:
+        service.close()

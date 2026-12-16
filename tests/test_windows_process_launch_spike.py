@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+import ctypes
+import sys
+
+import pytest
+
+from devbridge.windows_process_launch_spike import (
+    run_suspended_process_job_spike,
+)
+
+pytestmark = pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="The suspended process and Job Object spike requires Windows.",
+)
+
+
+@pytest.mark.parametrize("exit_code", [23, 259])
+def test_launches_exact_image_suspended_verifies_and_returns_exit_code(exit_code):
+    result = run_suspended_process_job_spike(
+        sys.executable,
+        ("-c", f"raise SystemExit({exit_code})"),
+        timeout_seconds=5,
+    )
+
+    assert result.exit_code == exit_code
+    assert result.timed_out is False
+    assert result.process_id > 0
+    assert result.executable_sha256
+    assert result.executable_file_id
+
+
+def test_timeout_terminates_the_assigned_job():
+    result = run_suspended_process_job_spike(
+        sys.executable,
+        ("-c", "import time; time.sleep(30)"),
+        timeout_seconds=0.25,
+    )
+
+    assert result.timed_out is True
+    assert result.exit_code != 0
+
+
+def test_closing_job_kills_child_processes_after_root_exits(tmp_path):
+    child_pid_file = tmp_path / "child.pid"
+    child_script = tmp_path / "child.py"
+    child_script.write_text(
+        "import os, time\n"
+        f"with open({str(child_pid_file)!r}, 'w', encoding='ascii') as stream:\n"
+        "    stream.write(str(os.getpid()))\n"
+        "time.sleep(30)\n",
+        encoding="utf-8",
+    )
+    parent_script = tmp_path / "parent.py"
+    parent_script.write_text(
+        "import os, subprocess, sys, time\n"
+        f"subprocess.Popen([sys.executable, {str(child_script)!r}])\n"
+        f"pid_file = {str(child_pid_file)!r}\n"
+        "pid_text = ''\n"
+        "for _ in range(300):\n"
+        "    try:\n"
+        "        with open(pid_file, encoding='ascii') as stream: pid_text = stream.read()\n"
+        "    except FileNotFoundError:\n"
+        "        pass\n"
+        "    if pid_text: break\n"
+        "    time.sleep(0.01)\n"
+        "if not pid_text: raise SystemExit(91)\n",
+        encoding="utf-8",
+    )
+    result = run_suspended_process_job_spike(
+        sys.executable,
+        (str(parent_script),),
+        timeout_seconds=8,
+    )
+    assert result.exit_code == 0
+    assert child_pid_file.exists()
+    child_pid = int(child_pid_file.read_text(encoding="ascii"))
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [
+        ctypes.c_ulong,
+        ctypes.c_int,
+        ctypes.c_ulong,
+    ]
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.WaitForSingleObject.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_ulong,
+    ]
+    kernel32.WaitForSingleObject.restype = __import__("ctypes").c_ulong
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = ctypes.c_int
+    process = kernel32.OpenProcess(0x00100000, False, child_pid)
+    if process:
+        try:
+            assert kernel32.WaitForSingleObject(process, 2000) == 0
+        finally:
+            kernel32.CloseHandle(process)
+    else:
+        assert ctypes.get_last_error() == 87
+
+
+def test_rejects_non_absolute_executable_before_launch(tmp_path):
+    with pytest.raises(ValueError, match="absolute"):
+        run_suspended_process_job_spike("python.exe", ())
+
+
+def test_rejects_invalid_arguments_before_launch():
+    with pytest.raises(ValueError, match="NUL-free"):
+        run_suspended_process_job_spike(sys.executable, ("bad\x00arg",))
+
+

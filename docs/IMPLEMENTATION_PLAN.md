@@ -92,7 +92,8 @@ The repository currently provides:
 ## Phase 3 — Controlled process execution and Git inspection
 
 - [x] Define the Windows-first process-execution threat model, approval contract, suspended-launch protocol, Job Object lifecycle, and test gates (design only; no process tool is registered). See [English design](PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.md) and [Persian design](PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.fa.md).
-- [x] Add an isolated Windows spike for pinned executable HANDLE/hash, suspended process creation, image identity verification, Job Object assignment, timeout, and descendant cleanup. PR #48 CI: Windows 504 passed, 4 skipped; Ubuntu passed. The spike is not wired to MCP and does not capture stdout/stderr.
+- [x] Add an isolated Windows spike for pinned executable HANDLE/hash, suspended process creation, image identity verification, Job Object assignment, timeout, and descendant cleanup. PR #48 CI: Windows 504 passed, 4 skipped; Ubuntu passed. The spike is not wired to MCP.
+- [x] Add a separate bounded stdio spike using STARTUPINFOEX and a restricted inherited-handle list, concurrent stdout/stderr readers, a combined output cap, EOF on stdin, timeout termination, and Job Object descendant cleanup. PR #49 CI: Windows 513 passed, 4 skipped; Ubuntu passed. This is still not wired to MCP and does not pin a workspace working directory.
 - [ ] Implement and validate the constrained process manager and Windows adapter.
 - [ ] Require trusted approval for every command in the initial release.
 - [ ] Accept executable plus argument array; never interpolate model-controlled values into a shell command and never use `shell=True`.

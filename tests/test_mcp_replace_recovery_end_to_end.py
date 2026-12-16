@@ -50,8 +50,10 @@ def _settings(workspace):
 
 def _payload(result):
     assert result.is_error is False
-    assert result.content
-    return json.loads(result.content[0].text)
+    if result.content:
+        return json.loads(result.content[0].text)
+    assert result.structured_content is not None
+    return result.structured_content["result"]
 
 
 def _auto_approve(store, record, _presentation):
@@ -129,7 +131,7 @@ def test_mcp_replace_round_trip_uses_approved_content_and_retains_backup(
                     {"workspace": "project"},
                 )
             )
-            assert candidates == []
+            assert candidates == {"candidates": []}
 
     try:
         asyncio.run(exercise())
@@ -221,9 +223,9 @@ def test_mcp_recovery_is_explicit_one_action_per_approval_and_never_runs_at_star
                         {"workspace": "project"},
                     )
                 )
-                assert len(candidates) == 1
-                assert candidates[0]["transaction_id"] == transaction_id
-                assert candidates[0]["state"] == ReplaceState.BACKUP_PRESERVE_PENDING.value
+                assert len(candidates["candidates"]) == 1
+                assert candidates["candidates"][0]["transaction_id"] == transaction_id
+                assert candidates["candidates"][0]["state"] == ReplaceState.BACKUP_PRESERVE_PENDING.value
 
                 # Step 1: reconcile the already-completed original-to-backup rename.
                 prepared = _payload(
@@ -290,7 +292,7 @@ def test_mcp_recovery_is_explicit_one_action_per_approval_and_never_runs_at_star
                         {"workspace": "project"},
                     )
                 )
-                assert candidates == []
+                assert candidates == {"candidates": []}
 
         asyncio.run(exercise())
     finally:

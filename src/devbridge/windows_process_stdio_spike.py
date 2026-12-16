@@ -227,13 +227,19 @@ def _pipe_reader(
     while True:
         buffer = ctypes.create_string_buffer(PIPE_READ_CHUNK)
         amount = ctypes.c_ulong()
-        ok = kernel32.ReadFile(
-            ctypes.c_void_p(handle),
-            buffer,
-            PIPE_READ_CHUNK,
-            ctypes.byref(amount),
-            None,
-        )
+        try:
+            ok = kernel32.ReadFile(
+                ctypes.c_void_p(handle),
+                buffer,
+                PIPE_READ_CHUNK,
+                ctypes.byref(amount),
+                None,
+            )
+        except Exception:
+            with state.lock:
+                state.errors.append(-1)
+            state.error_event.set()
+            return
         if not ok:
             error = ctypes.get_last_error()
             if error in (ERROR_BROKEN_PIPE, ERROR_NO_DATA, ERROR_OPERATION_ABORTED):
@@ -449,7 +455,8 @@ def run_bounded_output_process_spike(
 
         # Closing the job kills descendants that outlive the root process and
         # closes their inherited pipe writers so both readers can reach EOF.
-        kernel32.CloseHandle(job)
+        if not kernel32.CloseHandle(job):
+            raise ctypes.WinError(ctypes.get_last_error())
         job = None
         for reader in readers:
             reader.join(timeout=5)

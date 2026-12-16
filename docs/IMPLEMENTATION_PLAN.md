@@ -93,7 +93,8 @@ The repository currently provides:
 
 - [x] Define the Windows-first process-execution threat model, approval contract, suspended-launch protocol, Job Object lifecycle, and test gates (design only; no process tool is registered). See [English design](PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.md) and [Persian design](PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.fa.md), plus the [bounded stdio spike](PHASE3_WINDOWS_PROCESS_STDIO_SPIKE.md).
 - [x] Add an isolated Windows spike for pinned executable HANDLE/hash, suspended process creation, image identity verification, Job Object assignment, timeout, and descendant cleanup. PR #48 CI: Windows 504 passed, 4 skipped; Ubuntu passed. The spike is not wired to MCP.
-- [x] Add a separate bounded stdio spike using STARTUPINFOEX and a restricted inherited-handle list, concurrent stdout/stderr readers, a combined output cap, EOF on stdin, timeout termination, and Job Object descendant cleanup. PR #49 CI: Windows 513 passed, 4 skipped; Ubuntu passed. This is still not wired to MCP and does not pin a workspace working directory.
+- [x] Add a separate bounded stdio spike using STARTUPINFOEX and a restricted inherited-handle list, concurrent stdout/stderr readers, a combined output cap, EOF on stdin, timeout termination, and Job Object descendant cleanup. PR #49 CI: Windows 513 passed, 4 skipped; Ubuntu passed. This is still not wired to MCP.
+- [x] Add a workspace-relative Windows working-directory pin that holds the full directory HANDLE chain with delete sharing denied and exposes the volume/file-ID chain for prepare/commit comparison. PR #50 CI: Windows 524 passed, 4 skipped; Ubuntu passed. It is not yet bound to process approval or launch.
 - [ ] Implement and validate the constrained process manager and Windows adapter.
 - [ ] Require trusted approval for every command in the initial release.
 - [ ] Accept executable plus argument array; never interpolate model-controlled values into a shell command and never use `shell=True`.
@@ -159,7 +160,7 @@ The repository currently provides:
 | M0 | Reproducible Python project and minimal STDIO server | Complete |
 | M1 | Workspace registry and bounded read-only access | Complete |
 | M2 | Trusted approval and opt-in create/replace/recovery | Implemented; manual replace/recovery desktop validation remains |
-| M3 | Controlled process execution and Git inspection | Native launch spike only; no process tool or Git tool is registered |
+| M3 | Controlled process execution and Git inspection | Native launch, bounded stdio, and cwd-pin spikes only; no process tool or Git tool is registered |
 | M4 | Multi-client/session isolation | Not started |
 | M5 | Remote HTTP transport | Not started |
 | M6 | Cloudflare Tunnel deployment | Not started |

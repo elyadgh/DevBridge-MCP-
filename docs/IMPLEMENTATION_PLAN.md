@@ -91,7 +91,8 @@ The repository currently provides:
 
 ## Phase 3 — Controlled process execution and Git inspection
 
-- [ ] Design a constrained process manager and OS adapter.
+- [x] Define the Windows-first process-execution threat model, approval contract, suspended-launch protocol, Job Object lifecycle, and test gates (design only; no process tool is registered).
+- [ ] Implement and validate the constrained process manager and Windows adapter.
 - [ ] Require trusted approval for every command in the initial release.
 - [ ] Accept executable plus argument array; never interpolate model-controlled values into a shell command and never use `shell=True`.
 - [ ] Restrict working directory to an explicitly authorized workspace.

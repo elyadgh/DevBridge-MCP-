@@ -160,7 +160,7 @@ The repository currently provides:
 | M0 | Reproducible Python project and minimal STDIO server | Complete |
 | M1 | Workspace registry and bounded read-only access | Complete |
 | M2 | Trusted approval and opt-in create/replace/recovery | Implemented; manual replace/recovery desktop validation remains |
-| M3 | Controlled process execution and Git inspection | Native launch spike only; no process tool or Git tool is registered |
+| M3 | Controlled process execution and Git inspection | Native launch, bounded stdio, and cwd-pin spikes only; no process tool or Git tool is registered |
 | M4 | Multi-client/session isolation | Not started |
 | M5 | Remote HTTP transport | Not started |
 | M6 | Cloudflare Tunnel deployment | Not started |

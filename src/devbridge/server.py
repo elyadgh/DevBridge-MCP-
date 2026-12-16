@@ -1,4 +1,4 @@
-"""MCP server composition with opt-in, approval-gated file creation."""
+"""MCP server composition with opt-in, approval-gated file mutations."""
 from __future__ import annotations
 
 import logging

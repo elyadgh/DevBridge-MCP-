@@ -1,8 +1,9 @@
 """Application orchestration for separately approved replacement recovery.
 
-This service is intentionally not registered with MCP in this change. It owns the
-prepare -> trusted approval -> fresh observation -> one-time consume -> executor
-flow. It never accepts file identities or recovery actions from model arguments.
+This service is exposed only when a workspace explicitly grants both file.replace
+and file.recover. It owns the prepare -> trusted approval -> fresh observation ->
+one-time consume -> executor flow. It never accepts file identities or recovery
+actions from model arguments.
 """
 from __future__ import annotations
 

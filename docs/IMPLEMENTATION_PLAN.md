@@ -6,7 +6,7 @@ Build and validate the local Windows-first server before introducing process exe
 
 ## Current repository status
 
-<badge>Local-only, Windows-first development milestone</badge>
+**Current milestone:** Local-only, Windows-first development.
 
 The repository currently provides:
 

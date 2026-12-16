@@ -73,16 +73,16 @@ def test_closing_job_kills_child_processes_after_root_exits(tmp_path):
     kernel32.OpenProcess.argtypes = [
         ctypes.c_ulong,
         ctypes.c_int,
-        __import__("ctypes").c_ulong,
+        ctypes.c_ulong,
     ]
     kernel32.OpenProcess.restype = ctypes.c_void_p
     kernel32.WaitForSingleObject.argtypes = [
-        __import__("ctypes").c_void_p,
+        ctypes.c_void_p,
         __import__("ctypes").c_ulong,
     ]
     kernel32.WaitForSingleObject.restype = __import__("ctypes").c_ulong
     kernel32.CloseHandle.argtypes = [__import__("ctypes").c_void_p]
-    kernel32.CloseHandle.restype = __import__("ctypes").c_int
+    kernel32.CloseHandle.restype = ctypes.c_int
     process = kernel32.OpenProcess(0x00100000, False, child_pid)
     if process:
         try:

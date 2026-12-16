@@ -45,7 +45,6 @@ WAIT_OBJECT_0: Final = 0x00000000
 WAIT_TIMEOUT: Final = 0x00000102
 WAIT_FAILED: Final = 0xFFFFFFFF
 INFINITE: Final = 0xFFFFFFFF
-STILL_ACTIVE: Final = 259
 MAX_ARGUMENTS: Final = 64
 MAX_ARGUMENT_BYTES: Final = 16 * 1024
 MAX_EXECUTABLE_BYTES: Final = 512 * 1024 * 1024
@@ -446,8 +445,8 @@ def run_suspended_process_job_spike(
         if not kernel32.GetExitCodeProcess(ctypes.c_void_p(process), ctypes.byref(code)):
             raise ctypes.WinError(ctypes.get_last_error())
         exit_code = int(code.value)
-        if exit_code == STILL_ACTIVE:
-            raise WindowsProcessSpikeError("Process remained active after the wait completed.")
+        # WAIT_OBJECT_0 above is the authoritative completion signal. Exit code
+        # 259 is legal even though GetExitCodeProcess also uses STILL_ACTIVE.
         completed = True
 
         return ProcessLaunchSpikeResult(

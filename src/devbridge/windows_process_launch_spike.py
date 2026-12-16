@@ -17,11 +17,9 @@ from typing import Final
 
 from devbridge.windows_native_api import (
     FILE_INFO_CLASS_ATTRIBUTE_TAG,
-    FILE_INFO_CLASS_ID,
     FILE_INFO_CLASS_STANDARD,
     FILE_ATTRIBUTE_REPARSE_POINT,
     FileAttributeTagInfo,
-    FileIdInfo,
     FileStandardInfo,
     WindowsNativeFilesystemError,
     file_identity,
@@ -43,7 +41,6 @@ SW_HIDE: Final = 0
 JOB_OBJECT_EXTENDED_LIMIT_INFORMATION: Final = 9
 JOB_OBJECT_LIMIT_ACTIVE_PROCESS: Final = 0x00000008
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: Final = 0x00002000
-SYNCHRONIZE: Final = 0x00100000
 WAIT_OBJECT_0: Final = 0x00000000
 WAIT_TIMEOUT: Final = 0x00000102
 WAIT_FAILED: Final = 0xFFFFFFFF
@@ -151,7 +148,14 @@ class _PinnedExecutable:
         selected = Path(path)
         if not selected.is_absolute():
             raise ValueError("The executable path must be absolute.")
-        resolved = selected.resolve(strict=True)
+        absolute = Path(os.path.abspath(selected))
+        resolved = absolute.resolve(strict=True)
+        if os.path.normcase(os.path.normpath(str(absolute))) != os.path.normcase(
+            os.path.normpath(str(resolved))
+        ):
+            raise WindowsNativeFilesystemError(
+                "Executable path contains a symlink or another resolved path component."
+            )
         if not resolved.is_file():
             raise ValueError("The configured executable must be an existing regular file.")
 

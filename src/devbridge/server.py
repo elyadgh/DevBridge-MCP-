@@ -421,17 +421,19 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
 
         if recovery_service is not None:
             @server.tool()
-            def list_replace_recovery_candidates(workspace: str) -> list[dict[str, object]]:
+            def list_replace_recovery_candidates(workspace: str) -> dict[str, object]:
                 """List unfinished replacement transactions for one authorized workspace."""
                 try:
-                    return list(
-                        recovery_service.list_recovery_candidates(
-                            request_context=identity.context,
-                            workspace=workspace,
+                    return {
+                        "candidates": list(
+                            recovery_service.list_recovery_candidates(
+                                request_context=identity.context,
+                                workspace=workspace,
+                            )
                         )
-                    )
+                    }
                 except DomainError as exc:
-                    return [{"error": exc.code.value, "message": exc.message}]
+                    return {"error": exc.code.value, "message": exc.message, "candidates": []}
 
             @server.tool()
             def prepare_file_recovery(transaction_id: str) -> dict[str, object]:

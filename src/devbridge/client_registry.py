@@ -743,6 +743,75 @@ class ClientRegistryStore:
             return None
         return row["client_id"]
 
+    def is_active_credential_for_client(
+        self,
+        client_id: str,
+        credential_id: str,
+    ) -> bool:
+        """Revalidate a server-owned identity binding after session creation."""
+        self._require_text(client_id, "client_id")
+        self._require_text(credential_id, "credential_id")
+        now = self._clock()
+        try:
+            valid_clock = (
+                not isinstance(now, bool)
+                and isinstance(now, (int, float))
+                and math.isfinite(now)
+            )
+        except OverflowError:
+            valid_clock = False
+        if not valid_clock:
+            raise ClientRegistryStoreError("Client registry clock is invalid.")
+        try:
+            with closing(self._connect()) as connection:
+                row = connection.execute(
+                    """
+                    SELECT
+                        clients.client_id,
+                        clients.status,
+                        client_credentials.credential_id,
+                        client_credentials.secret_digest,
+                        client_credentials.created_at,
+                        client_credentials.expires_at,
+                        client_credentials.revoked_at
+                    FROM client_credentials
+                    INNER JOIN clients ON clients.client_id = client_credentials.client_id
+                    WHERE clients.client_id = ? AND client_credentials.credential_id = ?
+                    """,
+                    (client_id, credential_id),
+                ).fetchone()
+        except sqlite3.Error as exc:
+            raise ClientRegistryStoreError("Could not revalidate client identity.") from exc
+
+        if row is None:
+            return False
+        try:
+            status = ClientStatus(row["status"])
+            self._require_text(row["client_id"], "client_id")
+            credential = self._record_credential(row)
+        except (ValueError, TypeError, ClientRegistryStoreError) as exc:
+            raise ClientRegistryStoreError(
+                "Client identity is corrupt; refusing session use."
+            ) from exc
+        if status is not ClientStatus.ACTIVE or credential.revoked_at is not None:
+            return False
+        expires_at = credential.expires_at
+        if expires_at is None:
+            return True
+        try:
+            valid_expiry = (
+                not isinstance(expires_at, bool)
+                and isinstance(expires_at, (int, float))
+                and math.isfinite(expires_at)
+            )
+        except OverflowError:
+            valid_expiry = False
+        if not valid_expiry:
+            raise ClientRegistryStoreError(
+                "Credential expiry is corrupt; refusing session use."
+            )
+        return expires_at > now
+
     @staticmethod
     def verify_secret_digest(expected_digest: str, candidate_digest: str) -> bool:
         """Constant-time comparison helper for future transport authentication."""

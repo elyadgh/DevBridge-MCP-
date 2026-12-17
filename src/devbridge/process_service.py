@@ -251,7 +251,7 @@ class ProcessApplicationService:
         if (
             not isinstance(working_directory, str)
             or len(working_directory) > 2048
-            or "\\x00" in working_directory
+            or "\x00" in working_directory
         ):
             raise DomainError(
                 ErrorCode.INVALID_ARGUMENT,

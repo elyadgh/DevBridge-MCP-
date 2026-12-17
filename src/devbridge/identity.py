@@ -20,12 +20,14 @@ class TransportKind(StrEnum):
     """Transport types that are explicitly supported by the application."""
 
     STDIO = "stdio"
+    AUTHENTICATED_CLIENT = "authenticated_client"
 
 
 class IdentityAssurance(StrEnum):
     """What the server actually knows about the request's origin."""
 
     LOCAL_PROCESS_BOUNDARY = "local_process_boundary"
+    VERIFIED_BEARER_CREDENTIAL = "verified_bearer_credential"
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +40,7 @@ class RequestContext:
     transport: TransportKind
     identity_assurance: IdentityAssurance
     created_at: float
+    credential_id: str | None = None
 
 
 class LocalIdentityProvider:

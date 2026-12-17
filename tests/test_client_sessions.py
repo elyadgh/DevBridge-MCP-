@@ -3,12 +3,12 @@ from pathlib import Path
 
 import pytest
 
+from devbridge.authorization import WorkspaceGrant, WorkspaceOperation, WorkspacePolicy
 from devbridge.client_authentication import ClientAuthenticationService
 from devbridge.client_registry import ClientRegistryStore
 from devbridge.client_sessions import ClientSessionProvider
 from devbridge.credentials import issue_credential
 from devbridge.errors import DomainError, ErrorCode
-from devbridge.authorization import WorkspaceGrant, WorkspaceOperation, WorkspacePolicy
 from devbridge.identity import IdentityAssurance, TransportKind
 
 

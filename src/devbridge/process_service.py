@@ -89,7 +89,7 @@ class ProcessResourceIdentity:
             or not path.drive
             or self.working_directory_absolute_path.startswith("\\\\")
             or any(
-                unicodedata.category(char) in {"Cc", "Cf"}
+                unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"}
                 for char in self.working_directory_absolute_path
             )
         ):
@@ -182,11 +182,11 @@ def _validate_arguments(arguments: tuple[str, ...] | list[str]) -> tuple[str, ..
     for item in arguments:
         if (
             not isinstance(item, str)
-            or any(unicodedata.category(char) in {"Cc", "Cf"} for char in item)
+            or any(unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"} for char in item)
         ):
             raise DomainError(
                 ErrorCode.INVALID_ARGUMENT,
-                "Each process argument must not contain control or format characters.",
+                "Each process argument must not contain control, format, or line-separator characters.",
             )
         try:
             total += len(item.encode("utf-8", errors="strict"))
@@ -254,6 +254,7 @@ class ProcessApplicationService:
             not isinstance(working_directory, str)
             or len(working_directory) > 2048
             or "\x00" in working_directory
+            or any(unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"} for char in working_directory)
         ):
             raise DomainError(
                 ErrorCode.INVALID_ARGUMENT,

@@ -26,6 +26,8 @@ The parser:
 
 This registry is not an executable allow-list by itself: an operator must review the executable path and the behavior of the selected program. Registering an interpreter can still permit arbitrary code through its arguments.
 
+Process arguments, working-directory paths, executable paths, and tool descriptions reject control, Unicode format/bidirectional, and Unicode line/paragraph separator characters to prevent approval-preview spoofing.
+
 ## Approval binding
 
 The internal ProcessApplicationService implements a two-step workflow:

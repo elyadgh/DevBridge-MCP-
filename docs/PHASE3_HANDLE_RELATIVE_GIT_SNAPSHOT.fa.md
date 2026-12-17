@@ -2,7 +2,18 @@
 
 ## وضعیت
 
-این سند فقط نقطهٔ کنترل طراحی است. هنوز Snapshot Copier یا ابزار Git در MCP پیاده‌سازی نشده است. نمونهٔ فعلی Dulwich همچنان غیرمتصل به MCP و مسیرمحور است.
+نمونهٔ اولیه در windows_git_snapshot_spike.py پیاده‌سازی شده، اما به MCP متصل نیست. نمونهٔ قبلی Dulwich همچنان غیرمتصل و مسیرمحور است؛ Wrapper جدید Metadata لازم را با HANDLEهای نگه‌داشته‌شده کپی می‌کند و Dulwich را فقط روی Snapshot موقت و خصوصی اجرا می‌کند.
+
+## وضعیت نمونهٔ اولیه
+
+- فقط Windows NTFS؛ در Hostهای غیر Windows به‌صورت Fail Closed متوقف می‌شود.
+- HEAD، packed-refs، refs و objects را در پوشهٔ موقت خصوصی زیر Private State کپی می‌کند.
+- Config، Hook، Log، Index، پوشهٔ .git/info و objects/info را کپی نمی‌کند.
+- Commondir، Shallow، Grafts، Alternates، Reparse Point، فایل Hard Link، عدم تطابق Identity و تغییرات مشاهده‌شده در پیمایش مجدد را رد می‌کند.
+- HANDLE فایل‌های منبع تا پایان اعتبارسنجی Snapshot باز می‌مانند؛ سپس فایل‌های Snapshot هنگام خواندن توسط Dulwich قفل می‌شوند.
+- سقف‌ها: ۱۰۰٬۰۰۰ Entry، حداکثر ۲۵۶ MiB برای هر فایل و ۵۱۲ MiB برای کل Snapshot.
+- این Snapshot یک نمای اتمیک و دقیق از یک لحظه نیست. پیمایش مجدد تغییرات مشاهده‌شدهٔ Entry/Identity/Size/Link Count را تشخیص می‌دهد، اما در برابر فرایند خصمانه‌ای که بین Enumeration و Open محتوای همان فایل را با همان اندازه درجا تغییر دهد، سازگاری کامل را اثبات نمی‌کند. الگوی معمول Git یعنی Objectهای تغییرناپذیر و به‌روزرسانی Ref با Lockfile/Rename این ریسک را کاهش می‌دهد، اما تضمین امنیتی نیست.
+- هیچ ابزار Git در MCP ثبت نشده؛ اعتبارسنجی دستی NTFS و تست‌های خصمانهٔ CI هنوز لازم‌اند.
 
 ## مسئله
 

@@ -278,3 +278,87 @@ def test_dynamic_grant_provider_failure_is_logged_and_fails_closed(caplog) -> No
             policy.authorize(_authenticated_context(), "project-a", WorkspaceOperation.FILE_READ)
 
     assert "registry unavailable" in caplog.text
+
+
+
+def test_dynamic_provider_failure_and_recovery_never_resurrect_old_policy_version() -> None:
+    from devbridge.authorization import WorkspaceGrant
+
+    context = _authenticated_context()
+    available = True
+    grant = WorkspaceGrant(
+        "client-a",
+        "project-a",
+        frozenset({WorkspaceOperation.FILE_READ}),
+    )
+
+    def provider(_client_id):
+        if not available:
+            raise RuntimeError("temporary registry outage")
+        return (grant,)
+
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (),
+        dynamic_client_grants=provider,
+    )
+
+    policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+    original_version = policy.policy_version
+
+    available = False
+    with pytest.raises(DomainError):
+        policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+    unavailable_version = policy.policy_version
+    assert unavailable_version != original_version
+
+    available = True
+    policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+    recovered_version = policy.policy_version
+    assert recovered_version != original_version
+    assert recovered_version != unavailable_version
+
+
+def test_dynamic_grant_aba_transition_changes_policy_version() -> None:
+    from devbridge.authorization import WorkspaceGrant
+
+    context = _authenticated_context()
+    grants = [
+        WorkspaceGrant(
+            "client-a",
+            "project-a",
+            frozenset({WorkspaceOperation.FILE_READ}),
+        )
+    ]
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (),
+        dynamic_client_grants=lambda _client_id: tuple(grants),
+    )
+
+    policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+    original_version = policy.policy_version
+
+    grants[:] = [
+        WorkspaceGrant(
+            "client-a",
+            "project-a",
+            frozenset({WorkspaceOperation.FILE_CREATE}),
+        )
+    ]
+    with pytest.raises(DomainError):
+        policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+    changed_version = policy.policy_version
+    assert changed_version != original_version
+
+    grants[:] = [
+        WorkspaceGrant(
+            "client-a",
+            "project-a",
+            frozenset({WorkspaceOperation.FILE_READ}),
+        )
+    ]
+    policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+    restored_version = policy.policy_version
+    assert restored_version != original_version
+    assert restored_version != changed_version

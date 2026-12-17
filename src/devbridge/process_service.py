@@ -5,9 +5,7 @@ trusted approval flow, and Windows integration tests are accepted together.
 """
 from __future__ import annotations
 
-import hashlib
 import json
-import secrets
 import sys
 import threading
 import time
@@ -15,6 +13,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from devbridge.approval_service import ApprovalContext, ApprovalService
+from devbridge.config import ProcessToolSetting
 from devbridge.approvals import (
     ApprovalConflict,
     ApprovalRecord,
@@ -80,6 +79,7 @@ class ProcessRunResponse:
 
 @dataclass(frozen=True, slots=True)
 class _PreparedProcessRun:
+    tool_setting: ProcessToolSetting
     tool_id: str
     executable: str
     arguments: tuple[str, ...]
@@ -195,8 +195,15 @@ class ProcessApplicationService:
         )
         tool = self._tools.get(tool_id)
         normalized_arguments = _validate_arguments(arguments)
-        if not isinstance(working_directory, str):
-            raise DomainError(ErrorCode.INVALID_ARGUMENT, "working_directory must be a workspace-relative string.")
+        if (
+            not isinstance(working_directory, str)
+            or len(working_directory) > 2048
+            or "\\x00" in working_directory
+        ):
+            raise DomainError(
+                ErrorCode.INVALID_ARGUMENT,
+                "working_directory must be a bounded workspace-relative string.",
+            )
 
         try:
             resource_identity = self._preflight(
@@ -284,6 +291,7 @@ class ProcessApplicationService:
                     and record.state is ApprovalState.APPROVED
                 ):
                     self._approved[record.request_id] = _PreparedProcessRun(
+                        tool_setting=tool,
                         tool_id=tool.name,
                         executable=tool.executable,
                         arguments=normalized_arguments,
@@ -305,6 +313,17 @@ class ProcessApplicationService:
         assert record is not None
         with self._lock:
             if self._closed:
+                if record.state is ApprovalState.APPROVED:
+                    try:
+                        self._approval_store.invalidate_approved(
+                            record.request_id,
+                            client_id=context.client_id,
+                            session_id=context.session_id,
+                            workspace=registered.name,
+                            reason="resource_changed",
+                        )
+                    except ApprovalConflict:
+                        pass
                 raise DomainError(ErrorCode.PERMISSION_DENIED, "Process application service closed during approval.")
         return ProcessApprovalResponse(
             request_id=record.request_id,
@@ -351,7 +370,12 @@ class ProcessApplicationService:
             self._active_runs += 1
 
         try:
-            registered = self._registry.get(entry.workspace)
+            try:
+                registered = self._registry.get(entry.workspace)
+            except DomainError:
+                self._invalidate(entry, request_id, "workspace_changed")
+            if str(registered.root) != entry.workspace_root:
+                self._invalidate(entry, request_id, "workspace_changed")
             try:
                 self._policy.authorize(
                     request_context,
@@ -368,7 +392,7 @@ class ProcessApplicationService:
                 tool = self._tools.get(entry.tool_id)
             except DomainError:
                 self._invalidate(entry, request_id, "resource_changed")
-            if tool != self._tool_from_entry(entry):
+            if tool != entry.tool_setting:
                 self._invalidate(entry, request_id, "resource_changed")
 
             try:
@@ -445,18 +469,6 @@ class ProcessApplicationService:
         )
 
     @staticmethod
-    def _tool_from_entry(entry: _PreparedProcessRun):
-        from devbridge.config import ProcessToolSetting
-
-        return ProcessToolSetting(
-            name=entry.tool_id,
-            executable=entry.executable,
-            description="",
-            timeout_seconds=entry.timeout_seconds,
-            max_output_bytes=entry.max_output_bytes,
-        )
-
-    @staticmethod
     def _format_preview(
         tool_id: str,
         executable: str,
@@ -474,7 +486,7 @@ class ProcessApplicationService:
             f"Timeout: {timeout_seconds:g} seconds\n"
             f"Combined stdout/stderr limit: {max_output_bytes} bytes\n"
             "stdin: closed immediately (child receives EOF)\n"
-            "Shell: not used"
+            "Shell interpolation: not used by DevBridge"
         )
 
     def _purge_expired_locked(self) -> None:

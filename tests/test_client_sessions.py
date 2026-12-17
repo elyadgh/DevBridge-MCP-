@@ -258,3 +258,52 @@ def test_session_context_works_with_default_deny_workspace_policy(tmp_path: Path
         policy.authorize(context, "project", WorkspaceOperation.FILE_DELETE)
     with pytest.raises(DomainError):
         policy.authorize(context, "other-project", WorkspaceOperation.FILE_READ)
+
+
+def test_rotation_reclaims_old_session_before_per_client_capacity_check(
+    tmp_path: Path,
+) -> None:
+    store, _clock, issued, provider = setup_provider(
+        tmp_path, max_sessions=4, max_sessions_per_client=1
+    )
+    old_context = provider.create_session(issued.bearer_token)
+    rotated = issue_credential()
+    store.rotate_credential(
+        client_id="client-a",
+        credential_id=rotated.credential_id,
+        secret_digest=rotated.secret_digest,
+    )
+
+    new_context = provider.create_session(rotated.bearer_token)
+
+    assert new_context.credential_id == rotated.credential_id
+    assert provider.active_session_count == 1
+    with pytest.raises(DomainError):
+        provider.require_active(old_context)
+
+
+def test_revocation_reclaims_session_after_failed_request_authentication(
+    tmp_path: Path,
+) -> None:
+    store, _clock, issued, provider = setup_provider(tmp_path)
+    context = provider.create_session(issued.bearer_token)
+    store.revoke_credential(issued.credential_id)
+
+    with pytest.raises(DomainError):
+        provider.authenticate_request(issued.bearer_token, context.session_id)
+
+    assert provider.active_session_count == 0
+
+
+def test_global_capacity_reclaims_sessions_for_disabled_clients(tmp_path: Path) -> None:
+    store, _clock, issued, provider = setup_provider(
+        tmp_path, max_sessions=1, max_sessions_per_client=1
+    )
+    other = add_client(store, "client-b")
+    provider.create_session(issued.bearer_token)
+    store.disable_client("client-a")
+
+    context = provider.create_session(other.bearer_token)
+
+    assert context.principal_id == "client-b"
+    assert provider.active_session_count == 1

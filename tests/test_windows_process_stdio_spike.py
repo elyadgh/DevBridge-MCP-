@@ -101,7 +101,7 @@ def test_uses_workspace_pinned_working_directory_and_returns_its_identity(tmp_pa
     workspace = tmp_path / "workspace"
     nested = workspace / "build" / "output"
     nested.mkdir(parents=True)
-    with WindowsWorkingDirectoryPin.open(workspace, "build\\\\output") as pin:
+    with WindowsWorkingDirectoryPin.open(workspace, "build\\output") as pin:
         expected_identity = pin.identity_chain
 
     result = run_bounded_output_process_spike(
@@ -109,7 +109,7 @@ def test_uses_workspace_pinned_working_directory_and_returns_its_identity(tmp_pa
         ("-c", "import os; print(os.getcwd())"),
         timeout_seconds=5,
         workspace_root=str(workspace),
-        working_directory_relative_path="build\\\\output",
+        working_directory_relative_path="build\\output",
         expected_working_directory_identity=expected_identity,
     )
 
@@ -132,7 +132,9 @@ def test_rejects_changed_working_directory_identity_before_process_creation(tmp_
     target.rename(old_target)
     target.mkdir()
 
-    with pytest.raises(Exception, match="identity chain changed"):
+    from devbridge.windows_native_api import WindowsNativeFilesystemError
+
+    with pytest.raises(WindowsNativeFilesystemError, match="identity chain changed"):
         run_bounded_output_process_spike(
             sys.executable,
             ("-c", "raise SystemExit(99)"),

@@ -307,3 +307,11 @@ def test_global_capacity_reclaims_sessions_for_disabled_clients(tmp_path: Path) 
 
     assert context.principal_id == "client-b"
     assert provider.active_session_count == 1
+
+
+def test_active_session_count_prunes_revoked_credentials(tmp_path: Path) -> None:
+    store, _clock, issued, provider = setup_provider(tmp_path)
+    provider.create_session(issued.bearer_token)
+    store.revoke_credential(issued.credential_id)
+
+    assert provider.active_session_count == 0

@@ -607,6 +607,111 @@ class ApprovalStore:
         except sqlite3.Error as exc:
             raise ApprovalStoreError("Could not invalidate approval.") from exc
 
+    def record_process_outcome(
+        self,
+        request_id: str,
+        *,
+        event: str,
+        tool_id: str,
+        executable_sha256: str,
+        arguments_sha256: str,
+        process_id: int | None,
+        exit_code: int | None,
+        timed_out: bool,
+        output_limit_exceeded: bool,
+        duration_ms: int,
+        failure_type: str | None = None,
+    ) -> None:
+        """Persist a redacted outcome for one consumed process approval.
+
+        Raw arguments, stdout, stderr, and environment values are deliberately not
+        copied into this outcome event. The original approval record remains the
+        exact argument binding.
+        """
+        if event not in {"process_completed", "process_failed"}:
+            raise ValueError("Invalid process outcome event.")
+        self._require_text(request_id, "request_id", 128)
+        self._require_text(tool_id, "tool_id", 32)
+        for value, field in (
+            (executable_sha256, "executable_sha256"),
+            (arguments_sha256, "arguments_sha256"),
+        ):
+            if (
+                not isinstance(value, str)
+                or len(value) != 64
+                or any(char not in "0123456789abcdef" for char in value)
+            ):
+                raise ValueError(f"{field} must be a lowercase SHA-256 digest.")
+        if process_id is not None and (
+            not isinstance(process_id, int) or isinstance(process_id, bool) or process_id <= 0
+        ):
+            raise ValueError("process_id must be a positive integer or null.")
+        if exit_code is not None and (
+            not isinstance(exit_code, int)
+            or isinstance(exit_code, bool)
+            or not 0 <= exit_code <= 0xFFFFFFFF
+        ):
+            raise ValueError("exit_code must be a Windows process exit code or null.")
+        if not isinstance(timed_out, bool) or not isinstance(output_limit_exceeded, bool):
+            raise ValueError("Process outcome flags must be boolean.")
+        if (
+            not isinstance(duration_ms, int)
+            or isinstance(duration_ms, bool)
+            or not 0 <= duration_ms <= 120_000
+        ):
+            raise ValueError("duration_ms is outside the supported range.")
+        if event == "process_completed":
+            if process_id is None or exit_code is None or failure_type is not None:
+                raise ValueError("A completed process outcome requires process ID and exit code.")
+        else:
+            if (
+                not isinstance(failure_type, str)
+                or not failure_type.isidentifier()
+                or len(failure_type) > 64
+            ):
+                raise ValueError("A failed process outcome requires a bounded exception type name.")
+
+        detail = json.dumps(
+            {
+                "tool_id": tool_id,
+                "executable_sha256": executable_sha256,
+                "arguments_sha256": arguments_sha256,
+                "process_id": process_id,
+                "exit_code": exit_code,
+                "timed_out": timed_out,
+                "output_limit_exceeded": output_limit_exceeded,
+                "duration_ms": duration_ms,
+                "failure_type": failure_type,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+        )
+        now = self._clock()
+        try:
+            with self._transaction() as connection:
+                row = connection.execute(
+                    "SELECT state, operation FROM approvals WHERE request_id = ?",
+                    (request_id,),
+                ).fetchone()
+                if row is None:
+                    raise ApprovalConflict("Approval request does not exist.")
+                if (
+                    row["state"] != ApprovalState.CONSUMED.value
+                    or row["operation"] != "process.execute"
+                ):
+                    raise ApprovalConflict("A consumed process approval is required for outcome audit.")
+                self._audit(
+                    connection,
+                    request_id,
+                    event,
+                    ApprovalState.CONSUMED,
+                    now,
+                    detail,
+                )
+        except sqlite3.Error as exc:
+            raise ApprovalStoreError("Could not persist process outcome audit.") from exc
+
     def audit_events(self, request_id: str) -> list[dict[str, object]]:
         self._require_text(request_id, "request_id", 128)
         connection = self._connect()

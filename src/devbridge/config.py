@@ -9,7 +9,14 @@ from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
 _ALLOWED_LOG_LEVELS = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
-_ALLOWED_WORKSPACE_OPERATIONS = {"directory.list", "file.read", "file.create", "file.replace", "file.recover"}
+_ALLOWED_WORKSPACE_OPERATIONS = {
+    "directory.list",
+    "file.read",
+    "file.create",
+    "file.replace",
+    "file.recover",
+    "process.execute",
+}
 _DEFAULT_WORKSPACE_OPERATIONS = ("directory.list", "file.read")
 _PROCESS_TOOL_ID = re.compile(r"[a-z][a-z0-9_-]{0,31}\Z")
 _MAX_PROCESS_TOOLS = 32

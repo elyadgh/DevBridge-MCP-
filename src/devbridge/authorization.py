@@ -83,14 +83,16 @@ class WorkspacePolicy:
         self._grants = normalized
         self._workspace_list_principals = listing
         self._dynamic_client_grants = dynamic_client_grants
-        self._dynamic_grant_snapshots: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {}
+        self._dynamic_grant_snapshots: dict[
+            str, tuple[tuple[tuple[str, tuple[str, ...]], ...] | None, int]
+        ] = {}
         self._version_lock = threading.RLock()
 
     @staticmethod
     def _hash_policy(
         grants: dict[tuple[str, str], frozenset[WorkspaceOperation]],
         listing: frozenset[str],
-        dynamic: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] | None = None,
+        dynamic: dict[str, tuple[tuple[tuple[str, tuple[str, ...]], ...] | None, int]] | None = None,
     ) -> str:
         canonical = {
             "grants": [
@@ -103,11 +105,18 @@ class WorkspacePolicy:
             ],
             "workspace_list_principals": sorted(listing),
             "dynamic_client_grants": {
-                client_id: [
-                    {"workspace": workspace, "operations": list(operations)}
-                    for workspace, operations in snapshot
-                ]
-                for client_id, snapshot in sorted((dynamic or {}).items())
+                client_id: {
+                    "revision": revision,
+                    "snapshot": (
+                        None
+                        if snapshot is None
+                        else [
+                            {"workspace": workspace, "operations": list(operations)}
+                            for workspace, operations in snapshot
+                        ]
+                    ),
+                }
+                for client_id, (snapshot, revision) in sorted((dynamic or {}).items())
             },
         }
         encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
@@ -175,15 +184,35 @@ class WorkspacePolicy:
                 )
         except Exception:
             logger.exception("Dynamic workspace grant lookup or validation failed for client %s.", client_id)
+            self._record_dynamic_snapshot(client_id, None)
             return ()
 
         snapshot = tuple(sorted(
             (grant.workspace, tuple(sorted(operation.value for operation in grant.operations)))
             for grant in normalized
         ))
-        with self._version_lock:
-            self._dynamic_grant_snapshots[client_id] = snapshot
+        self._record_dynamic_snapshot(client_id, snapshot)
         return tuple(normalized)
+
+    def _record_dynamic_snapshot(
+        self,
+        client_id: str,
+        snapshot: tuple[tuple[str, tuple[str, ...]], ...] | None,
+    ) -> None:
+        """Record each distinct observed state with a monotonic per-client revision.
+
+        The revision prevents an A -> unavailable -> A (or A -> B -> A)
+        transition from resurrecting approvals bound to the original A state.
+        """
+        with self._version_lock:
+            previous = self._dynamic_grant_snapshots.get(client_id)
+            if previous is None:
+                revision = 1
+            elif previous[0] == snapshot:
+                return
+            else:
+                revision = previous[1] + 1
+            self._dynamic_grant_snapshots[client_id] = (snapshot, revision)
 
     def authorize_workspace_listing(self, context: RequestContext) -> None:
         self._identity_provider.require_active(context)

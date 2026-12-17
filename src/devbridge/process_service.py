@@ -574,5 +574,19 @@ class ProcessApplicationService:
 
     def close(self) -> None:
         with self._lock:
+            if self._closed:
+                return
             self._closed = True
+            outstanding = tuple(self._approved.items())
             self._approved.clear()
+        for request_id, entry in outstanding:
+            try:
+                self._approval_store.invalidate_approved(
+                    request_id,
+                    client_id=entry.client_id,
+                    session_id=entry.session_id,
+                    workspace=entry.workspace,
+                    reason="resource_changed",
+                )
+            except ApprovalConflict:
+                pass

@@ -43,7 +43,7 @@ The internal ProcessApplicationService implements a two-step workflow:
 
 The selected working directory is not a sandbox. A child process runs with the DevBridge account's privileges and may access resources outside the workspace or use the network. Approval is required for every run; the approval UI must be reviewed independently of the model request.
 
-Raw arguments are not persisted. The private approval database stores only the argument count and SHA-256 digest; the exact argument array remains in the in-memory one-time request and is shown in the trusted approval preview. A server restart makes outstanding in-memory requests uncommittable and they expire. Do not run tools that print secrets or private data: stdout and stderr are returned to the requesting AI client. The UI warning is not a secret-detection mechanism.
+Raw arguments are not persisted. The private approval database stores only the argument count and SHA-256 digest; the exact argument array remains in the in-memory one-time request and is shown in the trusted approval preview. A server restart makes outstanding in-memory requests uncommittable and they expire. The digest is an integrity binding, not encryption; predictable arguments may be guessable. Never pass passwords, API keys, or tokens as process arguments. Do not run tools that print secrets or private data: stdout and stderr are returned to the requesting AI client. The UI warning is not a secret-detection mechanism.
 
 ## Deliberately not implemented
 

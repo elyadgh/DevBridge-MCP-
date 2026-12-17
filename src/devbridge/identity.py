@@ -1,7 +1,8 @@
-"""Server-owned identity and session context for the local STDIO trust boundary.
+"""Server-owned identity and session context for local and future authenticated clients.
 
-This is not vendor authentication. One provider instance represents one local
-STDIO server process and accepts only the exact context object it created.
+The local STDIO provider remains a process boundary, not vendor authentication.
+A separate client-session provider may issue bearer-authenticated contexts; neither
+provider accepts caller-constructed contexts.
 """
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ import secrets
 import time
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Protocol
 
 from devbridge.errors import DomainError, ErrorCode
 
@@ -17,15 +19,17 @@ LOCAL_STDIO_PRINCIPAL = "local-stdio-host"
 
 
 class TransportKind(StrEnum):
-    """Transport types that are explicitly supported by the application."""
+    """Transport identity labels used in server-owned request contexts."""
 
     STDIO = "stdio"
+    AUTHENTICATED_CLIENT = "authenticated_client"
 
 
 class IdentityAssurance(StrEnum):
     """What the server actually knows about the request's origin."""
 
     LOCAL_PROCESS_BOUNDARY = "local_process_boundary"
+    VERIFIED_BEARER_CREDENTIAL = "verified_bearer_credential"
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +42,14 @@ class RequestContext:
     transport: TransportKind
     identity_assurance: IdentityAssurance
     created_at: float
+    credential_id: str | None = None
+
+
+class RequestIdentityProvider(Protocol):
+    """Internal provider contract shared by local and authenticated client identities."""
+
+    def require_active(self, context: RequestContext) -> None:
+        """Reject contexts not currently owned by this provider."""
 
 
 class LocalIdentityProvider:

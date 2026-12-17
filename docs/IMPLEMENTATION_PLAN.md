@@ -116,7 +116,9 @@ The repository currently provides:
 - [x] Add local-only credential generation and CLI provisioning/rotation/revocation/disablement. Tokens are shown once, expire after 90 days by default, and are not accepted by any server transport yet.
 - [x] Implement a transport-neutral bearer-credential verifier that checks active client status, digest, revocation, and expiry in one registry lookup. It is not yet connected to a transport.
 - [ ] Invoke credential verification at the transport boundary and enforce per-client permission policies.
-- [ ] Add server-managed session lifecycle and revocation.
+- [x] Implement a separate in-memory session provider with server-owned contexts, client/credential binding, idle and absolute expiry, per-client/global caps, restart invalidation, and credential revalidation. It is not connected to an MCP transport yet and does not provide an atomic barrier against concurrent revocation.
+- [ ] Coordinate credential revocation with session invalidation, pending-approval invalidation, and commit-time revalidation.
+- [ ] Integrate session creation and per-request bearer verification into a transport adapter.
 - [ ] Enforce client/workspace grants in shared application services.
 - [ ] Add concurrency and per-client resource limits.
 - [ ] Test two or more simultaneous clients and cross-client denial.
@@ -166,7 +168,7 @@ The repository currently provides:
 | M1 | Workspace registry and bounded read-only access | Complete |
 | M2 | Trusted approval and opt-in create/replace/recovery | Implemented; manual replace/recovery desktop validation remains |
 | M3 | Controlled process execution and Git inspection | Windows process execution is implemented behind trusted approval and per-workspace opt-in; security hardening/manual validation and read-only Git inspection remain |
-| M4 | Multi-client/session isolation | Foundations in progress: isolated registry, local credential CLI, and transport-neutral verifier; authenticated request context, sessions, and per-client enforcement remain unimplemented |
+| M4 | Multi-client/session isolation | Foundations in progress: isolated registry, local credential CLI, verifier, and in-memory session provider; transport integration, approval invalidation, and end-to-end per-client enforcement remain unimplemented |
 | M5 | Remote HTTP transport | Not started |
 | M6 | Cloudflare Tunnel deployment | Not started |
 | M7 | Security hardening and Linux readiness | Not started |

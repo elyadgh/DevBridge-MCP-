@@ -21,10 +21,12 @@ Implemented:
 - Windows-only, operator-registered process execution behind the explicit process.execute workspace grant and trusted local approval. Execution uses an argument array, not a shell command; interpreter registrations remain high-risk capabilities.
 - An isolated, versioned SQLite client-registry persistence foundation stores client metadata, credential digests, workspace grants, and audit events.
 - A local Windows-only `devbridge-admin` CLI provisions, rotates, revokes, and disables client credentials. It displays a 256-bit bearer secret once and persists only its SHA-256 digest.
-- A transport-neutral credential-verification service checks the credential digest, client status, revocation state, and expiry using one registry lookup. It returns only the verified client and credential IDs; it is not wired into the MCP server or any transport.
+- A transport-neutral credential-verification service checks the credential digest, client status, revocation state, and expiry using one registry lookup. It returns only the verified client and credential IDs.
+- A separate in-memory `ClientSessionProvider` binds server-owned session contexts to one client, credential, and server instance; enforces idle/absolute expiry and session-count limits; and revalidates credential status when a request or application service checks the context. It is not wired into the MCP server or any transport.
+- **Concurrency limitation:** a credential-status lookup is not an atomic barrier against a revocation that commits immediately after the lookup. The provider is not ready for commit-path integration until revocation and approval invalidation are coordinated.
 
 Not implemented:
-- Authenticated multi-client request identity, transport integration of credential verification, active sessions, approval invalidation, and transport-level revocation enforcement. Issued credentials are not yet accepted by the server. See the Phase 4 design checkpoint.
+- Transport integration of credential verification and session creation, approval invalidation on session/credential revocation, and end-to-end multi-client request isolation. The verifier and session provider are isolated foundations only; issued credentials are not yet accepted by the server. See the Phase 4 design checkpoint.
 - Read-only Git MCP tools. A Windows NTFS-only private Git metadata snapshot spike exists but is not exposed through MCP and is not an atomic point-in-time snapshot.
 - Unrestricted shell execution.
 - Delete, move, rename, recursive cleanup, or backup cleanup tools.

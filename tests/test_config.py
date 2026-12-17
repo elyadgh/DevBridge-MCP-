@@ -244,3 +244,26 @@ def test_process_execute_workspace_grant_is_accepted_with_configured_tool(tmp_pa
     settings = load_settings(config)
     assert "process.execute" in settings.workspaces[0].operations
     assert settings.process_tools[0].name == "pytest"
+
+
+def test_rejects_bidirectional_format_character_in_process_executable_path(tmp_path: Path) -> None:
+    config = tmp_path / "config.toml"
+    config.write_text(
+        "[process_tools.pytest]\n"
+        "executable = 'C:\\tools\\bad\\u202e.exe'\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigurationError, match="valid absolute executable path"):
+        load_settings(config)
+
+
+def test_rejects_control_characters_in_process_tool_description(tmp_path: Path) -> None:
+    config = tmp_path / "config.toml"
+    config.write_text(
+        "[process_tools.pytest]\n"
+        "executable = 'C:\\Python312\\python.exe'\n"
+        "description = 'bad\\u202e description'\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigurationError, match="description"):
+        load_settings(config)

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import ctypes
-import os
 import sys
 import tempfile
 from pathlib import Path
@@ -34,6 +33,11 @@ def _require_local_ntfs(path: Path) -> None:
     get_volume_path = kernel32.GetVolumePathNameW
     get_volume_path.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
     get_volume_path.restype = ctypes.c_int
+    get_drive_type = kernel32.GetDriveTypeW
+    get_drive_type.argtypes = [ctypes.c_wchar_p]
+    get_drive_type.restype = ctypes.c_uint32
+    if get_drive_type(volume_root.value) != 3:  # DRIVE_FIXED
+        raise RuntimeError("The validation root must be on a fixed local drive.")
     get_volume_info = kernel32.GetVolumeInformationW
     get_volume_info.argtypes = [
         ctypes.c_wchar_p,

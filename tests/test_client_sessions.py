@@ -8,6 +8,7 @@ from devbridge.client_registry import ClientRegistryStore
 from devbridge.client_sessions import ClientSessionProvider
 from devbridge.credentials import issue_credential
 from devbridge.errors import DomainError, ErrorCode
+from devbridge.authorization import WorkspaceGrant, WorkspaceOperation, WorkspacePolicy
 from devbridge.identity import IdentityAssurance, TransportKind
 
 
@@ -236,3 +237,24 @@ def test_invalid_token_does_not_create_session(tmp_path: Path) -> None:
     with pytest.raises(DomainError):
         provider.create_session("invalid")
     assert provider.active_session_count == 0
+
+
+def test_session_context_works_with_default_deny_workspace_policy(tmp_path: Path) -> None:
+    _store, _clock, issued, provider = setup_provider(tmp_path)
+    context = provider.create_session(issued.bearer_token)
+    policy = WorkspacePolicy(
+        provider,
+        [
+            WorkspaceGrant(
+                principal_id="client-a",
+                workspace="project",
+                operations=frozenset({WorkspaceOperation.FILE_READ}),
+            )
+        ],
+    )
+
+    policy.authorize(context, "project", WorkspaceOperation.FILE_READ)
+    with pytest.raises(DomainError):
+        policy.authorize(context, "project", WorkspaceOperation.FILE_DELETE)
+    with pytest.raises(DomainError):
+        policy.authorize(context, "other-project", WorkspaceOperation.FILE_READ)

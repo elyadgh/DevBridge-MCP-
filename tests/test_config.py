@@ -250,7 +250,7 @@ def test_rejects_bidirectional_format_character_in_process_executable_path(tmp_p
     config = tmp_path / "config.toml"
     config.write_text(
         "[process_tools.pytest]\n"
-        "executable = 'C:\\tools\\bad\\u202e.exe'\n",
+        "executable = 'C:\\tools\\bad\u202e.exe'\n",
         encoding="utf-8",
     )
     with pytest.raises(ConfigurationError, match="valid absolute executable path"):
@@ -262,7 +262,7 @@ def test_rejects_control_characters_in_process_tool_description(tmp_path: Path) 
     config.write_text(
         "[process_tools.pytest]\n"
         "executable = 'C:\\Python312\\python.exe'\n"
-        "description = 'bad\\u202e description'\n",
+        "description = 'bad\u202e description'\n",
         encoding="utf-8",
     )
     with pytest.raises(ConfigurationError, match="description"):

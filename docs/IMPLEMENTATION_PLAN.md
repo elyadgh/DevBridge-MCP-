@@ -111,6 +111,7 @@ The repository currently provides:
 
 ## Phase 4 — Multi-client and session isolation
 
+- [x] Define the server-owned client identity, credential lifecycle, session binding, per-client workspace grants, approval invalidation, and revocation threat model. See [English design](PHASE4_MULTI_CLIENT_IDENTITY_DESIGN.md) and [Persian design](PHASE4_MULTI_CLIENT_IDENTITY_DESIGN.fa.md). Design only; no credentials, session provider, admin interface, or remote transport is implemented.
 - [ ] Define server-managed client identities independent of tool arguments.
 - [ ] Add per-client credentials, permission policies, and credential rotation.
 - [ ] Add server-managed session lifecycle and revocation.

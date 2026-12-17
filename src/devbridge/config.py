@@ -193,6 +193,17 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
             WorkspaceSetting(name.strip(), root.strip(), enabled, normalized_operations)
         )
 
+    if (
+        not configured_process_tools
+        and any(
+            item.enabled and "process.execute" in item.operations
+            for item in configured_workspaces
+        )
+    ):
+        raise ConfigurationError(
+            "A workspace cannot grant process.execute without at least one configured process tool."
+        )
+
     return Settings(
         app_name=app_name.strip(),
         log_level=log_level.upper(),

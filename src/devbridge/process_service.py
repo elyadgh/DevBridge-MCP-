@@ -87,7 +87,10 @@ class ProcessResourceIdentity:
             not path.is_absolute()
             or not path.drive
             or self.working_directory_absolute_path.startswith("\\\\")
-            or any(ord(char) < 0x20 for char in self.working_directory_absolute_path)
+            or any(
+                unicodedata.category(char) in {"Cc", "Cf"}
+                for char in self.working_directory_absolute_path
+            )
         ):
             raise ValueError("Working-directory absolute path is invalid.")
 

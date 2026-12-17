@@ -85,7 +85,6 @@ class WorkspacePolicy:
         self._dynamic_client_grants = dynamic_client_grants
         self._dynamic_grant_snapshots: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {}
         self._version_lock = threading.RLock()
-        self._static_policy_version = self._hash_policy(normalized, listing)
 
     @staticmethod
     def _hash_policy(
@@ -190,9 +189,15 @@ class WorkspacePolicy:
         self._identity_provider.require_active(context)
         if context.transport is TransportKind.AUTHENTICATED_CLIENT:
             dynamic = self._current_client_grants(context.principal_id)
+            static_listing = any(
+                WorkspaceOperation.WORKSPACE_LIST in operations
+                for (principal, _workspace), operations in self._grants.items()
+                if principal == context.principal_id
+            )
             if (
                 context.principal_id not in self._workspace_list_principals
-                or not any(
+                or not static_listing
+                and not any(
                     WorkspaceOperation.WORKSPACE_LIST in grant.operations
                     for grant in dynamic
                 )

@@ -18,10 +18,12 @@ Implemented:
 - Windows handle-relative workspace directory traversal, directory listing, and bounded text reads for the supported local fixed-NTFS profile.
 - Opt-in, journalled create-only file creation.
 - Opt-in, journalled full-text replacement and explicit recovery, requiring paired workspace grants.
+- Windows-only, operator-registered process execution behind the explicit process.execute workspace grant and trusted local approval. Execution uses an argument array, not a shell command; interpreter registrations remain high-risk capabilities.
 
 Not implemented:
-- Independent identities/credentials for multiple AI clients.
-- Process or shell execution and Git tools.
+- Independent identities/credentials and sessions for multiple AI clients; see the Phase 4 design checkpoint.
+- Read-only Git MCP tools. A Windows NTFS-only private Git metadata snapshot spike exists but is not exposed through MCP and is not an atomic point-in-time snapshot.
+- Unrestricted shell execution.
 - Delete, move, rename, recursive cleanup, or backup cleanup tools.
 - Remote Streamable HTTP, Cloudflare Tunnel, or public network listener.
 - Production Linux filesystem adapter.

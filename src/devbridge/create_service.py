@@ -201,6 +201,21 @@ class CreateApplicationService:
         request_context: RequestContext,
         request_id: str,
     ) -> CreateCommitResponse:
+        """Commit one approved operation under an atomic identity/revocation lease."""
+        return self._commit_validation.run_with_identity_lease(
+            request_context,
+            lambda: self._commit_approved_under_identity_lease(
+                request_context=request_context,
+                request_id=request_id,
+            ),
+        )
+
+    def _commit_approved_under_identity_lease(
+        self,
+        *,
+        request_context: RequestContext,
+        request_id: str,
+    ) -> CreateCommitResponse:
         """Consume one server-held approved preview and execute its journalled create."""
         self._require_open()
         self._identity.require_active(request_context)

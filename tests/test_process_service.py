@@ -298,3 +298,101 @@ def test_invalid_process_arguments_are_rejected_before_preflight(tmp_path, monke
     assert preflight_calls == []
     assert presentations == []
     assert calls == []
+
+
+def test_changed_executable_hash_invalidates_approval_before_runner(tmp_path, monkeypatch):
+    preflight_calls = 0
+
+    def preflight(_exe, _root, _cwd):
+        nonlocal preflight_calls
+        preflight_calls += 1
+        if preflight_calls == 1:
+            return resource_identity()
+        return ProcessResourceIdentity(
+            executable_identity=EXECUTABLE_ID,
+            executable_sha256="b" * 64,
+            working_directory_identity=resource_identity().working_directory_identity,
+            working_directory_absolute_path="C:\\workspace\\src",
+        )
+
+    identity, _root, store, _tools, _presentations, calls, service = build_service(
+        tmp_path,
+        monkeypatch,
+        preflight=preflight,
+    )
+    approval = prepare(service, identity)
+
+    with pytest.raises(DomainError):
+        service.commit_approved(request_context=identity.context, request_id=approval.request_id)
+
+    assert calls == []
+    assert store.get_request(approval.request_id).state is ApprovalState.INVALIDATED
+
+
+def test_service_enforces_one_active_process_and_keeps_second_approval_usable(tmp_path, monkeypatch):
+    import threading
+
+    started = threading.Event()
+    release = threading.Event()
+    results = []
+
+    def blocking_runner(executable, arguments, **kwargs):
+        started.set()
+        assert release.wait(timeout=5)
+        return BoundedProcessIOResult(
+            process_id=4242,
+            exit_code=0,
+            timed_out=False,
+            output_limit_exceeded=False,
+            stdout=b"done",
+            stderr=b"",
+            executable_path=executable,
+            executable_sha256=EXECUTABLE_SHA,
+            executable_file_id=EXECUTABLE_ID,
+            working_directory="C:\\workspace\\src",
+            working_directory_identity=resource_identity().working_directory_identity,
+        )
+
+    identity, _root, store, _tools, _presentations, _calls, service = build_service(
+        tmp_path,
+        monkeypatch,
+        runner=blocking_runner,
+    )
+    first = prepare(service, identity)
+    second = prepare(service, identity)
+
+    def commit_first():
+        try:
+            results.append(
+                service.commit_approved(
+                    request_context=identity.context,
+                    request_id=first.request_id,
+                )
+            )
+        except BaseException as exc:
+            results.append(exc)
+
+    thread = threading.Thread(target=commit_first, daemon=True)
+    thread.start()
+    assert started.wait(timeout=5)
+
+    with pytest.raises(DomainError):
+        service.commit_approved(
+            request_context=identity.context,
+            request_id=second.request_id,
+        )
+    assert store.get_request(second.request_id).state is ApprovalState.APPROVED
+
+    release.set()
+    thread.join(timeout=8)
+    assert not thread.is_alive()
+    assert len(results) == 1
+    assert not isinstance(results[0], BaseException)
+
+    second_result = service.commit_approved(
+        request_context=identity.context,
+        request_id=second.request_id,
+    )
+    assert second_result.exit_code == 0
+    assert store.get_request(first.request_id).state is ApprovalState.CONSUMED
+    assert store.get_request(second.request_id).state is ApprovalState.CONSUMED

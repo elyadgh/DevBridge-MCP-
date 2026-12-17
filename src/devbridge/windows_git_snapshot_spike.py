@@ -313,7 +313,8 @@ def create_windows_git_metadata_snapshot(
                 deny_delete_share=True,
             )
             source_chain.descend(".git")
-            root_before = _list_entries(source_chain)
+            counters = _SnapshotCounters()
+            root_before = _list_entries(source_chain, counters)
             for marker in ("commondir", "shallow"):
                 if marker in root_before:
                     raise WindowsGitSnapshotError(f"Git metadata marker '{marker}' is not supported.")
@@ -345,7 +346,6 @@ def create_windows_git_metadata_snapshot(
             finally:
                 source_chain.ascend()
 
-            counters = _SnapshotCounters()
             root_signature_before = {
                 name: _entry_signature(entry) for name, entry in root_before.items()
             }
@@ -368,6 +368,7 @@ def create_windows_git_metadata_snapshot(
                     source_handles,
                 )
 
+            (snapshot_git / "refs").mkdir()
             source_chain.descend("refs")
             try:
                 if _identity_token(source_chain.identity) != refs_entry["identity"]:
@@ -382,6 +383,7 @@ def create_windows_git_metadata_snapshot(
             finally:
                 source_chain.ascend()
 
+            (snapshot_git / "objects").mkdir()
             source_chain.descend("objects")
             try:
                 if _identity_token(source_chain.identity) != objects_entry["identity"]:

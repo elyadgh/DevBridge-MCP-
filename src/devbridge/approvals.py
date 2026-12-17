@@ -628,7 +628,7 @@ class ApprovalStore:
         copied into this outcome event. The original approval record remains the
         exact argument binding.
         """
-        if event not in {"process_completed", "process_failed"}:
+        if not isinstance(event, str) or event not in {"process_completed", "process_failed"}:
             raise ValueError("Invalid process outcome event.")
         self._require_text(request_id, "request_id", 128)
         self._require_text(tool_id, "tool_id", 32)
@@ -665,11 +665,15 @@ class ApprovalStore:
                 raise ValueError("A completed process outcome requires process ID and exit code.")
         else:
             if (
-                not isinstance(failure_type, str)
+                process_id is not None
+                or exit_code is not None
+                or timed_out
+                or output_limit_exceeded
+                or not isinstance(failure_type, str)
                 or not failure_type.isidentifier()
                 or len(failure_type) > 64
             ):
-                raise ValueError("A failed process outcome requires a bounded exception type name.")
+                raise ValueError("A failed process outcome requires only a bounded exception type name.")
 
         detail = json.dumps(
             {

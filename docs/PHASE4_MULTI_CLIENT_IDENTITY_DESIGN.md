@@ -2,7 +2,7 @@
 
 ## Status
 
-Design checkpoint plus isolated persistence and local provisioning foundations. `src/devbridge/client_registry.py` defines a versioned SQLite schema for clients, credential digests, per-client workspace grants, and audit events. `devbridge-admin` can create, rotate, revoke, and disable client credentials locally on Windows; the bearer secret is shown once and only its SHA-256 digest is stored. The registry and CLI are not wired into MCP requests. No transport authentication, session provider, approval invalidation, operator GUI, or remote listener is implemented. Issued credentials cannot yet authenticate to the server. The current local STDIO identity model remains unchanged.
+Design checkpoint plus isolated persistence and local provisioning foundations. `src/devbridge/client_registry.py` defines a versioned SQLite schema for clients, credential digests, per-client workspace grants, and audit events. `devbridge-admin` can create, rotate, revoke, and disable client credentials locally on Windows; the bearer secret is shown once and only its SHA-256 digest is stored. The registry, CLI, and transport-neutral `ClientAuthenticationService` are not wired into MCP requests. The verifier checks a credential against one joined registry lookup and returns only client/credential IDs. No transport authentication, session provider, approval invalidation, operator GUI, or remote listener is implemented. Issued credentials cannot yet authenticate MCP requests. The current local STDIO identity model remains unchanged.
 
 ## Goal and boundaries
 

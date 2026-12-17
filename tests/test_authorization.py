@@ -222,7 +222,7 @@ def test_authenticated_client_listing_requires_explicit_workspace_list_operation
         policy.authorize_workspace_listing(context)
 
 
-def test_authenticated_client_static_and_dynamic_grants_are_combined() -> None:
+def test_authenticated_client_never_falls_back_to_local_static_grants() -> None:
     from devbridge.authorization import WorkspaceGrant
 
     context = _authenticated_context()
@@ -235,10 +235,14 @@ def test_authenticated_client_static_and_dynamic_grants_are_combined() -> None:
                 frozenset({WorkspaceOperation.FILE_READ}),
             ),
         ),
+        workspace_list_principals=("client-a",),
         dynamic_client_grants=lambda _client_id: (),
     )
 
-    policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+    with pytest.raises(DomainError):
+        policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+    with pytest.raises(DomainError):
+        policy.authorize_workspace_listing(context)
 
 
 def test_non_iterable_dynamic_grant_operations_fail_closed_and_are_reported(caplog) -> None:

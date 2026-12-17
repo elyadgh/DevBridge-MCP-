@@ -169,7 +169,7 @@ class ClientRegistryStore:
                     CREATE TABLE IF NOT EXISTS client_credentials (
                         credential_id TEXT PRIMARY KEY,
                         client_id TEXT NOT NULL REFERENCES clients(client_id),
-                        secret_digest TEXT NOT NULL UNIQUE,
+                        secret_digest TEXT NOT NULL UNIQUE CHECK (length(secret_digest) = 64),
                         created_at REAL NOT NULL,
                         expires_at REAL,
                         revoked_at REAL
@@ -319,7 +319,7 @@ class ClientRegistryStore:
     def get_credential(self, credential_id: str) -> ClientCredentialRecord:
         self._require_text(credential_id, "credential_id")
         try:
-            with self._connect() as connection:
+            with closing(self._connect()) as connection:
                 row = connection.execute(
                     "SELECT * FROM client_credentials WHERE credential_id = ?",
                     (credential_id,),
@@ -514,7 +514,11 @@ class ClientRegistryStore:
             if len(set(operation_values)) != len(operation_values):
                 raise ValueError("Workspace grant operations must be unique.")
             normalized[workspace] = tuple(sorted(operation_values))
-        canonical = json.dumps(normalized, sort_keys=True, separators=(",", ":"))
+        canonical = json.dumps(
+            {"client_id": client_id, "grants": normalized},
+            sort_keys=True,
+            separators=(",", ":"),
+        )
         version = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         now = self._clock()
         try:
@@ -546,7 +550,12 @@ class ClientRegistryStore:
     def get_workspace_grants(self, client_id: str) -> tuple[WorkspaceGrantRecord, ...]:
         self._require_text(client_id, "client_id")
         try:
-            with self._connect() as connection:
+            with closing(self._connect()) as connection:
+                client = connection.execute(
+                    "SELECT status FROM clients WHERE client_id = ?", (client_id,)
+                ).fetchone()
+                if client is None or client["status"] != ClientStatus.ACTIVE.value:
+                    raise ClientRegistryConflict("Active client does not exist.")
                 rows = connection.execute(
                     """
                     SELECT client_id, workspace, operations_json
@@ -554,6 +563,8 @@ class ClientRegistryStore:
                     """,
                     (client_id,),
                 ).fetchall()
+        except ClientRegistryConflict:
+            raise
         except sqlite3.Error as exc:
             raise ClientRegistryStoreError("Could not read client workspace grants.") from exc
         result: list[WorkspaceGrantRecord] = []
@@ -565,6 +576,7 @@ class ClientRegistryStore:
             if (
                 not isinstance(operations, list)
                 or not operations
+                or len(set(operations)) != len(operations)
                 or any(item not in {op.value for op in WorkspaceOperation} for item in operations)
             ):
                 raise ClientRegistryStoreError("Workspace grant contains unsupported operations.")
@@ -576,7 +588,7 @@ class ClientRegistryStore:
     def audit_events(self, client_id: str) -> tuple[dict[str, object], ...]:
         self._require_text(client_id, "client_id")
         try:
-            with self._connect() as connection:
+            with closing(self._connect()) as connection:
                 rows = connection.execute(
                     """
                     SELECT actor, target_client_id, event, occurred_at, detail

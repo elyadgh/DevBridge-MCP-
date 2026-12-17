@@ -116,6 +116,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         if (
             not isinstance(executable, str)
             or not executable.strip()
+            or len(executable) > 2048
             or any(unicodedata.category(char) in {"Cc", "Cf"} for char in executable)
         ):
             raise ConfigurationError(f"Process tool '{name}' requires a valid absolute executable path.")

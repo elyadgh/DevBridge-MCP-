@@ -116,7 +116,8 @@ The repository currently provides:
 - [x] Add local-only credential generation and CLI provisioning/rotation/revocation/disablement. Tokens are shown once, expire after 90 days by default, and are not accepted by any server transport yet.
 - [x] Implement a transport-neutral bearer-credential verifier that checks active client status, digest, revocation, and expiry in one registry lookup. It is not yet connected to a transport.
 - [ ] Invoke credential verification at the transport boundary and enforce per-client permission policies.
-- [x] Implement a separate in-memory session provider with server-owned contexts, client/credential binding, idle and absolute expiry, per-client/global caps, restart invalidation, and credential revalidation. It is not connected to an MCP transport yet.
+- [x] Implement a separate in-memory session provider with server-owned contexts, client/credential binding, idle and absolute expiry, per-client/global caps, restart invalidation, and credential revalidation. It is not connected to an MCP transport yet and does not provide an atomic barrier against concurrent revocation.
+- [ ] Coordinate credential revocation with session invalidation, pending-approval invalidation, and commit-time revalidation.
 - [ ] Integrate session creation and per-request bearer verification into a transport adapter.
 - [ ] Enforce client/workspace grants in shared application services.
 - [ ] Add concurrency and per-client resource limits.

@@ -580,13 +580,13 @@ def test_service_close_waits_for_inflight_approval_and_invalidates_it(tmp_path, 
         assert release_approval.wait(timeout=5)
         return approval_store.decide(record.request_id, approved=True)
 
-    monkeypatch.setattr(
-        "devbridge.approval_service.request_trusted_approval",
-        blocked_trusted_ui,
-    )
     identity, _root, store, _tools, _presentations, _calls, service = build_service(
         tmp_path,
         monkeypatch,
+    )
+    monkeypatch.setattr(
+        "devbridge.approval_service.request_trusted_approval",
+        blocked_trusted_ui,
     )
 
     def prepare_in_background():

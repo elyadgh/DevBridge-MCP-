@@ -2,7 +2,7 @@
 
 ## Status
 
-This milestone adds the configuration and internal application-service foundation for approved process execution. It does not register process tools with MCP or make process execution available to AI clients.
+This document describes the service foundation. PR #53 subsequently registered `prepare_process_run` and `commit_process_run` in the MCP server, but only when the workspace explicitly grants `process.execute` and an operator-defined process tool is configured. Windows end-to-end coverage uses a harmless Python invocation and a test double for the trusted approval transport. Manual validation on the target Windows desktop remains required.
 
 ## Operator-owned tool registry
 
@@ -43,15 +43,12 @@ The internal ProcessApplicationService implements a two-step workflow:
 
 The selected working directory is not a sandbox. A child process runs with the DevBridge account's privileges and may access resources outside the workspace or use the network. Approval is required for every run; the approval UI must be reviewed independently of the model request.
 
-Arguments are stored in the private approval database because they must be rebound exactly at commit. Do not place credentials or tokens in arguments, and do not run tools that print secrets or private data: stdout and stderr are returned to the requesting AI client. The UI warning is not a secret-detection mechanism.
+Raw arguments are not persisted. The private approval database stores only the argument count and SHA-256 digest; the exact argument array remains in the in-memory one-time request and is shown in the trusted approval preview. A server restart makes outstanding in-memory requests uncommittable and they expire. The digest is an integrity binding, not encryption; predictable arguments may be guessable. Never pass passwords, API keys, or tokens as process arguments. Do not run tools that print secrets or private data: stdout and stderr are returned to the requesting AI client. The UI warning is not a secret-detection mechanism.
 
-## Deliberately not exposed yet
+## Deliberately not implemented
 
-- No prepare_process_run or commit_process_run MCP tools are registered in this milestone.
-- The server runtime does not yet compose this service.
+- The MCP tools are opt-in per workspace; process execution is not enabled by default.
 - No unrestricted shell or command-string interface exists.
 - No Linux process adapter exists.
 - No OS sandbox, network restriction, per-tool argument schema, or interactive stdin exists.
-- Manual Windows desktop validation remains required before any MCP exposure.
-
-The next milestone must integrate the service into server composition, add MCP end-to-end tests with the trusted UI transport mocked, and verify the Windows runner with harmless configured executables before enabling the opt-in workspace operation.
+- Manual Windows desktop validation remains required before relying on process execution in a real development environment.

@@ -272,13 +272,15 @@ class ProcessApplicationService:
                 "The configured executable or workspace working directory could not be safely pinned.",
             ) from exc
 
+        arguments_digest = fingerprint_arguments({"arguments": list(normalized_arguments)})
         binding: dict[str, object] = {
             "process_policy_version": PROCESS_POLICY_VERSION,
             "tool_id": tool.name,
             "executable": tool.executable,
             "executable_identity": resource_identity.executable_identity,
             "executable_sha256": resource_identity.executable_sha256,
-            "arguments": list(normalized_arguments),
+            "arguments_sha256": arguments_digest,
+            "argument_count": len(normalized_arguments),
             "workspace_root": str(registered.root),
             "working_directory": working_directory,
             "working_directory_absolute_path": resource_identity.working_directory_absolute_path,

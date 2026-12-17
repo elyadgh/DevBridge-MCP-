@@ -12,6 +12,16 @@ enabled = true
 # operations = ["directory.list", "file.read", "file.create"]
 # To enable existing-file replacement, opt in to both replacement and recovery:
 # operations = ["directory.list", "file.read", "file.replace", "file.recover"]
+# To enable controlled process execution, define a tool below and explicitly grant
+# process.execute to the workspace. Windows only; the child is NOT sandboxed.
+# operations = ["directory.list", "file.read", "process.execute"]
+
+# Operator-owned process tool registry. MCP callers can select a tool ID only.
+# [process_tools.python]
+# executable = "C:/Python312/python.exe"
+# description = "Run approved Python tasks"
+# timeout_seconds = 10
+# max_output_bytes = 8192
 
 # Additional workspaces can be added as separate tables:
 # [workspaces.another_project]

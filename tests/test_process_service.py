@@ -5,7 +5,7 @@ import json
 import pytest
 
 from devbridge.approval_service import ApprovalService
-from devbridge.approvals import ApprovalState, ApprovalStore
+from devbridge.approvals import ApprovalState, ApprovalStore, fingerprint_arguments
 from devbridge.authorization import WorkspaceGrant, WorkspaceOperation, WorkspacePolicy
 from devbridge.config import ProcessToolSetting
 from devbridge.errors import DomainError
@@ -125,6 +125,14 @@ def test_process_service_requires_approval_binds_exact_command_and_consumes_once
     approval = prepare(service, identity)
 
     assert approval.state is ApprovalState.APPROVED
+    persisted = store.get_request(approval.request_id)
+    expected_arguments_digest = fingerprint_arguments(
+        {"arguments": ["-m", "tests", "--maxfail=1"]}
+    )
+    assert persisted.arguments["arguments_sha256"] == expected_arguments_digest
+    assert persisted.arguments["argument_count"] == 3
+    assert "arguments" not in persisted.arguments
+    assert "--maxfail=1" not in json.dumps(persisted.arguments)
     assert approval.target == "project: C:\\workspace\\src"
     assert "Executable: C:\\Python312\\python.exe" in approval.preview
     assert f"Executable file identity: {EXECUTABLE_ID}" in approval.preview

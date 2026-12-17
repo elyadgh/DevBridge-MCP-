@@ -91,19 +91,19 @@ The repository currently provides:
 
 ## Phase 3 — Controlled process execution and Git inspection
 
-- [x] Define the Windows-first process-execution threat model, approval contract, suspended-launch protocol, Job Object lifecycle, and test gates (design only; no process tool is registered). See [English design](PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.md) and [Persian design](PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.fa.md), plus the [bounded stdio spike](PHASE3_WINDOWS_PROCESS_STDIO_SPIKE.md) and [combined launch spike](PHASE3_WINDOWS_PROCESS_COMBINED_LAUNCH.md), plus the [approval-bound process service foundation](PHASE3_PROCESS_APPROVAL_SERVICE.md).
+- [x] Define and implement the Windows-first process-execution threat model, approval contract, suspended-launch protocol, Job Object lifecycle, and test gates (process tools are opt-in per Workspace). See [English design](PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.md) and [Persian design](PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.fa.md), plus the [bounded stdio spike](PHASE3_WINDOWS_PROCESS_STDIO_SPIKE.md) and [combined launch spike](PHASE3_WINDOWS_PROCESS_COMBINED_LAUNCH.md), plus the [approval-bound process service foundation](PHASE3_PROCESS_APPROVAL_SERVICE.md).
 - [x] Add an isolated Windows spike for pinned executable HANDLE/hash, suspended process creation, image identity verification, Job Object assignment, timeout, and descendant cleanup. PR #48 CI: Windows 504 passed, 4 skipped; Ubuntu passed. The spike is not wired to MCP.
 - [x] Add a separate bounded stdio spike using STARTUPINFOEX and a restricted inherited-handle list, concurrent stdout/stderr readers, a combined output cap, EOF on stdin, timeout termination, and Job Object descendant cleanup. PR #49 CI: Windows 513 passed, 4 skipped; Ubuntu passed. This is still not wired to MCP.
 - [x] Add a workspace-relative Windows working-directory pin that holds the full directory HANDLE chain with delete sharing denied and exposes the volume/file-ID chain for prepare/commit comparison. PR #50 CI: Windows 524 passed, 4 skipped; Ubuntu passed.
 - [x] Combine pinned executable verification, pinned workspace cwd, suspended process creation, restricted stdio inheritance, bounded concurrent output capture, timeout, and Job Object descendant cleanup in one isolated Windows spike. PR #51 and post-merge main CI: Windows 538 passed, 4 skipped; Ubuntu 377 passed, 165 skipped. Commit `37988735d6487af1510babb35a86d7a34e168150`.
 - [x] Add the operator-owned process tool registry, approval-bound internal application service, exact executable/cwd revalidation, and redacted process outcome audit. PR #52 CI: Windows 591 passed, 4 skipped; Ubuntu 426 passed, 169 skipped. This milestone does not register MCP tools; server integration and Windows MCP end-to-end tests remain next.
-- [ ] Integrate prepare/commit process tools into server composition and add Windows MCP end-to-end tests before enabling the opt-in workspace grant.
-- [x] Implement the internal trusted-approval workflow for every process request; MCP exposure remains disabled pending server integration.
+- [x] Integrate prepare/commit process tools into server composition behind the explicit process.execute workspace grant; add a Windows MCP end-to-end test using a harmless Python invocation. PR #53 CI: Windows 600 passed, 5 skipped; Ubuntu 435 passed, 170 skipped. Post-merge main CI is being checked.
+- [x] Implement the trusted-approval workflow for every process request; MCP prepare/commit tools are registered only behind the explicit per-workspace process.execute grant (PR #53).
 - [x] Bind a configured executable plus an exact argument array; do not interpolate model-controlled values into a shell command and never use `shell=True`.
 - [x] Bind and revalidate the working directory inside an explicitly authorized workspace.
 - [x] Use the existing minimal child environment; do not inherit the full server environment.
 - [x] Enforce timeout, combined output-size, Job Object process-tree termination, and one-active-process-per-service limits.
-- [ ] Audit executable, arguments, working directory, approval, and outcome with secret redaction.
+- [x] Audit executable identity/hash, workspace/current-directory binding, approval state, argument count/digest, process outcome, and timing. Raw arguments and stdout/stderr are not persisted in outcome records; raw arguments remain memory-only until one-time commit.
 - [ ] Add read-only Git status, diff, branch, and commit inspection.
 - [ ] Add separately approved Git mutations only if a concrete use case requires them.
 
@@ -162,7 +162,7 @@ The repository currently provides:
 | M0 | Reproducible Python project and minimal STDIO server | Complete |
 | M1 | Workspace registry and bounded read-only access | Complete |
 | M2 | Trusted approval and opt-in create/replace/recovery | Implemented; manual replace/recovery desktop validation remains |
-| M3 | Controlled process execution and Git inspection | Native launch, bounded stdio, and cwd-pin spikes only; no process tool or Git tool is registered |
+| M3 | Controlled process execution and Git inspection | Approval-gated Windows process tools are registered behind per-workspace opt-in; read-only Git inspection remains to be implemented |
 | M4 | Multi-client/session isolation | Not started |
 | M5 | Remote HTTP transport | Not started |
 | M6 | Cloudflare Tunnel deployment | Not started |

@@ -319,3 +319,45 @@ def test_non_finite_or_boolean_credential_expiry_is_rejected(
             secret_digest=digest("secret-a"),
             expires_at=expiry,
         )
+
+
+@pytest.mark.parametrize("expiry", [float("nan"), float("inf"), float("-inf"), True])
+def test_provision_client_rejects_invalid_expiry_atomically(
+    tmp_path: Path, expiry: float
+) -> None:
+    store = make_store(tmp_path)
+    with pytest.raises(ValueError, match="finite future timestamp"):
+        store.provision_client(
+            client_id="client-a",
+            display_label="",
+            credential_id="cred-a",
+            secret_digest=digest("secret-a"),
+            expires_at=expiry,
+        )
+    with pytest.raises(ClientRegistryConflict, match="does not exist"):
+        store.get_client("client-a")
+
+
+@pytest.mark.parametrize("expiry", [float("nan"), float("inf"), float("-inf"), True])
+def test_rotation_rejects_invalid_expiry_without_revoking_existing_credential(
+    tmp_path: Path, expiry: float
+) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+    store.add_credential(
+        client_id="client-a",
+        credential_id="cred-old",
+        secret_digest=digest("secret-old"),
+    )
+
+    with pytest.raises(ValueError, match="finite future timestamp"):
+        store.rotate_credential(
+            client_id="client-a",
+            credential_id="cred-new",
+            secret_digest=digest("secret-new"),
+            expires_at=expiry,
+        )
+
+    assert store.get_credential("cred-old").revoked_at is None
+    with pytest.raises(ClientRegistryConflict, match="does not exist"):
+        store.get_credential("cred-new")

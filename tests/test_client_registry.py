@@ -206,6 +206,8 @@ def test_grants_cannot_be_changed_for_disabled_or_unknown_client(tmp_path: Path)
     store.disable_client("client-a")
     with pytest.raises(ClientRegistryConflict, match="Active client"):
         store.set_workspace_grants("client-a", {"project": ["file.read"]})
+    with pytest.raises(ClientRegistryConflict, match="Active client"):
+        store.get_workspace_grants("client-a")
 
 
 def test_audit_contains_events_but_not_credential_material(tmp_path: Path) -> None:

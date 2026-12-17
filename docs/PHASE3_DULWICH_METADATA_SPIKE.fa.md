@@ -11,7 +11,7 @@
 - خواندن HEAD، شاخه‌های محلی `refs/heads/*` و تاریخچهٔ محدود Commitها.
 - بدون اجرای Git، Shell یا subprocess.
 - بدون فراخوانی فرمان‌های Dulwich Porcelain.
-- ردکردن `.git` به‌صورت File، پوشهٔ `.git` از نوع Reparse Point، فایل‌های `.git/commondir`، `.git/objects/info/alternates`، `.git/info/grafts` و `.git/shallow`.
+- ردکردن `.git` به‌صورت File، Root مربوط به Workspace یا پوشهٔ `.git` از نوع Reparse Point، فایل‌های `.git/commondir`، `.git/objects/info/alternates`، `.git/info/grafts` و `.git/shallow`.
 - بستن شیء Repository پس از پایان بررسی.
 - یک زیرکلاس خصوصی از `Repo`، `ConfigDict` خالی و Config Stack خالی ارائه می‌کند تا Config محلی/سیستمی بارگذاری نشود. تست Patch کردن `ConfigFile.from_path` یک کنترل رگرسیون برای همین مسیر است، نه اثبات ایمنی تمام مسیرهای Dulwich. تست‌های عدم تغییر Metadata، خروجی Branch/History، ارجاع‌های Metadata پشتیبانی‌نشده و محدودیت‌های نامعتبر نیز اضافه شده‌اند.
 

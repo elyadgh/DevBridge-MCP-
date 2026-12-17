@@ -98,7 +98,7 @@ The repository currently provides:
 - [x] Combine pinned executable verification, pinned workspace cwd, suspended process creation, restricted stdio inheritance, bounded concurrent output capture, timeout, and Job Object descendant cleanup in one isolated Windows spike. PR #51 and post-merge main CI: Windows 538 passed, 4 skipped; Ubuntu 377 passed, 165 skipped. Commit `37988735d6487af1510babb35a86d7a34e168150`.
 - [x] Add the operator-owned process tool registry, approval-bound internal application service, exact executable/cwd revalidation, and redacted process outcome audit. PR #52 CI: Windows 591 passed, 4 skipped; Ubuntu 426 passed, 169 skipped. This milestone does not register MCP tools; server integration and Windows MCP end-to-end tests remain next.
 - [x] Integrate prepare/commit process tools into server composition behind the explicit process.execute workspace grant; add a Windows MCP end-to-end test using a harmless Python invocation. PR #53 CI: Windows 600 passed, 5 skipped; Ubuntu 435 passed, 170 skipped. Post-merge main CI is being checked.
-- [x] Implement the internal trusted-approval workflow for every process request; MCP exposure remains disabled pending server integration.
+- [x] Implement the trusted-approval workflow for every process request; MCP prepare/commit tools are registered only behind the explicit per-workspace process.execute grant (PR #53).
 - [x] Bind a configured executable plus an exact argument array; do not interpolate model-controlled values into a shell command and never use `shell=True`.
 - [x] Bind and revalidate the working directory inside an explicitly authorized workspace.
 - [x] Use the existing minimal child environment; do not inherit the full server environment.

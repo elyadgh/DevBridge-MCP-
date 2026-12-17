@@ -266,3 +266,56 @@ def test_corrupt_workspace_grant_fails_closed(tmp_path: Path) -> None:
 
     with pytest.raises(ClientRegistryStoreError, match="unsupported operations"):
         store.get_workspace_grants("client-a")
+
+
+def test_provision_client_is_atomic_and_creates_first_credential(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    client, credential = store.provision_client(
+        client_id="client-a",
+        display_label="Operator provisioned",
+        credential_id="cred-a",
+        secret_digest=digest("secret-a"),
+        expires_at=1_800_000_100.0,
+    )
+
+    assert client.status is ClientStatus.ACTIVE
+    assert credential.client_id == client.client_id
+    assert store.audit_events("client-a")[-2]["event"] == "client_created"
+    assert store.audit_events("client-a")[-1]["event"] == "credential_created"
+
+
+def test_provision_client_rolls_back_when_credential_conflicts(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    store.create_client("existing")
+    store.add_credential(
+        client_id="existing",
+        credential_id="cred-existing",
+        secret_digest=digest("already-used"),
+    )
+
+    with pytest.raises(ClientRegistryConflict, match="conflicts"):
+        store.provision_client(
+            client_id="must-rollback",
+            display_label="",
+            credential_id="cred-new",
+            secret_digest=digest("already-used"),
+            expires_at=None,
+        )
+
+    with pytest.raises(ClientRegistryConflict, match="does not exist"):
+        store.get_client("must-rollback")
+
+
+@pytest.mark.parametrize("expiry", [float("nan"), float("inf"), float("-inf"), True])
+def test_non_finite_or_boolean_credential_expiry_is_rejected(
+    tmp_path: Path, expiry: float
+) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+    with pytest.raises(ValueError, match="finite future timestamp"):
+        store.add_credential(
+            client_id="client-a",
+            credential_id="cred-a",
+            secret_digest=digest("secret-a"),
+            expires_at=expiry,
+        )

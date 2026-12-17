@@ -434,6 +434,10 @@ class ProcessApplicationService:
                 )
             if self._clock() >= entry.expires_at:
                 del self._approved[request_id]
+                try:
+                    self._approval_store.get_request(request_id)
+                except ApprovalConflict:
+                    pass
                 raise DomainError(ErrorCode.APPROVAL_INVALID, "The process approval has expired.")
             if self._active_runs >= 1:
                 raise DomainError(ErrorCode.RESOURCE_LIMIT, "Only one process may run at a time in this server.")
@@ -617,6 +621,10 @@ class ProcessApplicationService:
         expired = [key for key, value in self._approved.items() if now >= value.expires_at]
         for key in expired:
             del self._approved[key]
+            try:
+                self._approval_store.get_request(key)
+            except ApprovalConflict:
+                pass
 
     def _require_open(self) -> None:
         with self._lock:

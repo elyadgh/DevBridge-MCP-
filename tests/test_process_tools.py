@@ -83,3 +83,22 @@ def test_registry_rejects_more_than_supported_tool_count():
     )
     with pytest.raises(ValueError, match="At most 32"):
         ProcessToolRegistry(tools)
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029"])
+def test_registry_rejects_unicode_line_separators_in_tool_path_and_description(separator):
+    invalid_path = ProcessToolSetting(
+        "pytest",
+        f"C:\\tools\\bad{separator}.exe",
+        "Run tests",
+    )
+    with pytest.raises(ValueError, match="executable path"):
+        ProcessToolRegistry((invalid_path,))
+
+    invalid_description = ProcessToolSetting(
+        "pytest",
+        "C:\\tools\\python.exe",
+        f"Run{separator}tests",
+    )
+    with pytest.raises(ValueError, match="description"):
+        ProcessToolRegistry((invalid_description,))

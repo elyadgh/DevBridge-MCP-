@@ -165,7 +165,7 @@ The repository currently provides:
 | M1 | Workspace registry and bounded read-only access | Complete |
 | M2 | Trusted approval and opt-in create/replace/recovery | Implemented; manual replace/recovery desktop validation remains |
 | M3 | Controlled process execution and Git inspection | Windows process execution is implemented behind trusted approval and per-workspace opt-in; security hardening/manual validation and read-only Git inspection remain |
-| M4 | Multi-client/session isolation | Not started |
+| M4 | Multi-client/session isolation | Foundations in progress: isolated registry and local credential CLI; transport authentication, sessions, and per-client enforcement remain unimplemented |
 | M5 | Remote HTTP transport | Not started |
 | M6 | Cloudflare Tunnel deployment | Not started |
 | M7 | Security hardening and Linux readiness | Not started |

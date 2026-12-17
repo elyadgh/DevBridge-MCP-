@@ -14,6 +14,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from devbridge.approvals import ApprovalStore, ApprovalStoreError
 from devbridge.client_authentication import (
     AuthenticatedClient,
     ClientAuthenticationError,
@@ -47,7 +48,8 @@ class ClientSessionProvider:
     """Manage opaque client sessions bound to verified client credentials.
 
     Session context validity uses exact object identity. The bearer token is never
-    retained. Every transport request must call ``authenticate_request`` before
+    retained. When an approval store is supplied, closing one session invalidates its
+    pending and approved requests. Every transport request must call ``authenticate_request`` before
     dispatch. Approved create/replace commits use ``run_if_active`` to serialize
     their side effects with registry revocation. Lifecycle administration also evicts
     matching sessions in the current process; other processes reject stale sessions
@@ -58,6 +60,7 @@ class ClientSessionProvider:
         self,
         authentication: ClientAuthenticationService,
         *,
+        approval_store: ApprovalStore | None = None,
         idle_timeout_seconds: float = DEFAULT_IDLE_TIMEOUT_SECONDS,
         absolute_timeout_seconds: float = DEFAULT_ABSOLUTE_TIMEOUT_SECONDS,
         max_sessions: int = DEFAULT_MAX_SESSIONS,
@@ -89,7 +92,10 @@ class ClientSessionProvider:
             raise ValueError("max_sessions_per_client is outside the supported range.")
         if not callable(monotonic_clock) or not callable(wall_clock):
             raise TypeError("session clocks must be callable.")
+        if approval_store is not None and not isinstance(approval_store, ApprovalStore):
+            raise TypeError("approval_store must be an ApprovalStore or None.")
         self._authentication = authentication
+        self._approval_store = approval_store
         self._max_sessions = max_sessions
         self._max_sessions_per_client = max_sessions_per_client
         self._monotonic_clock = monotonic_clock
@@ -390,7 +396,19 @@ class ClientSessionProvider:
             if state is None or state.context is not context:
                 return False
             del self._sessions[context.session_id]
-            return True
+        if self._approval_store is not None:
+            try:
+                self._approval_store.invalidate_session_approvals(
+                    context.principal_id,
+                    context.session_id,
+                )
+            except ApprovalStoreError:
+                # The session is already gone, so its approvals cannot be committed.
+                raise DomainError(
+                    ErrorCode.OPERATION_FAILED,
+                    "Session closed, but outstanding approvals could not be invalidated.",
+                ) from None
+        return True
 
     @property
     def active_session_count(self) -> int:

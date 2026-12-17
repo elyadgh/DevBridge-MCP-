@@ -54,14 +54,14 @@ class ProcessToolRegistry:
                     or ":" in part
                     for part in components
                 )
-                or any(unicodedata.category(char) in {"Cc", "Cf"} for char in tool.executable)
+                or any(unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"} for char in tool.executable)
             ):
                 raise ValueError("Process tool executable path is invalid.")
             if (
                 not isinstance(tool.description, str)
                 or not tool.description.strip()
                 or len(tool.description) > 256
-                or any(unicodedata.category(char) in {"Cc", "Cf"} for char in tool.description)
+                or any(unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"} for char in tool.description)
             ):
                 raise ValueError("Process tool description is invalid.")
             if (

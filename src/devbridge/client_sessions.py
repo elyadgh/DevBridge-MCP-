@@ -222,21 +222,30 @@ class ClientSessionProvider:
                 state.context.principal_id != client.client_id
                 or state.context.credential_id != client.credential_id
             ):
-                raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client session is invalid.")
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "The authenticated client session is invalid.",
+                )
             state.last_activity_monotonic = now
             return state.context
 
     def require_active(self, context: RequestContext) -> None:
         """Validate exact session context and recheck current credential revocation/expiry."""
         if not isinstance(context, RequestContext):
-            raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client session is invalid.")
+            raise DomainError(
+                ErrorCode.PERMISSION_DENIED,
+                "The authenticated client session is invalid.",
+            )
         now, _wall_now = self._read_clocks()
         with self._lock:
             self._ensure_open()
             self._prune_expired_locked(now)
             state = self._sessions.get(context.session_id)
             if state is None or state.context is not context:
-                raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client session is invalid.")
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "The authenticated client session is invalid.",
+                )
             try:
                 active = self._authentication.is_identity_active(
                     context.principal_id,
@@ -250,7 +259,10 @@ class ClientSessionProvider:
                 ) from None
             if not active:
                 self._sessions.pop(context.session_id, None)
-                raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client session is invalid.")
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "The authenticated client session is invalid.",
+                )
             state.last_activity_monotonic = now
 
     def close_session(self, context: RequestContext) -> bool:

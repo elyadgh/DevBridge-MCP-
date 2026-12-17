@@ -48,7 +48,9 @@ class ClientSessionProvider:
     Session context validity uses exact object identity. The bearer token is never
     retained. Every transport request must call ``authenticate_request`` before
     dispatch, and application services may call ``require_active`` to revalidate
-    the backing client/credential pair immediately before sensitive operations.
+    the backing client/credential pair. This lookup is not an atomic barrier against
+    a concurrent revocation; commit services still need a coordinated revocation
+    and approval-invalidation design before production transport integration.
     """
 
     def __init__(

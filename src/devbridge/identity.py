@@ -10,6 +10,7 @@ import secrets
 import time
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Protocol
 
 from devbridge.errors import DomainError, ErrorCode
 
@@ -42,6 +43,13 @@ class RequestContext:
     identity_assurance: IdentityAssurance
     created_at: float
     credential_id: str | None = None
+
+
+class RequestIdentityProvider(Protocol):
+    """Internal provider contract shared by local and authenticated client identities."""
+
+    def require_active(self, context: RequestContext) -> None:
+        """Reject contexts not currently owned by this provider."""
 
 
 class LocalIdentityProvider:

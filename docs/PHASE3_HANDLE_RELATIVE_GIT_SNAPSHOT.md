@@ -2,7 +2,17 @@
 
 ## Status
 
-Design checkpoint only. No snapshot copier or Git MCP tool is implemented by this document. The existing Dulwich metadata spike remains non-MCP and path-based.
+Prototype implemented in windows_git_snapshot_spike.py, but not integrated into MCP. The earlier Dulwich metadata spike remains non-MCP and path-based; this new wrapper copies only the required metadata through held Windows HANDLEs and points Dulwich at a private temporary snapshot.
+
+## Prototype status
+
+- Windows NTFS only; non-Windows fails closed.
+- Copies HEAD, packed-refs, refs, and objects into a private temporary child of the protected state directory.
+- Does not copy config, hooks, logs, index, .git/info, or objects/info.
+- Rejects commondir, shallow, grafts, alternates, reparse points, hard-linked files, identity mismatches, and source-tree changes observed by re-enumeration.
+- Holds source file handles until the snapshot has been revalidated; then locks snapshot files while Dulwich inspects them.
+- Enforces 100,000 entries, 256 MiB per file, and 512 MiB total snapshot limits.
+- No Git MCP tool is registered; manual NTFS validation and adversarial CI are still required.
 
 ## Problem
 

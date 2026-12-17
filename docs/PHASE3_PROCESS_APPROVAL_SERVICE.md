@@ -19,7 +19,7 @@ Example registry entry:
 The parser:
 - Allows at most 32 tool entries.
 - Requires a lower-case tool ID.
-- Requires an absolute local Windows drive path; UNC, device, drive-relative, ADS, traversal, ambiguous separators, reserved device names, and control characters are rejected.
+- Requires an absolute local Windows drive path; UNC, device, drive-relative, ADS, traversal, ambiguous separators, reserved device names, control characters, and Unicode format/bidirectional-control characters are rejected.
 - Bounds timeout to 0.05–30 seconds and combined output to 1 byte–1 MiB.
 - Rejects unknown keys and invalid types.
 - Allows process.execute as a workspace operation only when at least one operator-defined process tool exists.

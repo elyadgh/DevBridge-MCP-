@@ -578,8 +578,12 @@ class ClientRegistryStore:
             if (
                 not isinstance(operations, list)
                 or not operations
+                or any(
+                    not isinstance(item, str)
+                    or item not in {op.value for op in WorkspaceOperation}
+                    for item in operations
+                )
                 or len(set(operations)) != len(operations)
-                or any(item not in {op.value for op in WorkspaceOperation} for item in operations)
             ):
                 raise ClientRegistryStoreError("Workspace grant contains unsupported operations.")
             result.append(

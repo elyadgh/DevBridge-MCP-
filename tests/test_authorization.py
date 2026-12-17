@@ -407,13 +407,14 @@ def test_one_clients_first_dynamic_lookup_does_not_change_another_clients_versio
 
 
 def test_stale_concurrent_dynamic_lookup_cannot_overwrite_newer_revocation() -> None:
-    from threading import Event, Thread
+    from threading import Event, Lock, Thread
     from devbridge.authorization import WorkspaceGrant
 
     context = _authenticated_context()
     first_lookup_started = Event()
     release_first_lookup = Event()
     call_count = 0
+    call_count_lock = Lock()
     grant = WorkspaceGrant(
         "client-a",
         "project-a",
@@ -422,8 +423,10 @@ def test_stale_concurrent_dynamic_lookup_cannot_overwrite_newer_revocation() -> 
 
     def provider(_client_id):
         nonlocal call_count
-        call_count += 1
-        if call_count == 1:
+        with call_count_lock:
+            call_count += 1
+            current_call = call_count
+        if current_call == 1:
             first_lookup_started.set()
             assert release_first_lookup.wait(timeout=5)
             return (grant,)

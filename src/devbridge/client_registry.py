@@ -668,6 +668,63 @@ class ClientRegistryStore:
             raise ClientRegistryStoreError("Could not read client registry audit events.") from exc
         return tuple(dict(row) for row in rows)
 
+    def find_active_client_for_credential(
+        self,
+        credential_id: str,
+        candidate_digest: str,
+    ) -> str | None:
+        """Return the active client ID only when its credential is currently valid."""
+        self._require_text(credential_id, "credential_id")
+        now = self._clock()
+        if isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now):
+            raise ClientRegistryStoreError("Client registry clock is invalid.")
+        try:
+            with closing(self._connect()) as connection:
+                row = connection.execute(
+                    """
+                    SELECT
+                        clients.client_id,
+                        clients.status,
+                        client_credentials.secret_digest,
+                        client_credentials.expires_at,
+                        client_credentials.revoked_at
+                    FROM client_credentials
+                    INNER JOIN clients ON clients.client_id = client_credentials.client_id
+                    WHERE client_credentials.credential_id = ?
+                    """,
+                    (credential_id,),
+                ).fetchone()
+        except sqlite3.Error as exc:
+            raise ClientRegistryStoreError("Could not verify client credential.") from exc
+
+        if row is None:
+            return None
+        try:
+            status = ClientStatus(row["status"])
+        except ValueError as exc:
+            raise ClientRegistryStoreError("Client status is corrupt; refusing authentication.") from exc
+        if status is not ClientStatus.ACTIVE or row["revoked_at"] is not None:
+            return None
+
+        expires_at = row["expires_at"]
+        if expires_at is not None:
+            if (
+                isinstance(expires_at, bool)
+                or not isinstance(expires_at, (int, float))
+                or not math.isfinite(expires_at)
+            ):
+                raise ClientRegistryStoreError("Credential expiry is corrupt; refusing authentication.")
+            if expires_at <= now:
+                return None
+
+        if not self.verify_secret_digest(row["secret_digest"], candidate_digest):
+            if not isinstance(row["secret_digest"], str) or not _DIGEST_PATTERN.fullmatch(
+                row["secret_digest"]
+            ):
+                raise ClientRegistryStoreError("Credential digest is corrupt; refusing authentication.")
+            return None
+        return row["client_id"]
+
     @staticmethod
     def verify_secret_digest(expected_digest: str, candidate_digest: str) -> bool:
         """Constant-time comparison helper for future transport authentication."""

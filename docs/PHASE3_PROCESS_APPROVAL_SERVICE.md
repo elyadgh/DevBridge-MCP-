@@ -43,7 +43,7 @@ The internal ProcessApplicationService implements a two-step workflow:
 
 The selected working directory is not a sandbox. A child process runs with the DevBridge account's privileges and may access resources outside the workspace or use the network. Approval is required for every run; the approval UI must be reviewed independently of the model request.
 
-Arguments are stored in the private approval database because they must be rebound exactly at commit. Do not place credentials or tokens in arguments. The UI warning is not a secret-detection mechanism.
+Arguments are stored in the private approval database because they must be rebound exactly at commit. Do not place credentials or tokens in arguments, and do not run tools that print secrets or private data: stdout and stderr are returned to the requesting AI client. The UI warning is not a secret-detection mechanism.
 
 ## Deliberately not exposed yet
 

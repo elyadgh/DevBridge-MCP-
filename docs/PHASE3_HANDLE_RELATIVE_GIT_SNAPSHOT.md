@@ -12,6 +12,7 @@ Prototype implemented in windows_git_snapshot_spike.py, but not integrated into 
 - Rejects commondir, shallow, grafts, alternates, reparse points, hard-linked files, identity mismatches, and source-tree changes observed by re-enumeration.
 - Holds source file handles until the snapshot has been revalidated; then locks snapshot files while Dulwich inspects them.
 - Enforces 100,000 entries, 256 MiB per file, and 512 MiB total snapshot limits.
+- This is not an atomic point-in-time snapshot. Re-enumeration detects observed entry/identity/size/link-count changes, but does not prove consistency against a hostile process that performs same-file, same-size in-place updates between enumeration and opening. Git's normal immutable-object and lockfile/rename patterns reduce this risk but are not a security guarantee.
 - No Git MCP tool is registered; manual NTFS validation and adversarial CI are still required.
 
 ## Problem

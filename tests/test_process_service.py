@@ -472,3 +472,24 @@ def test_expired_process_approval_is_marked_expired_in_store(tmp_path, monkeypat
 
     assert store.get_request(approval.request_id).state is ApprovalState.EXPIRED
     assert calls == []
+
+
+def test_process_working_directory_rejects_nul_before_preflight(tmp_path, monkeypatch):
+    preflight_calls = []
+    identity, _root, _store, _tools, _presentations, calls, service = build_service(
+        tmp_path,
+        monkeypatch,
+        preflight=lambda *args: preflight_calls.append(args) or resource_identity(),
+    )
+
+    with pytest.raises(DomainError, match="working_directory"):
+        service.prepare_and_request_approval(
+            request_context=identity.context,
+            workspace="project",
+            tool_id="pytest",
+            arguments=("-m", "tests"),
+            working_directory="src\\x00\\child",
+        )
+
+    assert preflight_calls == []
+    assert calls == []

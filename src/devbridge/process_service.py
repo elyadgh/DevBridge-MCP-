@@ -629,16 +629,16 @@ class ProcessApplicationService:
     ) -> str:
         rendered_arguments = json.dumps(list(arguments), ensure_ascii=False, indent=2)
         return (
-            f"Tool: {tool_id} ({tool_description})\\n"
-            f"Executable: {executable}\\n"
-            f"Executable file identity: {executable_identity}\\n"
-            f"Executable SHA-256: {executable_sha256}\\n"
-            f"Workspace root: {workspace_root}\\n"
-            f"Working directory: {working_directory}\\n"
-            f"Arguments (exact array):\\n{rendered_arguments}\\n"
-            f"Timeout: {timeout_seconds:g} seconds\\n"
-            f"Combined stdout/stderr limit: {max_output_bytes} bytes\\n"
-            "stdin: closed immediately (child receives EOF)\\n"
+            f"Tool: {tool_id} ({tool_description})\n"
+            f"Executable: {executable}\n"
+            f"Executable file identity: {executable_identity}\n"
+            f"Executable SHA-256: {executable_sha256}\n"
+            f"Workspace root: {workspace_root}\n"
+            f"Working directory: {working_directory}\n"
+            f"Arguments (exact array):\n{rendered_arguments}\n"
+            f"Timeout: {timeout_seconds:g} seconds\n"
+            f"Combined stdout/stderr limit: {max_output_bytes} bytes\n"
+            "stdin: closed immediately (child receives EOF)\n"
             "Shell interpolation: not used by DevBridge"
         )
 

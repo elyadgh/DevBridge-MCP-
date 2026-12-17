@@ -59,3 +59,27 @@ def test_registry_rejects_duplicate_ids():
 def test_registry_rejects_non_tuple_input():
     with pytest.raises(TypeError, match="tuple"):
         ProcessToolRegistry([])
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        ProcessToolSetting("Bad Tool", "C:\\tools\\python.exe", "Run tests"),
+        ProcessToolSetting("python", "python.exe", "Run tests"),
+        ProcessToolSetting("python", "C:\\tools\\python.exe:stream", "Run tests"),
+        ProcessToolSetting("python", "C:\\tools\\python.exe", "Run tests", True, 1024),
+        ProcessToolSetting("python", "C:\\tools\\python.exe", "Run tests", 5.0, True),
+    ],
+)
+def test_registry_rejects_invalid_direct_tool_settings(tool):
+    with pytest.raises(ValueError):
+        ProcessToolRegistry((tool,))
+
+
+def test_registry_rejects_more_than_supported_tool_count():
+    tools = tuple(
+        ProcessToolSetting(f"tool-{index}", f"C:\\tools\\tool{index}.exe", "Run tool")
+        for index in range(33)
+    )
+    with pytest.raises(ValueError, match="At most 32"):
+        ProcessToolRegistry(tools)

@@ -504,6 +504,7 @@ class ProcessApplicationService:
                     workspace_root=entry.workspace_root,
                     working_directory_relative_path=entry.working_directory_relative_path,
                     expected_working_directory_identity=entry.resource_identity.working_directory_identity,
+                    expected_working_directory_absolute_path=entry.resource_identity.working_directory_absolute_path,
                     expected_executable_identity=entry.resource_identity.executable_identity,
                     expected_executable_sha256=entry.resource_identity.executable_sha256,
                 )

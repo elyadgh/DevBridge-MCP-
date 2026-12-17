@@ -41,7 +41,11 @@ def test_local_admin_rotate_revokes_old_credential_and_prints_new_one(
 
     client_admin.main(["client", "rotate", "client-a"])
     output = capsys.readouterr().out
-    token = next(line.split(": ", 1)[1] for line in output.splitlines() if line.startswith("Bearer credential"))
+    token = next(
+        line.split(": ", 1)[1]
+        for line in output.splitlines()
+        if line.startswith("Bearer credential")
+    )
     parsed = parse_bearer_credential(token)
 
     assert store.get_credential("cred_abcdefghijklmnop").revoked_at is not None

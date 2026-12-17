@@ -37,8 +37,9 @@ from devbridge.windows_native_api import (
 
 FILE_READ_DATA = 0x0001
 
-# The content API is deliberately bounded. The 1 MiB file cap matches the
-# portable read_text_file policy; each native read is further limited to 64 KiB.
+# Existing callers retain the 1 MiB default. A narrowly scoped caller may
+# request a larger per-handle cap, but never above the 256 MiB hard ceiling.
+# Each native read remains limited to 64 KiB.
 MAX_FILE_READ_SIZE = 1024 * 1024
 MAX_FILE_READ_HARD_LIMIT = 256 * 1024 * 1024
 MAX_READ_CHUNK_SIZE = 64 * 1024
@@ -285,7 +286,8 @@ def open_workspace_file(
     """Open a regular file beneath an already-resolved workspace root.
 
     Parent components are added to and retained by the supplied chain. The caller
-    must keep the chain alive until the returned file handle is closed.
+    must keep the chain alive until the returned file handle is closed. The
+    optional per-handle size cap defaults to 1 MiB and cannot exceed the hard cap.
     """
     parent_parts, leaf_name = parse_relative_file_path(relative_path)
     chain._ensure_open()

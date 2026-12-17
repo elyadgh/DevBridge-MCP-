@@ -31,7 +31,7 @@ This registry is not an executable allow-list by itself: an operator must review
 The internal ProcessApplicationService implements a two-step workflow:
 
 1. Prepare validates the server-owned tool ID, workspace grant, argument array, working-directory path, executable identity/hash, and working-directory HANDLE identity chain.
-2. The trusted Windows approval UI receives the exact executable, argument array, workspace/current directory, timeout, output limit, and a prominent warning that the child runs with the server account's privileges.
+2. The trusted Windows approval UI receives the exact executable, executable file identity and SHA-256, exact argument array, absolute workspace root and current directory, timeout, output limit, and a prominent warning that the child runs with the server account's privileges.
 3. The approval record binds all execution-relevant values, including the policy version and process-tool registry version.
 4. Commit rechecks the workspace grant, policy version, tool registry version, executable identity/hash, and directory identity chain.
 5. The SQLite approval record is atomically consumed before process launch. Commit accepts only the request ID.

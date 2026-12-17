@@ -80,6 +80,7 @@ def inspect_git_metadata_spike(
     root = Path(workspace_root)
     if not root.is_absolute():
         raise GitInspectionSpikeError("Workspace root must be an absolute path.")
+    _require_real_directory(root, "Workspace root")
 
     git_dir = root / ".git"
     _require_real_directory(git_dir, "Workspace .git metadata")

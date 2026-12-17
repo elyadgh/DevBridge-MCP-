@@ -170,7 +170,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         ValueError,
         WindowsPrivateStateDirectoryError,
     ) as exc:
-        parser.exit(2, f"devbridge-admin: operation failed ({type(exc).__name__}).\\n")
+        parser.exit(2, f"devbridge-admin: operation failed ({type(exc).__name__}).\n")
 
 
 if __name__ == "__main__":

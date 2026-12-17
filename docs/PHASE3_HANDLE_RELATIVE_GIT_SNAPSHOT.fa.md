@@ -15,6 +15,20 @@
 - این Snapshot یک نمای اتمیک و دقیق از یک لحظه نیست. پیمایش مجدد تغییرات مشاهده‌شدهٔ Entry/Identity/Size/Link Count را تشخیص می‌دهد، اما در برابر فرایند خصمانه‌ای که بین Enumeration و Open محتوای همان فایل را با همان اندازه درجا تغییر دهد، سازگاری کامل را اثبات نمی‌کند. الگوی معمول Git یعنی Objectهای تغییرناپذیر و به‌روزرسانی Ref با Lockfile/Rename این ریسک را کاهش می‌دهد، اما تضمین امنیتی نیست.
 - هیچ ابزار Git در MCP ثبت نشده؛ اعتبارسنجی دستی NTFS و تست‌های خصمانهٔ CI هنوز لازم‌اند.
 
+## آزمون دستی Windows NTFS
+
+اسکریپت اعتبارسنجی موقت در مسیر `scripts/manual_windows_git_snapshot_validation.py` قرار دارد. این اسکریپت روی سیستم‌عامل غیر Windows، درایو غیر Fixed یا فایل‌سیستم غیر NTFS اجرا نمی‌شود. یک Repository آزمایشی و Private State موقت در مسیر انتخابی می‌سازد، بررسی می‌کند فقط Metadata موردنیاز وارد Snapshot شود، Commit را با Dulwich می‌خواند، عدم تغییر Metadata منبع و پاک‌شدن دادهٔ موقت را کنترل می‌کند. هیچ Repository موجودی را باز یا تغییر نمی‌دهد.
+
+در ریشهٔ مخزن، روی سیستم واقعی Windows 10/11 اجرا شود:
+
+```powershell
+New-Item -ItemType Directory -Force C:\DevBridgeValidation
+py -3.12 -m pip install -e ".[dev]"
+py -3.12 scripts/manual_windows_git_snapshot_validation.py --ntfs-root C:\DevBridgeValidation
+```
+
+هر سه خط `PASS` باید چاپ شوند و کد خروجی صفر باشد. اسکریپت فقط در پوشهٔ آزمایشی و روی درایو Fixed محلی NTFS اجرا شود. این تست مکمل CI است و سازگاری اتمیک Snapshot یا پشتیبانی از همهٔ فایل‌سیستم‌ها را اثبات نمی‌کند.
+
 ## مسئله
 
 نمونهٔ فعلی درخت .git را با lstat/scandir بررسی می‌کند و سپس Dulwich فایل‌ها را دوباره با Path باز می‌کند. یک فرایند هم‌زمان و مخرب در Workspace می‌تواند بین زمان بررسی و بازشدن فایل، Entry را جایگزین کند. پیمایش محدود برای تشخیص Symlink/Reparse Pointهای موجود مفید است، اما مرز امنیتی بدون Race نیست.

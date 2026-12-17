@@ -84,7 +84,8 @@ class ProcessResourceIdentity:
             raise ValueError("Working-directory absolute path is invalid.")
         path = PureWindowsPath(self.working_directory_absolute_path)
         if (
-            not path.is_absolute()
+            len(self.working_directory_absolute_path) > 2048
+            or not path.is_absolute()
             or not path.drive
             or self.working_directory_absolute_path.startswith("\\\\")
             or any(

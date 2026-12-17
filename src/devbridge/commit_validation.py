@@ -7,14 +7,16 @@ between validation and a future handle-relative filesystem commit.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from devbridge.approvals import ApprovalConflict, ApprovalRecord, ApprovalState, ApprovalStore
 from devbridge.client_authentication import ClientAuthenticationError
+from devbridge.client_authentication import ClientAuthenticationError
 from devbridge.authorization import WorkspaceOperation, WorkspacePolicy
 from devbridge.errors import DomainError, ErrorCode
 from devbridge.file_preview import PreparedFileOperation
-from devbridge.identity import LocalIdentityProvider, RequestContext
+from devbridge.identity import RequestContext, RequestIdentityProvider
 from devbridge.resource_fingerprint import ResourceFingerprintService
 from devbridge.workspaces import WorkspaceRegistry
 
@@ -38,7 +40,7 @@ class CommitValidationService:
     def __init__(
         self,
         *,
-        identity_provider: LocalIdentityProvider,
+        identity_provider: RequestIdentityProvider,
         policy: WorkspacePolicy,
         registry: WorkspaceRegistry,
         fingerprints: ResourceFingerprintService,
@@ -49,6 +51,27 @@ class CommitValidationService:
         self._registry = registry
         self._fingerprints = fingerprints
         self._approvals = approvals
+
+    def run_with_identity_lease(
+        self,
+        request_context: RequestContext,
+        action: Callable[[], object],
+    ) -> object:
+        """Serialize a complete approved commit against identity/session revocation.
+
+        The callback must be bounded and must not write to the client registry.
+        It includes approval consumption and the protected side effect so revocation
+        cannot interleave after authorization but before publication.
+        """
+        if not callable(action):
+            raise TypeError("action must be callable.")
+        try:
+            return self._identity.run_if_active(request_context, action)
+        except ClientAuthenticationError:
+            raise DomainError(
+                ErrorCode.PERMISSION_DENIED,
+                "The authenticated client session is invalid.",
+            ) from None
 
     def _invalidate(
         self,

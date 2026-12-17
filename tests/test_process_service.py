@@ -301,6 +301,8 @@ def test_service_close_invalidates_uncommitted_approved_process_requests(tmp_pat
         ("bad\x00arg",),
         ("bad\x1barg",),
         ("bad\u202e.exe",),
+        ("bad\u2028arg",),
+        ("bad\u2029arg",),
         tuple(str(i) for i in range(65)),
         ("x" * 16385,),
     ],
@@ -620,3 +622,40 @@ def test_service_close_waits_for_inflight_approval_and_invalidates_it(tmp_path, 
     assert isinstance(results[0], DomainError)
     assert len(request_ids) == 1
     assert store.get_request(request_ids[0]).state is ApprovalState.INVALIDATED
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029"])
+def test_process_working_directory_rejects_unicode_line_separators_before_preflight(
+    tmp_path,
+    monkeypatch,
+    separator,
+):
+    preflight_calls = []
+    identity, _root, _store, _tools, _presentations, calls, service = build_service(
+        tmp_path,
+        monkeypatch,
+        preflight=lambda *args: preflight_calls.append(args) or resource_identity(),
+    )
+
+    with pytest.raises(DomainError, match="working_directory"):
+        service.prepare_and_request_approval(
+            request_context=identity.context,
+            workspace="project",
+            tool_id="pytest",
+            arguments=("-m", "tests"),
+            working_directory=f"src{separator}child",
+        )
+
+    assert preflight_calls == []
+    assert calls == []
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029"])
+def test_process_resource_identity_rejects_unicode_line_separators(separator):
+    with pytest.raises(ValueError, match="Working-directory absolute path"):
+        ProcessResourceIdentity(
+            executable_identity=EXECUTABLE_ID,
+            executable_sha256=EXECUTABLE_SHA,
+            working_directory_identity=(WORKSPACE_ID,),
+            working_directory_absolute_path=f"C:\\workspace\\src{separator}child",
+        )

@@ -149,6 +149,7 @@ def test_process_service_requires_approval_binds_exact_command_and_consumes_once
     assert kwargs["expected_executable_identity"] == EXECUTABLE_ID
     assert kwargs["expected_executable_sha256"] == EXECUTABLE_SHA
     assert kwargs["expected_working_directory_identity"] == resource_identity().working_directory_identity
+    assert kwargs["expected_working_directory_absolute_path"] == "C:\\workspace\\src"
     assert store.get_request(approval.request_id).state is ApprovalState.CONSUMED
     audit = store.audit_events(approval.request_id)
     outcome = next(item for item in audit if item["event"] == "process_completed")

@@ -40,7 +40,18 @@ FILE_READ_DATA = 0x0001
 # The content API is deliberately bounded. The 1 MiB file cap matches the
 # portable read_text_file policy; each native read is further limited to 64 KiB.
 MAX_FILE_READ_SIZE = 1024 * 1024
+MAX_FILE_READ_HARD_LIMIT = 256 * 1024 * 1024
 MAX_READ_CHUNK_SIZE = 64 * 1024
+
+
+def _validate_max_file_size(value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError("max_file_size must be an integer.")
+    if value < 1 or value > MAX_FILE_READ_HARD_LIMIT:
+        raise ValueError(
+            f"max_file_size must be between 1 and {MAX_FILE_READ_HARD_LIMIT} bytes."
+        )
+    return value
 
 
 def parse_relative_file_path(path: str) -> tuple[tuple[str, ...], str]:
@@ -67,11 +78,12 @@ class WindowsOpenedFileInfo:
 class WindowsOpenedFile:
     """Owns a read-only regular-file HANDLE opened relative to a held parent."""
 
-    __slots__ = ("_handle", "_closed", "_info")
+    __slots__ = ("_handle", "_closed", "_info", "_max_file_size")
 
-    def __init__(self, handle: int) -> None:
+    def __init__(self, handle: int, *, max_file_size: int = MAX_FILE_READ_SIZE) -> None:
         self._handle = int(handle)
         self._closed = False
+        self._max_file_size = _validate_max_file_size(max_file_size)
         try:
             self._info = self._inspect()
         except BaseException:
@@ -80,8 +92,13 @@ class WindowsOpenedFile:
 
     @classmethod
     def open_relative(
-        cls, parent_chain: WindowsDirectoryChain, leaf_name: str
+        cls,
+        parent_chain: WindowsDirectoryChain,
+        leaf_name: str,
+        *,
+        max_file_size: int = MAX_FILE_READ_SIZE,
     ) -> "WindowsOpenedFile":
+        max_file_size = _validate_max_file_size(max_file_size)
         if sys.platform != "win32":
             raise OSError("Windows native file opening is available only on Windows.")
         validate_component(leaf_name)
@@ -126,7 +143,7 @@ class WindowsOpenedFile:
             )
         if not new_handle.value:
             raise WindowsNativeFilesystemError("NtCreateFile returned an empty file handle.")
-        return cls(new_handle.value)
+        return cls(new_handle.value, max_file_size=max_file_size)
 
     def _inspect(self) -> WindowsOpenedFileInfo:
         attrs = query_handle_info(self._handle, FILE_INFO_CLASS_ATTRIBUTE_TAG, FileAttributeTagInfo)
@@ -167,8 +184,8 @@ class WindowsOpenedFile:
             raise ValueError("max_bytes must be an integer.")
         if max_bytes < 0 or max_bytes > MAX_READ_CHUNK_SIZE:
             raise ValueError(f"max_bytes must be between 0 and {MAX_READ_CHUNK_SIZE}.")
-        if offset > MAX_FILE_READ_SIZE or offset + max_bytes > MAX_FILE_READ_SIZE:
-            raise ValueError(f"Reads are limited to the first {MAX_FILE_READ_SIZE} bytes.")
+        if offset > self._max_file_size or offset + max_bytes > self._max_file_size:
+            raise ValueError(f"Reads are limited to the first {self._max_file_size} bytes.")
         if max_bytes == 0:
             return b""
 
@@ -177,9 +194,9 @@ class WindowsOpenedFile:
             raise WindowsNativeFilesystemError(
                 "File metadata changed after the read handle was opened."
             )
-        if before.size > MAX_FILE_READ_SIZE:
+        if before.size > self._max_file_size:
             raise WindowsNativeFilesystemError(
-                f"Files larger than {MAX_FILE_READ_SIZE} bytes cannot be read."
+                f"Files larger than {self._max_file_size} bytes cannot be read."
             )
         if offset >= before.size:
             return b""
@@ -260,7 +277,10 @@ class WindowsOpenedFile:
 
 
 def open_workspace_file(
-    chain: WindowsDirectoryChain, relative_path: str
+    chain: WindowsDirectoryChain,
+    relative_path: str,
+    *,
+    max_file_size: int = MAX_FILE_READ_SIZE,
 ) -> WindowsOpenedFile:
     """Open a regular file beneath an already-resolved workspace root.
 
@@ -271,4 +291,4 @@ def open_workspace_file(
     chain._ensure_open()
     for component in parent_parts:
         chain.descend(component)
-    return WindowsOpenedFile.open_relative(chain, leaf_name)
+    return WindowsOpenedFile.open_relative(chain, leaf_name, max_file_size=max_file_size)

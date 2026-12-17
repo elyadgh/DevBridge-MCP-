@@ -267,3 +267,23 @@ def test_rejects_control_characters_in_process_tool_description(tmp_path: Path) 
     )
     with pytest.raises(ConfigurationError, match="description"):
         load_settings(config)
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029"])
+@pytest.mark.parametrize("field", ["executable", "description"])
+def test_rejects_unicode_line_separators_in_process_tool_configuration(
+    tmp_path: Path,
+    separator: str,
+    field: str,
+) -> None:
+    config = tmp_path / "config.toml"
+    executable = f"C:\\Python312\\python{separator}.exe" if field == "executable" else "C:\\Python312\\python.exe"
+    description = f"Run{separator}tests" if field == "description" else "Run tests"
+    config.write_text(
+        "[process_tools.pytest]\\n"
+        f"executable = '{executable}'\\n"
+        f"description = '{description}'\\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigurationError):
+        load_settings(config)

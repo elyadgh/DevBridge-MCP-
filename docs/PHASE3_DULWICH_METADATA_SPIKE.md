@@ -13,11 +13,12 @@ Prototype only. This module is not composed into the MCP server, and no Git tool
 - Does not call Dulwich porcelain commands.
 - Rejects a `.git` file, a reparse-point Workspace root or `.git` directory, `.git/commondir`, `.git/objects/info/alternates`, `.git/info/grafts`, and `.git/shallow`.
 - Closes the Dulwich repository object after inspection.
-- Adds tests for no-config-loading, no-mutation, branch/history output, unsupported metadata pointers, and invalid limits.
+- Walks the `.git` metadata tree without following links, rejects nested symlinks/reparse points, and fails closed after 100,000 entries.
+- Adds tests for no-config-loading, no-mutation, branch/history output, unsupported metadata pointers, nested reparse points, bounded scanning, and invalid limits.
 
 ## Explicit limitations
 
-This spike is not a production filesystem security boundary. It does not yet prove that every nested directory/file under `.git` is free of symlinks or reparse points, does not provide handle-relative access to all Git object files, and does not implement status or diff. A private `Repo` subclass supplies an empty `ConfigDict` and overrides the config stack, so the metadata path does not load local/global config. The test that patches `ConfigFile.from_path` is a regression guard for this path; it is not proof that every Dulwich code path is safe.
+This spike is not a production filesystem security boundary. The bounded tree walk rejects nested symlinks/reparse points observed during the scan, but it is path-based and does not eliminate a time-of-check/time-of-use race before Dulwich opens those files. It does not provide handle-relative access to all Git object files and does not implement status or diff. A private `Repo` subclass supplies an empty `ConfigDict` and overrides the config stack, so the metadata path does not load local/global config. The test that patches `ConfigFile.from_path` is a regression guard for this path; it is not proof that every Dulwich code path is safe.
 
 The development dependency must not be moved into runtime dependencies until the repository-containment review is complete.
 

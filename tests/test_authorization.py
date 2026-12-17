@@ -105,7 +105,7 @@ def test_authenticated_client_uses_current_dynamic_workspace_grants() -> None:
         WorkspaceGrant(
             "client-a",
             "project-a",
-            frozenset({WorkspaceOperation.FILE_READ}),
+            frozenset({WorkspaceOperation.FILE_READ, WorkspaceOperation.WORKSPACE_LIST}),
         )
     ]
     policy = WorkspacePolicy(
@@ -165,3 +165,114 @@ def test_malformed_dynamic_grants_fail_closed_for_listing_and_access() -> None:
         policy.authorize_workspace_listing(context)
     with pytest.raises(DomainError):
         policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+
+
+
+def test_dynamic_grant_change_updates_policy_version_even_when_access_remains_allowed() -> None:
+    from devbridge.authorization import WorkspaceGrant
+
+    context = _authenticated_context()
+    current = [
+        WorkspaceGrant(
+            "client-a",
+            "project-a",
+            frozenset({WorkspaceOperation.FILE_READ}),
+        )
+    ]
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (),
+        dynamic_client_grants=lambda _client_id: tuple(current),
+    )
+
+    policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+    original_version = policy.policy_version
+
+    current[:] = [
+        WorkspaceGrant(
+            "client-a",
+            "project-a",
+            frozenset({WorkspaceOperation.FILE_READ, WorkspaceOperation.FILE_CREATE}),
+        )
+    ]
+    policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+
+    assert policy.policy_version != original_version
+
+
+def test_authenticated_client_listing_requires_explicit_workspace_list_operation() -> None:
+    from devbridge.authorization import WorkspaceGrant
+
+    context = _authenticated_context()
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (),
+        dynamic_client_grants=lambda _client_id: (
+            WorkspaceGrant(
+                "client-a",
+                "project-a",
+                frozenset({WorkspaceOperation.PROCESS_EXECUTE}),
+            ),
+        ),
+    )
+
+    with pytest.raises(DomainError):
+        policy.authorize_workspace_listing(context)
+
+
+def test_authenticated_client_static_and_dynamic_grants_are_combined() -> None:
+    from devbridge.authorization import WorkspaceGrant
+
+    context = _authenticated_context()
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (
+            WorkspaceGrant(
+                "client-a",
+                "project-a",
+                frozenset({WorkspaceOperation.FILE_READ}),
+            ),
+        ),
+        dynamic_client_grants=lambda _client_id: (),
+    )
+
+    policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+
+
+def test_non_iterable_dynamic_grant_operations_fail_closed_and_are_reported(caplog) -> None:
+    from devbridge.authorization import WorkspaceGrant
+
+    context = _authenticated_context()
+    malformed = WorkspaceGrant(
+        "client-a",
+        "project-a",
+        True,  # type: ignore[arg-type]
+    )
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (),
+        dynamic_client_grants=lambda _client_id: (malformed,),
+    )
+
+    with caplog.at_level("ERROR", logger="devbridge.authorization"):
+        with pytest.raises(DomainError):
+            policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+
+    assert "Dynamic workspace grant lookup or validation failed" in caplog.text
+
+
+def test_dynamic_grant_provider_failure_is_logged_and_fails_closed(caplog) -> None:
+    def unavailable(_client_id):
+        raise RuntimeError("registry unavailable")
+
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (),
+        dynamic_client_grants=unavailable,
+    )
+
+    with caplog.at_level("ERROR", logger="devbridge.authorization"):
+        with pytest.raises(DomainError):
+            policy.authorize(_authenticated_context(), "project-a", WorkspaceOperation.FILE_READ)
+
+    assert "registry unavailable" in caplog.text

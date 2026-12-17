@@ -273,6 +273,7 @@ def run_bounded_output_process_spike(
     workspace_root: str | os.PathLike[str] | None = None,
     working_directory_relative_path: str = "",
     expected_working_directory_identity: tuple[str, ...] | None = None,
+    expected_working_directory_absolute_path: str | None = None,
     expected_executable_identity: str | None = None,
     expected_executable_sha256: str | None = None,
 ) -> BoundedProcessIOResult:
@@ -318,8 +319,17 @@ def run_bounded_output_process_spike(
         ):
             raise ValueError("expected_executable_sha256 must be a lowercase SHA-256 hex digest.")
 
+    if expected_working_directory_absolute_path is not None and (
+        not isinstance(expected_working_directory_absolute_path, str)
+        or not expected_working_directory_absolute_path
+    ):
+        raise ValueError("expected_working_directory_absolute_path must be a non-empty string.")
     if workspace_root is None:
-        if working_directory_relative_path or expected_working_directory_identity is not None:
+        if (
+            working_directory_relative_path
+            or expected_working_directory_identity is not None
+            or expected_working_directory_absolute_path is not None
+        ):
             raise ValueError("A workspace root is required when a working-directory identity is supplied.")
         working_directory_pin = None
     else:
@@ -335,6 +345,13 @@ def run_bounded_output_process_spike(
         )
         try:
             working_directory_pin.assert_identity(expected_working_directory_identity)
+            if (
+                expected_working_directory_absolute_path is not None
+                and working_directory_pin.absolute_path != expected_working_directory_absolute_path
+            ):
+                raise WindowsProcessSpikeError(
+                    "Working-directory absolute path changed after the approved prepare step."
+                )
         except BaseException:
             working_directory_pin.close()
             raise

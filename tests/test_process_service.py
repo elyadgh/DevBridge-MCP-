@@ -116,7 +116,7 @@ def prepare(service, identity):
         workspace="project",
         tool_id="pytest",
         arguments=("-m", "tests", "--maxfail=1"),
-            working_directory="src\x00child",
+        working_directory="src",
     )
 
 
@@ -488,7 +488,7 @@ def test_process_working_directory_rejects_nul_before_preflight(tmp_path, monkey
             workspace="project",
             tool_id="pytest",
             arguments=("-m", "tests"),
-            working_directory="src\\x00\\child",
+            working_directory="src\x00child",
         )
 
     assert preflight_calls == []

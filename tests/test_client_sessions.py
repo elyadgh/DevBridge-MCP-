@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from devbridge.approvals import ApprovalConflict, ApprovalState, ApprovalStore, ApprovalStoreError
 from devbridge.authorization import WorkspaceGrant, WorkspaceOperation, WorkspacePolicy
 from devbridge.client_authentication import ClientAuthenticationService
 from devbridge.client_registry import ClientRegistryStore
@@ -339,3 +340,76 @@ def test_commit_lease_rejects_revoked_credential_without_running_action(tmp_path
         provider.run_if_active(context, action)
     assert error.value.code is ErrorCode.PERMISSION_DENIED
     assert called is False
+
+
+def test_closing_session_invalidates_only_its_pending_and_approved_requests(
+    tmp_path: Path,
+) -> None:
+    store, _clock, issued, _provider = setup_provider(tmp_path)
+    approvals = ApprovalStore(tmp_path / "approvals.sqlite3")
+    provider = ClientSessionProvider(
+        ClientAuthenticationService(store),
+        approval_store=approvals,
+    )
+    context = provider.create_session(issued.bearer_token)
+    other_context = provider.create_session(issued.bearer_token)
+
+    pending = approvals.create_request(
+        client_id=context.principal_id,
+        session_id=context.session_id,
+        workspace="project",
+        operation="file.create",
+        arguments={"path": "a.py"},
+        resource_fingerprint="sha256:a",
+    )
+    approved = approvals.create_request(
+        client_id=context.principal_id,
+        session_id=context.session_id,
+        workspace="project",
+        operation="file.create",
+        arguments={"path": "b.py"},
+        resource_fingerprint="sha256:b",
+    )
+    approvals.decide(approved.request_id, approved=True)
+    other = approvals.create_request(
+        client_id=other_context.principal_id,
+        session_id=other_context.session_id,
+        workspace="project",
+        operation="file.create",
+        arguments={"path": "c.py"},
+        resource_fingerprint="sha256:c",
+    )
+    approvals.decide(other.request_id, approved=True)
+
+    assert provider.close_session(context) is True
+    assert approvals.get_request(pending.request_id).state is ApprovalState.INVALIDATED
+    assert approvals.get_request(approved.request_id).state is ApprovalState.INVALIDATED
+    assert approvals.get_request(other.request_id).state is ApprovalState.APPROVED
+    with pytest.raises(ApprovalConflict):
+        approvals.decide(pending.request_id, approved=True)
+    provider.require_active(other_context)
+
+
+def test_session_close_fails_closed_when_approval_cleanup_fails(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    store, _clock, issued, _provider = setup_provider(tmp_path)
+    approvals = ApprovalStore(tmp_path / "approvals.sqlite3")
+    provider = ClientSessionProvider(
+        ClientAuthenticationService(store),
+        approval_store=approvals,
+    )
+    context = provider.create_session(issued.bearer_token)
+
+    def fail_cleanup(*_args, **_kwargs):
+        raise ApprovalStoreError("simulated storage outage")
+
+    monkeypatch.setattr(approvals, "invalidate_session_approvals", fail_cleanup)
+
+    with pytest.raises(DomainError) as error:
+        provider.close_session(context)
+    assert error.value.code is ErrorCode.OPERATION_FAILED
+    assert provider.active_session_count == 0
+    with pytest.raises(DomainError):
+        provider.require_active(context)

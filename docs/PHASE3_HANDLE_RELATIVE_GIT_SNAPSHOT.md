@@ -15,6 +15,20 @@ Prototype implemented in windows_git_snapshot_spike.py, but not integrated into 
 - This is not an atomic point-in-time snapshot. Re-enumeration detects observed entry/identity/size/link-count changes, but does not prove consistency against a hostile process that performs same-file, same-size in-place updates between enumeration and opening. Git's normal immutable-object and lockfile/rename patterns reduce this risk but are not a security guarantee.
 - No Git MCP tool is registered; manual NTFS validation and adversarial CI are still required.
 
+## Manual Windows NTFS smoke validation
+
+A disposable validation script is provided at `scripts/manual_windows_git_snapshot_validation.py`. It refuses non-Windows, non-fixed, or non-NTFS volumes. It creates a temporary Git repository and private state directory under the selected validation root, verifies that only the intended metadata enters the snapshot, inspects the commit through Dulwich, checks that source metadata is unchanged, and confirms temporary state cleanup. It does not open or modify an existing repository.
+
+From the repository root on the target Windows 10/11 machine:
+
+```powershell
+New-Item -ItemType Directory -Force C:\DevBridgeValidation
+py -3.12 -m pip install -e ".[dev]"
+py -3.12 scripts/manual_windows_git_snapshot_validation.py --ntfs-root C:\DevBridgeValidation
+```
+
+The command must print three `PASS` lines and exit with code 0. Run it only in a disposable validation directory on a local fixed NTFS volume. This smoke test supplements CI; it does not prove atomic snapshot consistency or universal filesystem compatibility.
+
 ## Problem
 
 The current spike validates the .git tree with lstat/scandir and then lets Dulwich reopen files by pathname. A hostile concurrent workspace process can replace an entry between validation and Dulwich's open. The bounded scan is useful for static symlink/reparse-point detection but is not a race-free filesystem boundary.

@@ -90,7 +90,10 @@ def test_expired_credential_is_rejected_at_exact_expiry_boundary(tmp_path: Path)
         ClientAuthenticationService(store).authenticate(issued.bearer_token)
 
 
-@pytest.mark.parametrize("column,value", [("secret_digest", "z" * 64), ("expires_at", float("inf"))])
+@pytest.mark.parametrize(
+    "column,value",
+    [("secret_digest", "z" * 64), ("expires_at", float("inf"))],
+)
 def test_corrupt_credential_record_fails_closed(
     tmp_path: Path, column: str, value: str | float
 ) -> None:

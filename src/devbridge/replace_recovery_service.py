@@ -443,8 +443,11 @@ class ReplaceRecoveryApplicationService:
         )
 
     def _authorize(self, request_context: RequestContext, workspace: str) -> None:
-        self._policy.authorize(request_context, workspace, WorkspaceOperation.FILE_REPLACE)
-        self._policy.authorize(request_context, workspace, WorkspaceOperation.FILE_RECOVER)
+        self._policy.authorize_operations(
+            request_context,
+            workspace,
+            (WorkspaceOperation.FILE_REPLACE, WorkspaceOperation.FILE_RECOVER),
+        )
 
     @staticmethod
     def _open_parent_chain(root, record: ReplaceTransaction) -> WindowsDirectoryChain:

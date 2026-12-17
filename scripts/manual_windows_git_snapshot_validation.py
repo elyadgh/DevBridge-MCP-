@@ -36,8 +36,6 @@ def _require_local_ntfs(path: Path) -> None:
     get_drive_type = kernel32.GetDriveTypeW
     get_drive_type.argtypes = [ctypes.c_wchar_p]
     get_drive_type.restype = ctypes.c_uint32
-    if get_drive_type(volume_root.value) != 3:  # DRIVE_FIXED
-        raise RuntimeError("The validation root must be on a fixed local drive.")
     get_volume_info = kernel32.GetVolumeInformationW
     get_volume_info.argtypes = [
         ctypes.c_wchar_p,
@@ -53,6 +51,8 @@ def _require_local_ntfs(path: Path) -> None:
     volume_root = ctypes.create_unicode_buffer(32768)
     if not get_volume_path(str(path), volume_root, len(volume_root)):
         raise ctypes.WinError(ctypes.get_last_error())
+    if get_drive_type(volume_root.value) != 3:  # DRIVE_FIXED
+        raise RuntimeError("The validation root must be on a fixed local drive.")
     filesystem = ctypes.create_unicode_buffer(64)
     serial = ctypes.c_uint32()
     max_component = ctypes.c_uint32()

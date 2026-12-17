@@ -5,6 +5,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from enum import StrEnum
+from collections.abc import Callable
 from typing import Iterable
 
 from devbridge.errors import DomainError, ErrorCode
@@ -12,6 +13,7 @@ from devbridge.identity import (
     LocalIdentityProvider,
     RequestContext,
     RequestIdentityProvider,
+    TransportKind,
 )
 
 
@@ -47,6 +49,7 @@ class WorkspacePolicy:
         grants: Iterable[WorkspaceGrant],
         *,
         workspace_list_principals: Iterable[str] = (),
+        dynamic_client_grants: Callable[[str], Iterable[WorkspaceGrant]] | None = None,
     ) -> None:
         self._identity_provider = identity_provider
         normalized: dict[tuple[str, str], frozenset[WorkspaceOperation]] = {}
@@ -71,8 +74,11 @@ class WorkspacePolicy:
         if any(not isinstance(item, str) or not item.strip() for item in listing):
             raise ValueError("Workspace-list principals must be non-empty strings.")
 
+        if dynamic_client_grants is not None and not callable(dynamic_client_grants):
+            raise TypeError("dynamic_client_grants must be callable or None.")
         self._grants = normalized
         self._workspace_list_principals = listing
+        self._dynamic_client_grants = dynamic_client_grants
         canonical = {
             "grants": [
                 {
@@ -118,6 +124,16 @@ class WorkspacePolicy:
 
     def authorize_workspace_listing(self, context: RequestContext) -> None:
         self._identity_provider.require_active(context)
+        if context.transport is TransportKind.AUTHENTICATED_CLIENT:
+            if self._dynamic_client_grants is None:
+                raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client is not allowed to list workspaces.")
+            try:
+                has_grants = bool(tuple(self._dynamic_client_grants(context.principal_id)))
+            except Exception:
+                has_grants = False
+            if not has_grants:
+                raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client is not allowed to list workspaces.")
+            return
         if context.principal_id not in self._workspace_list_principals:
             raise DomainError(
                 ErrorCode.PERMISSION_DENIED,
@@ -137,7 +153,24 @@ class WorkspacePolicy:
         if not isinstance(operation, WorkspaceOperation):
             raise DomainError(ErrorCode.PERMISSION_DENIED, "Unknown workspace operation is denied.")
 
-        allowed = self._grants.get((context.principal_id, workspace), frozenset())
+        if context.transport is TransportKind.AUTHENTICATED_CLIENT:
+            if self._dynamic_client_grants is None:
+                raise DomainError(ErrorCode.PERMISSION_DENIED, "No dynamic workspace grants are configured for authenticated clients.")
+            try:
+                client_grants = tuple(self._dynamic_client_grants(context.principal_id))
+            except Exception:
+                client_grants = ()
+            allowed = frozenset(
+                item
+                for grant in client_grants
+                if isinstance(grant, WorkspaceGrant)
+                and grant.principal_id == context.principal_id
+                and grant.workspace == workspace
+                for item in grant.operations
+                if isinstance(item, WorkspaceOperation)
+            )
+        else:
+            allowed = self._grants.get((context.principal_id, workspace), frozenset())
         if operation not in allowed:
             raise DomainError(
                 ErrorCode.PERMISSION_DENIED,

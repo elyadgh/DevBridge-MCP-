@@ -493,3 +493,73 @@ def test_process_working_directory_rejects_nul_before_preflight(tmp_path, monkey
 
     assert preflight_calls == []
     assert calls == []
+
+
+def test_service_close_waits_for_active_process_before_returning(tmp_path, monkeypatch):
+    import threading
+
+    started = threading.Event()
+    release = threading.Event()
+    close_finished = threading.Event()
+    results = []
+
+    def blocking_runner(executable, arguments, **kwargs):
+        started.set()
+        assert release.wait(timeout=5)
+        return BoundedProcessIOResult(
+            process_id=4242,
+            exit_code=0,
+            timed_out=False,
+            output_limit_exceeded=False,
+            stdout=b"completed",
+            stderr=b"",
+            executable_path=executable,
+            executable_sha256=EXECUTABLE_SHA,
+            executable_file_id=EXECUTABLE_ID,
+            working_directory="C:\\workspace\\src",
+            working_directory_identity=resource_identity().working_directory_identity,
+        )
+
+    identity, _root, store, _tools, _presentations, _calls, service = build_service(
+        tmp_path,
+        monkeypatch,
+        runner=blocking_runner,
+    )
+    approval = prepare(service, identity)
+
+    def commit():
+        try:
+            results.append(
+                service.commit_approved(
+                    request_context=identity.context,
+                    request_id=approval.request_id,
+                )
+            )
+        except BaseException as exc:
+            results.append(exc)
+
+    run_thread = threading.Thread(target=commit, daemon=True)
+    run_thread.start()
+    assert started.wait(timeout=5)
+
+    close_thread = threading.Thread(
+        target=lambda: (service.close(), close_finished.set()),
+        daemon=True,
+    )
+    close_thread.start()
+    assert not close_finished.wait(timeout=0.1)
+
+    release.set()
+    run_thread.join(timeout=8)
+    close_thread.join(timeout=8)
+
+    assert not run_thread.is_alive()
+    assert not close_thread.is_alive()
+    assert close_finished.is_set()
+    assert len(results) == 1
+    assert not isinstance(results[0], BaseException)
+    assert store.get_request(approval.request_id).state is ApprovalState.CONSUMED
+    assert any(
+        event["event"] == "process_completed"
+        for event in store.audit_events(approval.request_id)
+    )

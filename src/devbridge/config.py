@@ -11,7 +11,7 @@ from pathlib import Path, PureWindowsPath
 _ALLOWED_LOG_LEVELS = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
 _ALLOWED_WORKSPACE_OPERATIONS = {"directory.list", "file.read", "file.create", "file.replace", "file.recover"}
 _DEFAULT_WORKSPACE_OPERATIONS = ("directory.list", "file.read")
-_PROCESS_TOOL_ID = re.compile(r"[a-z][a-z0-9_-]{0,31}\\Z")
+_PROCESS_TOOL_ID = re.compile(r"[a-z][a-z0-9_-]{0,31}\Z")
 _MAX_PROCESS_TOOLS = 32
 _MAX_PROCESS_OUTPUT_BYTES = 1024 * 1024
 
@@ -71,7 +71,11 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
     app = data.get("app", {})
     workspaces = data.get("workspaces", {})
     process_tools = data.get("process_tools", {})
-    if not isinstance(app, dict) or not isinstance(workspaces, dict) or not isinstance(process_tools, dict):
+    if (
+        not isinstance(app, dict)
+        or not isinstance(workspaces, dict)
+        or not isinstance(process_tools, dict)
+    ):
         raise ConfigurationError("'app', 'workspaces', and 'process_tools' must be TOML tables.")
     unknown_sections = set(data) - {"app", "workspaces", "process_tools"}
     unknown_app_keys = set(app) - {"name", "log_level"}
@@ -89,7 +93,11 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
     if len(process_tools) > _MAX_PROCESS_TOOLS:
         raise ConfigurationError(f"At most {_MAX_PROCESS_TOOLS} process tools may be configured.")
     for name, value in process_tools.items():
-        if not isinstance(name, str) or not _PROCESS_TOOL_ID.fullmatch(name) or not isinstance(value, dict):
+        if (
+            not isinstance(name, str)
+            or not _PROCESS_TOOL_ID.fullmatch(name)
+            or not isinstance(value, dict)
+        ):
             raise ConfigurationError("Each process tool must use a valid lower-case ID and a TOML table.")
         if set(value) - {"executable", "description", "timeout_seconds", "max_output_bytes"}:
             raise ConfigurationError(f"Process tool '{name}' contains unsupported keys.")
@@ -111,7 +119,11 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
             raise ConfigurationError(
                 f"Process tool '{name}' executable must be an absolute local Windows path without traversal or ADS."
             )
-        if not isinstance(description, str) or not description.strip() or len(description) > 256:
+        if (
+            not isinstance(description, str)
+            or not description.strip()
+            or len(description) > 256
+        ):
             raise ConfigurationError(f"Process tool '{name}' description must be a non-empty string up to 256 characters.")
         if (
             not isinstance(timeout_seconds, (int, float))

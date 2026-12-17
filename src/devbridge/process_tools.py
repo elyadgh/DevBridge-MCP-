@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from types import MappingProxyType
 
 from devbridge.config import ProcessToolSetting
 from devbridge.errors import DomainError, ErrorCode
@@ -25,7 +26,7 @@ class ProcessToolRegistry:
             if tool.name in normalized:
                 raise ValueError("Process tool IDs must be unique.")
             normalized[tool.name] = tool
-        self._tools = normalized
+        self._tools = MappingProxyType(normalized)
         canonical = [
             {
                 "name": tool.name,

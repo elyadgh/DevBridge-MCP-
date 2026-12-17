@@ -625,6 +625,63 @@ class ApprovalStore:
         except sqlite3.Error as exc:
             raise ApprovalStoreError("Could not invalidate approval.") from exc
 
+    def invalidate_session_approvals(
+        self,
+        client_id: str,
+        session_id: str,
+        *,
+        reason: str = "session_closed",
+    ) -> int:
+        """Invalidate pending/approved requests bound to one exact closed session."""
+        self._require_text(client_id, "client_id")
+        self._require_text(session_id, "session_id")
+        if reason != "session_closed":
+            raise ValueError("Invalid session-approval invalidation reason.")
+        now = self._clock()
+        try:
+            with self._transaction() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT request_id FROM approvals
+                    WHERE client_id = ? AND session_id = ? AND state IN (?, ?)
+                    ORDER BY request_id
+                    """,
+                    (
+                        client_id,
+                        session_id,
+                        ApprovalState.PENDING.value,
+                        ApprovalState.APPROVED.value,
+                    ),
+                ).fetchall()
+                connection.execute(
+                    """
+                    UPDATE approvals
+                    SET state = ?, decision_at = ?, decision_reason = ?
+                    WHERE client_id = ? AND session_id = ? AND state IN (?, ?)
+                    """,
+                    (
+                        ApprovalState.INVALIDATED.value,
+                        now,
+                        reason,
+                        client_id,
+                        session_id,
+                        ApprovalState.PENDING.value,
+                        ApprovalState.APPROVED.value,
+                    ),
+                )
+                for row in rows:
+                    self._audit(
+                        connection,
+                        row["request_id"],
+                        "session_closed",
+                        ApprovalState.INVALIDATED,
+                        now,
+                        reason,
+                    )
+            return len(rows)
+        except sqlite3.Error as exc:
+            raise ApprovalStoreError("Could not invalidate session approvals.") from exc
+
     def invalidate_client_approvals(self, client_id: str, *, reason: str) -> int:
         """Invalidate every pending/approved request owned by one revoked client.
 

@@ -286,8 +286,12 @@ def run_bounded_output_process_spike(
         raise ValueError("Each process argument must be a NUL-free string.")
     if sum(len(item.encode("utf-8", errors="strict")) for item in arguments) > MAX_ARGUMENT_BYTES:
         raise ValueError("The encoded argument vector exceeds the 16 KiB spike limit.")
-    if not isinstance(timeout_seconds, (int, float)) or not 0.05 <= timeout_seconds <= 30:
-        raise ValueError("timeout_seconds must be between 0.05 and 30 seconds.")
+    if (
+        not isinstance(timeout_seconds, (int, float))
+        or isinstance(timeout_seconds, bool)
+        or not 0.05 <= timeout_seconds <= 30
+    ):
+        raise ValueError("timeout_seconds must be a number between 0.05 and 30 seconds.")
     if (
         not isinstance(max_output_bytes, int)
         or isinstance(max_output_bytes, bool)

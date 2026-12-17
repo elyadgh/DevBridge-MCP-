@@ -99,6 +99,7 @@ class WindowsDirectoryChain:
     _handles: list[WindowsDirectoryHandle] = field(repr=False)
     list_access: bool = False
     deny_delete_share: bool = False
+    deny_write_share: bool = False
     _closed: bool = field(default=False, init=False, repr=False)
 
     @classmethod
@@ -108,6 +109,7 @@ class WindowsDirectoryChain:
         *,
         list_access: bool = False,
         deny_delete_share: bool = False,
+        deny_write_share: bool = False,
     ) -> "WindowsDirectoryChain":
         drive_root, components = _parse_absolute_local_path(path)
         volume = _inspect_volume(drive_root)
@@ -122,6 +124,7 @@ class WindowsDirectoryChain:
                     component,
                     list_access=list_access,
                     deny_delete_share=deny_delete_share,
+                    deny_write_share=deny_write_share,
                 )
                 try:
                     if child.identity.volume_serial != expected_volume:
@@ -141,6 +144,7 @@ class WindowsDirectoryChain:
                 _handles=handles,
                 list_access=list_access,
                 deny_delete_share=deny_delete_share,
+                deny_write_share=deny_write_share,
             )
         except BaseException:
             for handle in reversed(handles):
@@ -181,6 +185,7 @@ class WindowsDirectoryChain:
             component,
             list_access=self.list_access,
             deny_delete_share=self.deny_delete_share,
+            deny_write_share=self.deny_write_share,
         )
         try:
             if child.identity.volume_serial != self._handles[0].identity.volume_serial:

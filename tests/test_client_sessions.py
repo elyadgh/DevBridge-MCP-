@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from threading import Event
 from pathlib import Path
 
 import pytest
@@ -413,3 +415,48 @@ def test_session_close_fails_closed_when_approval_cleanup_fails(
     assert provider.active_session_count == 0
     with pytest.raises(DomainError):
         provider.require_active(context)
+
+
+def test_session_close_waits_for_an_in_flight_commit_before_invalidating_approval(
+    tmp_path: Path,
+) -> None:
+    store, _clock, issued, _provider = setup_provider(tmp_path)
+    approvals = ApprovalStore(tmp_path / "approvals.sqlite3")
+    provider = ClientSessionProvider(
+        ClientAuthenticationService(store),
+        approval_store=approvals,
+    )
+    context = provider.create_session(issued.bearer_token)
+    request = approvals.create_request(
+        client_id=context.principal_id,
+        session_id=context.session_id,
+        workspace="project",
+        operation="file.create",
+        arguments={"path": "safe.py"},
+        resource_fingerprint="sha256:safe",
+    )
+    approvals.decide(request.request_id, approved=True)
+    commit_entered = Event()
+    release_commit = Event()
+    close_started = Event()
+
+    def protected_commit() -> str:
+        commit_entered.set()
+        assert release_commit.wait(3)
+        return "committed"
+
+    def close() -> bool:
+        close_started.set()
+        return provider.close_session(context)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        commit_future = executor.submit(provider.run_if_active, context, protected_commit)
+        assert commit_entered.wait(3)
+        close_future = executor.submit(close)
+        assert close_started.wait(3)
+        assert not close_future.done()
+        release_commit.set()
+        assert commit_future.result(timeout=3) == "committed"
+        assert close_future.result(timeout=3) is True
+
+    assert approvals.get_request(request.request_id).state is ApprovalState.INVALIDATED

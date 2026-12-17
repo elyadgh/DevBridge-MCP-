@@ -676,7 +676,15 @@ class ClientRegistryStore:
         """Return the active client ID only when its credential is currently valid."""
         self._require_text(credential_id, "credential_id")
         now = self._clock()
-        if isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now):
+        try:
+            valid_clock = (
+                not isinstance(now, bool)
+                and isinstance(now, (int, float))
+                and math.isfinite(now)
+            )
+        except OverflowError:
+            valid_clock = False
+        if not valid_clock:
             raise ClientRegistryStoreError("Client registry clock is invalid.")
         try:
             with closing(self._connect()) as connection:

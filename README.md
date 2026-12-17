@@ -4,7 +4,7 @@
 
 DevBridge MCP is a self-hosted Model Context Protocol (MCP) server that gives compatible AI clients controlled access to explicitly registered development workspaces.
 
-> **Current status:** Workspace discovery, directory listing, and bounded UTF-8 text reads are implemented. Workspaces are read-only by default. On Windows, `file.create` can be opted in separately. Existing-file replacement requires the paired grants `file.replace` and `file.recover`; this registers preview/commit tools plus separately approved recovery tools. Replacement uses a journalled backup-then-publish protocol, retains the original backup, and has a short interval where the target name is absent; it is not atomic. Move, delete, process execution, remote access, and multi-client identity management remain disabled. This is not a production-hardened security release.
+> **Current status:** Workspace discovery, directory listing, and bounded UTF-8 text reads are implemented. Workspaces are read-only by default. On Windows, `file.create` can be opted in separately. Existing-file replacement requires the paired grants `file.replace` and `file.recover`; this registers preview/commit tools plus separately approved recovery tools. Replacement uses a journalled backup-then-publish protocol, retains the original backup, and has a short interval where the target name is absent; it is not atomic. Windows process execution is available only when an operator configures a named executable and explicitly grants `process.execute` to a workspace; every run requires trusted local approval. The child is **not sandboxed** to the workspace. Git inspection, remote access, and multi-client identity management remain unimplemented. This is not a production-hardened security release.
 
 ## Project goals
 
@@ -58,6 +58,16 @@ enabled = true
 # operations = ["directory.list", "file.read", "file.create"]
 # Optional: replace existing UTF-8 text files and enable explicit recovery together.
 # operations = ["directory.list", "file.read", "file.replace", "file.recover"]
+# Optional: allow approved execution of operator-configured process tools (Windows only).
+# A child process is NOT sandboxed to the workspace.
+# operations = ["directory.list", "file.read", "process.execute"]
+
+# Define each executable locally; MCP callers may select only the tool ID.
+# [process_tools.python]
+# executable = "C:/Python312/python.exe"
+# description = "Run approved Python tasks"
+# timeout_seconds = 10
+# max_output_bytes = 8192
 ```
 
 Omitting `operations` keeps the workspace read-only. `file.create` is Windows-only and requires explicit trusted UI approval for every operation. `file.replace` and `file.recover` must be enabled together; each replacement and each recovery step requires its own trusted UI approval. Replacement is limited to UTF-8 text files, with a bounded preview, a 1 MiB original-file limit, and an 8 KiB replacement-content limit. Only explicitly configured, existing absolute local directories are registered. UNC/network roots, symbolic links, junctions, and reparse points are rejected. Do not register broad locations such as an entire user profile or drive.
@@ -85,6 +95,8 @@ The server waits for an MCP host over STDIO. Standard output is reserved for pro
 | `list_replace_recovery_candidates(workspace)` | Lists unfinished replacement transactions in one authorized workspace |
 | `prepare_file_recovery(transaction_id)` | Requests separate approval for one server-classified recovery action |
 | `commit_file_recovery(request_id)` | Executes one approved recovery step; path/action arguments are not accepted |
+| `prepare_process_run(workspace, tool_id, arguments, working_directory="")` | Windows only; previews an operator-configured process and requests trusted local approval when `process.execute` is explicitly granted |
+| `commit_process_run(request_id)` | Windows only; executes one approved process request; accepts no executable or argument values |
 
 Paths are relative to a named workspace and use forward slashes between components. Absolute paths, traversal, ambiguous separators, UNC paths, Windows alternate data streams, and trailing-dot/space names are rejected. Binary files, invalid UTF-8, and files over the configured limit are not readable.
 
@@ -96,7 +108,9 @@ Paths are relative to a named workspace and use forward slashes between componen
 - Every create and replace requires trusted Windows UI approval, a one-time request ID, commit-time policy/fingerprint revalidation, and a durable transaction journal.
 - Replace is backup-then-publish, not atomic. The target name is briefly absent between two handle-relative no-replace renames. The original backup is retained; no automatic backup cleanup occurs.
 - Recovery never runs automatically at startup. Recovery candidates are listed and handled one action/approval at a time; ambiguous namespace states require manual review.
-- Shell/process execution and Git command execution are unavailable.
+- No unrestricted shell or command-string execution exists. The only process execution surface is the configured, Windows-only, approval-gated `prepare_process_run` / `commit_process_run` pair behind explicit per-workspace opt-in.
+- A process runs with the DevBridge account's privileges; the workspace working directory is not a sandbox and does not prevent access to other files or the network.
+- Git inspection tools are not implemented.
 - No remote listener, HTTP transport, or Cloudflare Tunnel is enabled.
 - Current identity is a server-created process-local STDIO context; independent multi-client authentication is not yet provided.
 - On Windows, file reads and directory listings use held handles and relative traversal on the supported local fixed-NTFS profile.

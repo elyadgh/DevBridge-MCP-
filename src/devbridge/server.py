@@ -22,6 +22,8 @@ from devbridge.replace_recovery_service import (
     ReplaceRecoveryApplicationError,
     ReplaceRecoveryApplicationService,
 )
+from devbridge.process_service import ProcessApplicationError, ProcessApplicationService
+from devbridge.process_tools import ProcessToolRegistry
 from devbridge.file_preview import FilePreviewService
 from devbridge.filesystem import ReadOnlyWorkspaceFiles
 from devbridge.identity import LocalIdentityProvider
@@ -41,6 +43,7 @@ _SERVER_SUPPORTED_OPERATIONS = frozenset(
         WorkspaceOperation.FILE_CREATE,
         WorkspaceOperation.FILE_REPLACE,
         WorkspaceOperation.FILE_RECOVER,
+        WorkspaceOperation.PROCESS_EXECUTE,
     }
 )
 
@@ -53,6 +56,7 @@ class ServerRuntime:
     create_service: CreateApplicationService | None = None
     replace_service: ReplaceApplicationService | None = None
     recovery_service: ReplaceRecoveryApplicationService | None = None
+    process_service: ProcessApplicationService | None = None
     approval_store: ApprovalStore | None = None
     journal: CreateTransactionJournal | None = None
     replace_journal: ReplaceTransactionJournal | None = None
@@ -63,6 +67,7 @@ class ServerRuntime:
             return
         self._closed = True
         for resource in (
+            self.process_service,
             self.recovery_service,
             self.replace_service,
             self.create_service,
@@ -146,6 +151,14 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
         item.enabled and "file.recover" in item.operations
         for item in settings.workspaces
     )
+    process_enabled = any(
+        item.enabled and "process.execute" in item.operations
+        for item in settings.workspaces
+    )
+    if process_enabled and not settings.process_tools:
+        raise ConfigurationError("process.execute requires at least one configured process tool.")
+    if process_enabled and sys.platform != "win32":
+        raise ConfigurationError("process.execute is supported only by the Windows local approval runtime.")
     if replace_enabled != recovery_enabled:
         raise ConfigurationError("file.replace and file.recover must be enabled together.")
     if (create_enabled or replace_enabled) and sys.platform != "win32":
@@ -160,6 +173,8 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
     create_service: CreateApplicationService | None = None
     replace_service: ReplaceApplicationService | None = None
     recovery_service: ReplaceRecoveryApplicationService | None = None
+    process_service: ProcessApplicationService | None = None
+    process_tools = ProcessToolRegistry(settings.process_tools) if process_enabled else ProcessToolRegistry()
     journal_guard: WindowsPrivateStateDirectory | None = None
     replace_journal_guard: WindowsPrivateStateDirectory | None = None
     approval_guard: WindowsPrivateStateDirectory | None = None
@@ -176,7 +191,7 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
             )
             replace_journal_guard = None  # ownership transferred to the replace journal
 
-        if create_enabled or replace_enabled:
+        if create_enabled or replace_enabled or process_enabled:
             approval_guard = WindowsPrivateStateDirectory.open_default()
             approval_store = ApprovalStore.from_private_state_directory(approval_guard)
             approval_guard = None  # ownership transferred to the approval store
@@ -190,6 +205,16 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
                 approvals=approval_store,
             )
             previews = FilePreviewService(fingerprints)
+
+            if process_enabled:
+                process_service = ProcessApplicationService(
+                    identity_provider=identity,
+                    policy=policy,
+                    registry=registry,
+                    tools=process_tools,
+                    approval_service=approval_service,
+                    approval_store=approval_store,
+                )
 
             if create_enabled:
                 assert journal is not None
@@ -236,13 +261,15 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
         @server.tool()
         def get_server_status() -> dict[str, str]:
             """Return non-sensitive runtime information about this DevBridge instance."""
-            if replace_enabled:
+            if process_enabled:
+                stage = "phase-3-approved-process-execution"
+            elif replace_enabled:
                 stage = "phase-2c-approved-replace-with-recovery"
             elif create_enabled:
                 stage = "phase-2c-approved-create"
             else:
                 stage = "phase-2c-authorized-mcp-text-read"
-            configured_mutations = create_enabled or replace_enabled
+            configured_mutations = create_enabled or replace_enabled or process_enabled
             return {
                 "name": settings.app_name,
                 "version": __version__,
@@ -258,6 +285,8 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
                 "file_create_enabled": str(create_enabled).lower(),
                 "file_replace_enabled": str(replace_enabled).lower(),
                 "file_recovery_enabled": str(recovery_enabled).lower(),
+                "process_execution_enabled": str(process_enabled).lower(),
+                "process_tool_count": str(len(settings.process_tools)),
             }
 
         @server.tool()
@@ -282,6 +311,76 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
                 return text_reader.read_text_file(identity.context, workspace, path)
             except DomainError as exc:
                 return {"error": exc.code.value, "message": exc.message}
+
+        if process_service is not None:
+            @server.tool()
+            def prepare_process_run(
+                workspace: str,
+                tool_id: str,
+                arguments: list[str],
+                working_directory: str = "",
+            ) -> dict[str, object]:
+                """Preview a configured process invocation and request trusted local approval."""
+                try:
+                    response = process_service.prepare_and_request_approval(
+                        request_context=identity.context,
+                        workspace=workspace,
+                        tool_id=tool_id,
+                        arguments=arguments,
+                        working_directory=working_directory,
+                    )
+                    return {
+                        "request_id": response.request_id,
+                        "state": response.state.value,
+                        "target": response.target,
+                        "effect": response.effect,
+                        "preview": response.preview,
+                        "impact": response.impact,
+                        "expires_at": response.expires_at,
+                    }
+                except DomainError as exc:
+                    return {"error": exc.code.value, "message": exc.message}
+                except ProcessApplicationError as exc:
+                    return {"error": "process_approval_failed", "message": str(exc)}
+                except Exception as exc:
+                    logger.error("Process approval request failed (%s).", type(exc).__name__)
+                    return {
+                        "error": "process_approval_failed",
+                        "message": "The trusted process approval request could not be completed.",
+                    }
+
+            @server.tool()
+            def commit_process_run(request_id: str) -> dict[str, object]:
+                """Execute one approved configured process; no executable or argument values are accepted."""
+                try:
+                    response = process_service.commit_approved(
+                        request_context=identity.context,
+                        request_id=request_id,
+                    )
+                    return {
+                        "request_id": response.request_id,
+                        "tool_id": response.tool_id,
+                        "workspace": response.workspace,
+                        "working_directory": response.working_directory,
+                        "working_directory_absolute_path": response.working_directory_absolute_path,
+                        "process_id": response.process_id,
+                        "exit_code": response.exit_code,
+                        "timed_out": response.timed_out,
+                        "output_limit_exceeded": response.output_limit_exceeded,
+                        "stdout": response.stdout,
+                        "stderr": response.stderr,
+                        "executable_sha256": response.executable_sha256,
+                    }
+                except DomainError as exc:
+                    return {"error": exc.code.value, "message": exc.message}
+                except ProcessApplicationError as exc:
+                    return {"error": "process_failed", "message": str(exc)}
+                except Exception as exc:
+                    logger.error("Process commit failed (%s).", type(exc).__name__)
+                    return {
+                        "error": "process_failed",
+                        "message": "The approved process could not be completed.",
+                    }
 
         if create_service is not None:
             @server.tool()
@@ -493,24 +592,26 @@ def create_server_runtime(settings: Settings | None = None) -> ServerRuntime:
                     }
 
         logger.info(
-            "DevBridge MCP server configured (version=%s, enabled_workspaces=%d, file_create=%s, file_replace=%s, file_recover=%s).",
+            "DevBridge MCP server configured (version=%s, enabled_workspaces=%d, file_create=%s, file_replace=%s, file_recover=%s, process_execute=%s).",
             __version__,
             len(registry.list_workspaces()),
             create_enabled,
             replace_enabled,
             recovery_enabled,
+            process_enabled,
         )
         return ServerRuntime(
             server=server,
             create_service=create_service,
             replace_service=replace_service,
             recovery_service=recovery_service,
+            process_service=process_service,
             approval_store=approval_store,
             journal=journal,
             replace_journal=replace_journal,
         )
     except BaseException:
-        for resource in (recovery_service, replace_service, create_service):
+        for resource in (process_service, recovery_service, replace_service, create_service):
             if resource is not None:
                 try:
                     resource.close()
@@ -538,6 +639,7 @@ def create_server() -> MCPServer:
         runtime.create_service is not None
         or runtime.replace_service is not None
         or runtime.recovery_service is not None
+        or runtime.process_service is not None
     ):
         runtime.close()
         raise ConfigurationError(

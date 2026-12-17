@@ -103,7 +103,10 @@ class ReadOnlyWorkspaceFiles:
         return {
             "workspace": workspace,
             "path": relative_path,
-            "entries": listing.entries,
+            "entries": [
+                {key: value for key, value in entry.items() if key in {"name", "type", "size"}}
+                for entry in listing.entries
+            ],
             "truncated": listing.truncated,
             "max_entries": MAX_DIRECTORY_ENTRIES,
         }

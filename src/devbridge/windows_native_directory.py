@@ -34,6 +34,7 @@ from devbridge.windows_native_api import (
     query_handle_info,
     validate_component,
     windows_api,
+    file_identity,
 )
 from devbridge.windows_native_fs_resolver import WindowsDirectoryChain
 
@@ -160,15 +161,22 @@ def _inspect_entry(parent_handle: int, name_value: str) -> dict[str, str | int]:
         standard = query_handle_info(
             child_handle.value, FILE_INFO_CLASS_STANDARD, FileStandardInfo
         )
+        identity = file_identity(child_handle.value)
+        identity_token = f"{identity.volume_serial:016x}:{identity.file_id.hex()}"
+        common = {
+            "name": name_value,
+            "identity": identity_token,
+            "link_count": int(standard.NumberOfLinks),
+        }
         if attrs.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT:
-            return {"name": name_value, "type": "blocked_link"}
+            return {**common, "type": "blocked_link"}
         if standard.DeletePending or attrs.FileAttributes & FILE_ATTRIBUTE_DEVICE:
-            return {"name": name_value, "type": "unsupported"}
+            return {**common, "type": "unsupported"}
         if standard.Directory:
-            return {"name": name_value, "type": "directory"}
+            return {**common, "type": "directory"}
         if standard.EndOfFile < 0:
-            return {"name": name_value, "type": "unavailable"}
-        return {"name": name_value, "type": "file", "size": int(standard.EndOfFile)}
+            return {**common, "type": "unavailable"}
+        return {**common, "type": "file", "size": int(standard.EndOfFile)}
     except OSError:
         return {"name": name_value, "type": "unavailable"}
     finally:

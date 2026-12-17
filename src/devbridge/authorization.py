@@ -87,6 +87,7 @@ class WorkspacePolicy:
             str, tuple[tuple[tuple[str, tuple[str, ...]], ...] | None, int]
         ] = {}
         self._version_lock = threading.RLock()
+        self._dynamic_lookup_generation: dict[str, int] = {}
 
     @staticmethod
     def _hash_policy(
@@ -148,22 +149,35 @@ class WorkspacePolicy:
 
     @property
     def policy_version(self) -> str:
-        """Hash static policy plus the latest observed dynamic grant snapshots.
+        """Hash static policy only; use policy_version_for for request approvals."""
+        with self._version_lock:
+            return self._hash_policy(self._grants, self._workspace_list_principals)
 
-        Dynamic snapshots are refreshed on each authenticated authorization check.
-        A changed grant set therefore changes this value before commit validation
-        compares it with the version bound to the prepared approval.
+    def policy_version_for(self, context: RequestContext) -> str:
+        """Return a policy version scoped to the requesting authenticated client.
+
+        A client's first lookup or grant update must not invalidate another
+        client's pending approval. Static server policy remains part of every
+        client's version.
         """
         with self._version_lock:
+            dynamic = {}
+            if context.transport is TransportKind.AUTHENTICATED_CLIENT:
+                snapshot = self._dynamic_grant_snapshots.get(context.principal_id)
+                if snapshot is not None:
+                    dynamic[context.principal_id] = snapshot
             return self._hash_policy(
                 self._grants,
                 self._workspace_list_principals,
-                self._dynamic_grant_snapshots,
+                dynamic,
             )
 
     def _current_client_grants(self, client_id: str) -> tuple[WorkspaceGrant, ...]:
         if self._dynamic_client_grants is None:
             return ()
+        with self._version_lock:
+            lookup_generation = self._dynamic_lookup_generation.get(client_id, 0) + 1
+            self._dynamic_lookup_generation[client_id] = lookup_generation
         try:
             supplied = self._dynamic_client_grants(client_id)
             grants = tuple(supplied)
@@ -184,35 +198,42 @@ class WorkspacePolicy:
                 )
         except Exception:
             logger.exception("Dynamic workspace grant lookup or validation failed for client %s.", client_id)
-            self._record_dynamic_snapshot(client_id, None)
+            if not self._record_dynamic_snapshot(client_id, None, lookup_generation):
+                return ()
             return ()
 
         snapshot = tuple(sorted(
             (grant.workspace, tuple(sorted(operation.value for operation in grant.operations)))
             for grant in normalized
         ))
-        self._record_dynamic_snapshot(client_id, snapshot)
+        if not self._record_dynamic_snapshot(client_id, snapshot, lookup_generation):
+            # A newer lookup completed first. Never authorize from this stale result.
+            return ()
         return tuple(normalized)
 
     def _record_dynamic_snapshot(
         self,
         client_id: str,
         snapshot: tuple[tuple[str, tuple[str, ...]], ...] | None,
-    ) -> None:
+        lookup_generation: int,
+    ) -> bool:
         """Record each distinct observed state with a monotonic per-client revision.
 
         The revision prevents an A -> unavailable -> A (or A -> B -> A)
         transition from resurrecting approvals bound to the original A state.
         """
         with self._version_lock:
+            if self._dynamic_lookup_generation.get(client_id) != lookup_generation:
+                return False
             previous = self._dynamic_grant_snapshots.get(client_id)
             if previous is None:
                 revision = 1
             elif previous[0] == snapshot:
-                return
+                return True
             else:
                 revision = previous[1] + 1
             self._dynamic_grant_snapshots[client_id] = (snapshot, revision)
+            return True
 
     def authorize_workspace_listing(self, context: RequestContext) -> None:
         self._identity_provider.require_active(context)

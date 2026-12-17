@@ -278,3 +278,34 @@ def test_dynamic_grant_provider_failure_is_logged_and_fails_closed(caplog) -> No
             policy.authorize(_authenticated_context(), "project-a", WorkspaceOperation.FILE_READ)
 
     assert "registry unavailable" in caplog.text
+
+
+
+def test_dynamic_policy_version_is_independent_of_grant_order() -> None:
+    from devbridge.authorization import WorkspaceGrant
+
+    context = _authenticated_context()
+    grants = [
+        WorkspaceGrant(
+            "client-a",
+            "project-a",
+            frozenset({WorkspaceOperation.FILE_READ}),
+        ),
+        WorkspaceGrant(
+            "client-a",
+            "project-b",
+            frozenset({WorkspaceOperation.FILE_CREATE}),
+        ),
+    ]
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (),
+        dynamic_client_grants=lambda _client_id: tuple(grants),
+    )
+
+    policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+    first_version = policy.policy_version
+    grants.reverse()
+    policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+
+    assert policy.policy_version == first_version

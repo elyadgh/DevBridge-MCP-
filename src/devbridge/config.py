@@ -119,7 +119,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         ):
             raise ConfigurationError(f"Process tool '{name}' requires a valid absolute executable path.")
         windows_path = PureWindowsPath(executable)
-        raw_components = executable[3:].split("\\\\") if len(executable) >= 3 else ()
+        raw_components = executable[3:].split("\\") if len(executable) >= 3 else ()
         if (
             not windows_path.is_absolute()
             or not windows_path.drive

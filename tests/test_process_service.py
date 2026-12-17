@@ -127,7 +127,9 @@ def test_process_service_requires_approval_binds_exact_command_and_consumes_once
     assert approval.state is ApprovalState.APPROVED
     assert approval.target == "project: C:\\workspace\\src"
     assert "Executable: C:\\Python312\\python.exe" in approval.preview
+    assert f"Executable file identity: {EXECUTABLE_ID}" in approval.preview
     assert f"Executable SHA-256: {EXECUTABLE_SHA}" in approval.preview
+    assert f"Workspace root: {_root}" in approval.preview
     assert "Working directory: C:\\workspace\\src" in approval.preview
     assert '"--maxfail=1"' in approval.preview
     assert "NOT an operating-system sandbox" in approval.impact

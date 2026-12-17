@@ -82,9 +82,10 @@ class WindowsOpenedFile:
     __slots__ = ("_handle", "_closed", "_info", "_max_file_size")
 
     def __init__(self, handle: int, *, max_file_size: int = MAX_FILE_READ_SIZE) -> None:
+        validated_max_file_size = _validate_max_file_size(max_file_size)
         self._handle = int(handle)
         self._closed = False
-        self._max_file_size = _validate_max_file_size(max_file_size)
+        self._max_file_size = validated_max_file_size
         try:
             self._info = self._inspect()
         except BaseException:

@@ -224,3 +224,39 @@ def test_rejects_invalid_timeout_before_opening_process_resources(timeout):
             (),
             timeout_seconds=timeout,
         )
+
+
+def test_rejects_executable_hash_changed_after_prepare_before_process_creation():
+    from devbridge.windows_process_launch_spike import _PinnedExecutable
+    from devbridge.windows_process_stdio_spike import WindowsProcessSpikeError
+
+    pinned = _PinnedExecutable.open(sys.executable)
+    expected_identity = pinned.identity
+    pinned.close()
+
+    with pytest.raises(WindowsProcessSpikeError, match="changed after the approved prepare step"):
+        run_bounded_output_process_spike(
+            sys.executable,
+            (),
+            expected_executable_identity=expected_identity,
+            expected_executable_sha256="0" * 64,
+        )
+
+
+def test_rejects_malformed_expected_executable_identity_before_opening_process():
+    with pytest.raises(ValueError, match="expected_executable_identity"):
+        run_bounded_output_process_spike(
+            sys.executable,
+            (),
+            expected_executable_identity="not-an-identity",
+            expected_executable_sha256="0" * 64,
+        )
+
+
+def test_requires_executable_identity_and_hash_as_a_pair():
+    with pytest.raises(ValueError, match="supplied together"):
+        run_bounded_output_process_spike(
+            sys.executable,
+            (),
+            expected_executable_identity="0000000000000000:00000000000000000000000000000000",
+        )

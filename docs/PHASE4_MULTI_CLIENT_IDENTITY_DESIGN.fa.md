@@ -2,7 +2,7 @@
 
 ## وضعیت
 
-این مرحله علاوه بر سند طراحی، یک زیرساخت مستقل برای ذخیره‌سازی دارد. فایل `src/devbridge/client_registry.py` شِمای Versioned دیتابیس SQLite را برای Client، Digest مربوط به Credential، Grantهای Workspace و رویدادهای Audit تعریف می‌کند و تست‌های نسخهٔ شِما و Fail-Closed دارد. این Store هنوز به سرور یا MCP Toolها متصل نیست. تولید Credential، احراز هویت Transport، Session Provider، رابط مدیریتی و Listener راه‌دور پیاده‌سازی نشده‌اند. مدل هویت محلی STDIO بدون تغییر باقی مانده است.
+این مرحله علاوه بر سند طراحی، زیرساخت ذخیره‌سازی و Provisioning محلی دارد. فایل `src/devbridge/client_registry.py` شِمای Versioned دیتابیس SQLite را برای Client، Digest مربوط به Credential، Grantهای Workspace و رویدادهای Audit تعریف می‌کند. فرمان `devbridge-admin` در Windows امکان ساخت، Rotation، لغو و غیرفعال‌کردن Credential را به‌صورت محلی فراهم می‌کند؛ Secret فقط یک‌بار نمایش داده می‌شود و فقط SHA-256 Digest ذخیره می‌شود. این Store و CLI به درخواست‌های MCP متصل نیستند. احراز هویت Transport، Session Provider، ابطال Approvalها، رابط گرافیکی مدیریتی و Listener راه‌دور هنوز پیاده‌سازی نشده‌اند. Credentialهای صادرشده هنوز برای احراز هویت به سرور قابل استفاده نیستند. مدل هویت محلی STDIO بدون تغییر باقی مانده است.
 
 ## هدف و مرزها
 

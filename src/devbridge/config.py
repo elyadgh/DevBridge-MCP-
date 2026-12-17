@@ -143,7 +143,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
             not isinstance(description, str)
             or not description.strip()
             or len(description) > 256
-            or any(ord(char) < 0x20 for char in description)
+            or any(unicodedata.category(char) in {"Cc", "Cf"} for char in description)
         ):
             raise ConfigurationError(f"Process tool '{name}' description must be a non-empty string up to 256 characters.")
         if (

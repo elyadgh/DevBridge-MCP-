@@ -50,7 +50,7 @@ Boundaries:
 - Never trust a client ID supplied only as a tool argument.
 - Apply least-privilege grants per configured workspace and operation.
 - Default deny when identity, workspace, or permission data is missing.
-- The current release has no active per-client authentication or session lifecycle. Internal registry storage methods are not exposed to an operator UI or MCP and do not enforce request authentication.
+- The current release has no active per-client authentication or session lifecycle. A separate local-only Windows CLI exposes client provisioning and revocation operations; registry methods are not exposed through MCP and do not enforce request authentication.
 - Never log tokens, API keys, cookies, or authorization headers.
 
 Cloudflare Access, when introduced, must be defense in depth and must not replace MCP authentication or application authorization.

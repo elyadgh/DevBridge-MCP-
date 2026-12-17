@@ -668,17 +668,19 @@ class ProcessApplicationService:
             self._approved.clear()
             while self._active_runs or self._approval_slots_in_flight:
                 self._condition.wait()
-        for request_id, entry in outstanding:
-            try:
-                self._approval_store.invalidate_approved(
-                    request_id,
-                    client_id=entry.client_id,
-                    session_id=entry.session_id,
-                    workspace=entry.workspace,
-                    reason="resource_changed",
-                )
-            except ApprovalConflict:
-                pass
-        with self._condition:
-            self._close_complete = True
-            self._condition.notify_all()
+        try:
+            for request_id, entry in outstanding:
+                try:
+                    self._approval_store.invalidate_approved(
+                        request_id,
+                        client_id=entry.client_id,
+                        session_id=entry.session_id,
+                        workspace=entry.workspace,
+                        reason="resource_changed",
+                    )
+                except ApprovalConflict:
+                    pass
+        finally:
+            with self._condition:
+                self._close_complete = True
+                self._condition.notify_all()

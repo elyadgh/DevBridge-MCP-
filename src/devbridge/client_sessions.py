@@ -156,6 +156,21 @@ class ClientSessionProvider:
     def create_session(self, bearer_token: str) -> RequestContext:
         """Authenticate a credential and create one process-local session."""
         client = self._authenticate_token(bearer_token)
+        try:
+            still_active = self._authentication.is_identity_active(
+                client.client_id,
+                client.credential_id,
+            )
+        except ClientAuthenticationError:
+            raise DomainError(
+                ErrorCode.PERMISSION_DENIED,
+                "The authenticated client session is invalid.",
+            ) from None
+        if not still_active:
+            raise DomainError(
+                ErrorCode.PERMISSION_DENIED,
+                "The authenticated client session is invalid.",
+            )
         now, wall_now = self._read_clocks()
         context = RequestContext(
             principal_id=client.client_id,

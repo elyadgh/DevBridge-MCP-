@@ -141,6 +141,10 @@ Cloudflare Access may add an outer access-control layer, but DevBridge still aut
 - Existing STDIO tests and behavior remain unchanged.
 - Windows and Ubuntu CI; actual TLS/proxy tests belong to the later transport phase.
 
+## Commit/revocation serialization primitive
+
+The registry now exposes an opt-in transaction-scoped identity lease. It acquires SQLite `BEGIN IMMEDIATE`, rechecks the exact active client/credential pair, and runs a supplied bounded callback before releasing the transaction. All registry revocation, rotation, and disable operations use the same write-transaction boundary, so the callback and those state changes have a deterministic cross-process order. This primitive is not yet called by application commit services or a transport; it does not by itself invalidate pending approvals. Integration must keep the callback limited to the protected commit side effect, avoid registry writes from inside the callback, and fail closed on registry errors.
+
 ## Implementation sequence
 
 1. Define a versioned client/credential data model and migration tests without exposing a transport.

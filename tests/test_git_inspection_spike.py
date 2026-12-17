@@ -143,3 +143,24 @@ def test_metadata_spike_rejects_reparse_workspace_root_when_symlink_supported(tm
 
     with pytest.raises(GitInspectionSpikeError, match="Workspace root"):
         inspect_git_metadata_spike(alias)
+
+
+def test_metadata_spike_never_executes_gitattributes_process_filter(tmp_path, monkeypatch):
+    import subprocess
+
+    root = make_repository(tmp_path / "project")
+    (root / ".gitattributes").write_text("* filter=external-command\n", encoding="utf-8")
+    (root / ".git" / "config").write_text(
+        '[filter "external-command"]\n'
+        'process = "must-never-be-started"\n'
+        'required = true\n',
+        encoding="utf-8",
+    )
+
+    def fail_if_process_starts(*args, **kwargs):
+        raise AssertionError("The metadata spike must never launch a filter process.")
+
+    monkeypatch.setattr(subprocess, "Popen", fail_if_process_starts)
+
+    snapshot = inspect_git_metadata_spike(root)
+    assert snapshot.local_branches == ("main",)

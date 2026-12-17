@@ -103,7 +103,7 @@ The repository currently provides:
 - [x] Bind and revalidate the working directory inside an explicitly authorized workspace.
 - [x] Use the existing minimal child environment; do not inherit the full server environment.
 - [x] Enforce timeout, combined output-size, Job Object process-tree termination, and one-active-process-per-service limits.
-- [ ] Audit executable, arguments, working directory, approval, and outcome with secret redaction.
+- [x] Audit executable identity/hash, workspace/current-directory binding, approval state, argument count/digest, process outcome, and timing. Raw arguments and stdout/stderr are not persisted in outcome records; raw arguments remain memory-only until one-time commit.
 - [ ] Add read-only Git status, diff, branch, and commit inspection.
 - [ ] Add separately approved Git mutations only if a concrete use case requires them.
 

@@ -1,7 +1,8 @@
 """Protected persistence for future server-managed remote clients.
 
-This store is not wired into the MCP server or a network transport. It stores only
-credential digests; credential generation and authentication belong to later phases.
+The store persists only credential digests. Local credential generation and
+operator provisioning are implemented separately; transport authentication,
+sessions, and MCP integration remain future work.
 """
 from __future__ import annotations
 

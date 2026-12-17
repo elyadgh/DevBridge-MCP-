@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from devbridge.client_authentication import (
+    AuthenticatedClient,
     ClientAuthenticationError,
     ClientAuthenticationService,
 )
@@ -128,7 +129,7 @@ class ClientSessionProvider:
             raise DomainError(ErrorCode.OPERATION_FAILED, "Client session clock is unavailable.")
         return float(monotonic_now), float(wall_now)
 
-    def _authenticate_token(self, bearer_token: str):
+    def _authenticate_token(self, bearer_token: str) -> AuthenticatedClient:
         try:
             return self._authentication.authenticate(bearer_token)
         except ClientAuthenticationError:

@@ -5,6 +5,7 @@ verification primitive for a future, explicitly authenticated transport.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from devbridge.client_registry import ClientRegistryStore, ClientRegistryStoreError
@@ -67,3 +68,20 @@ class ClientAuthenticationService:
             raise ClientAuthenticationError(
                 "Client authentication is temporarily unavailable."
             ) from None
+
+    def run_if_identity_active(
+        self,
+        client_id: str,
+        credential_id: str,
+        action: Callable[[], object],
+    ) -> object:
+        """Run a bounded commit callback under the registry's revocation lease."""
+        try:
+            active, result = self._registry.run_if_identity_active(client_id, credential_id, action)
+        except ClientRegistryStoreError:
+            raise ClientAuthenticationError(
+                "Client authentication is temporarily unavailable."
+            ) from None
+        if not active:
+            raise ClientAuthenticationError("Invalid client credential.")
+        return result

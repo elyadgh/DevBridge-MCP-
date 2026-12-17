@@ -7,7 +7,9 @@ provider accepts caller-constructed contexts.
 from __future__ import annotations
 
 import secrets
+import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -51,6 +53,9 @@ class RequestIdentityProvider(Protocol):
     def require_active(self, context: RequestContext) -> None:
         """Reject contexts not currently owned by this provider."""
 
+    def run_if_active(self, context: RequestContext, action: Callable[[], object]) -> object:
+        """Run a bounded commit action while identity revocation is serialized."""
+
 
 class LocalIdentityProvider:
     """Own exactly one local principal/session for this server process.
@@ -70,6 +75,7 @@ class LocalIdentityProvider:
             created_at=time.time(),
         )
         self._active = True
+        self._lock = threading.RLock()
 
     @property
     def context(self) -> RequestContext:
@@ -78,16 +84,27 @@ class LocalIdentityProvider:
 
     @property
     def is_active(self) -> bool:
-        return self._active
+        with self._lock:
+            return self._active
 
     def require_active(self, context: RequestContext) -> None:
         """Reject forged, copied, foreign-process, or expired request contexts."""
-        if not self._active or context is not self._context:
-            raise DomainError(
-                ErrorCode.PERMISSION_DENIED,
-                "The local request context is missing, invalid, or no longer active.",
-            )
+        with self._lock:
+            if not self._active or context is not self._context:
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "The local request context is missing, invalid, or no longer active.",
+                )
+
+    def run_if_active(self, context: RequestContext, action: Callable[[], object]) -> object:
+        """Serialize a bounded local commit against provider shutdown."""
+        if not callable(action):
+            raise TypeError("action must be callable.")
+        with self._lock:
+            self.require_active(context)
+            return action()
 
     def close(self) -> None:
-        """Revoke this process-local session."""
-        self._active = False
+        """Revoke this process-local session after any active commit finishes."""
+        with self._lock:
+            self._active = False

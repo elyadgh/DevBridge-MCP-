@@ -313,6 +313,38 @@ class ClientSessionProvider:
                 )
             state.last_activity_monotonic = now
 
+    def run_if_active(self, context: RequestContext, action: Callable[[], object]) -> object:
+        """Run a bounded commit while session closure and credential revocation are serialized."""
+        if not isinstance(context, RequestContext) or not callable(action):
+            raise DomainError(
+                ErrorCode.PERMISSION_DENIED,
+                "The authenticated client session is invalid.",
+            )
+        now, _wall_now = self._read_clocks()
+        with self._lock:
+            self._ensure_open()
+            self._prune_expired_locked(now)
+            state = self._sessions.get(context.session_id)
+            if state is None or state.context is not context:
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "The authenticated client session is invalid.",
+                )
+            try:
+                result = self._authentication.run_if_identity_active(
+                    context.principal_id,
+                    context.credential_id or "",
+                    action,
+                )
+            except ClientAuthenticationError:
+                self._sessions.pop(context.session_id, None)
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "The authenticated client session is invalid.",
+                ) from None
+            state.last_activity_monotonic = now
+            return result
+
     def close_session(self, context: RequestContext) -> bool:
         """Close a session only when given its exact server-owned context object."""
         if not isinstance(context, RequestContext):

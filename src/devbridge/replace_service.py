@@ -203,6 +203,21 @@ class ReplaceApplicationService:
         request_context: RequestContext,
         request_id: str,
     ) -> ReplaceCommitResponse:
+        """Commit one approved operation under an atomic identity/revocation lease."""
+        return self._commit_validation.run_with_identity_lease(
+            request_context,
+            lambda: self._commit_approved_under_identity_lease(
+                request_context=request_context,
+                request_id=request_id,
+            ),
+        )
+
+    def _commit_approved_under_identity_lease(
+        self,
+        *,
+        request_context: RequestContext,
+        request_id: str,
+    ) -> ReplaceCommitResponse:
         self._require_open()
         self._identity.require_active(request_context)
         if not isinstance(request_id, str) or not request_id or len(request_id) > 128:

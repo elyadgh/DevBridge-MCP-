@@ -315,3 +315,27 @@ def test_active_session_count_prunes_revoked_credentials(tmp_path: Path) -> None
     store.revoke_credential(issued.credential_id)
 
     assert provider.active_session_count == 0
+
+
+
+def test_commit_lease_runs_action_for_active_session(tmp_path: Path) -> None:
+    _store, _clock, issued, provider = setup_provider(tmp_path)
+    context = provider.create_session(issued.bearer_token)
+
+    assert provider.run_if_active(context, lambda: "published") == "published"
+
+
+def test_commit_lease_rejects_revoked_credential_without_running_action(tmp_path: Path) -> None:
+    store, _clock, issued, provider = setup_provider(tmp_path)
+    context = provider.create_session(issued.bearer_token)
+    store.revoke_credential(issued.credential_id)
+    called = False
+
+    def action() -> None:
+        nonlocal called
+        called = True
+
+    with pytest.raises(DomainError) as error:
+        provider.run_if_active(context, action)
+    assert error.value.code is ErrorCode.PERMISSION_DENIED
+    assert called is False

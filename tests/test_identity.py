@@ -46,3 +46,25 @@ def test_context_is_rejected_after_session_close() -> None:
 
     with pytest.raises(DomainError):
         provider.require_active(context)
+
+
+
+def test_run_if_active_returns_the_commit_action_result() -> None:
+    provider = LocalIdentityProvider()
+
+    assert provider.run_if_active(provider.context, lambda: "committed") == "committed"
+
+
+def test_run_if_active_rejects_a_closed_local_identity() -> None:
+    provider = LocalIdentityProvider()
+    context = provider.context
+    provider.close()
+    called = False
+
+    def action() -> None:
+        nonlocal called
+        called = True
+
+    with pytest.raises(DomainError):
+        provider.run_if_active(context, action)
+    assert called is False

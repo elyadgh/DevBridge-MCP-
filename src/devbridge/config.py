@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 _ALLOWED_LOG_LEVELS = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
 _ALLOWED_WORKSPACE_OPERATIONS = {"directory.list", "file.read", "file.create", "file.replace", "file.recover"}
 _DEFAULT_WORKSPACE_OPERATIONS = ("directory.list", "file.read")
+_PROCESS_TOOL_ID = re.compile(r"[a-z][a-z0-9_-]{0,31}\\Z")
+_MAX_PROCESS_TOOLS = 32
+_MAX_PROCESS_OUTPUT_BYTES = 1024 * 1024
 
 
 class ConfigurationError(ValueError):
@@ -25,10 +29,22 @@ class WorkspaceSetting:
 
 
 @dataclass(frozen=True, slots=True)
+class ProcessToolSetting:
+    """Operator-defined executable entry; it never comes from an MCP argument."""
+
+    name: str
+    executable: str
+    description: str
+    timeout_seconds: float = 30.0
+    max_output_bytes: int = 256 * 1024
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     app_name: str = "DevBridge MCP"
     log_level: str = "INFO"
     workspaces: tuple[WorkspaceSetting, ...] = ()
+    process_tools: tuple[ProcessToolSetting, ...] = ()
 
 
 def load_settings(config_path: str | Path | None = None) -> Settings:
@@ -54,9 +70,10 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
 
     app = data.get("app", {})
     workspaces = data.get("workspaces", {})
-    if not isinstance(app, dict) or not isinstance(workspaces, dict):
-        raise ConfigurationError("'app' and 'workspaces' must be TOML tables.")
-    unknown_sections = set(data) - {"app", "workspaces"}
+    process_tools = data.get("process_tools", {})
+    if not isinstance(app, dict) or not isinstance(workspaces, dict) or not isinstance(process_tools, dict):
+        raise ConfigurationError("'app', 'workspaces', and 'process_tools' must be TOML tables.")
+    unknown_sections = set(data) - {"app", "workspaces", "process_tools"}
     unknown_app_keys = set(app) - {"name", "log_level"}
     if unknown_sections or unknown_app_keys:
         raise ConfigurationError("Configuration contains unsupported keys.")
@@ -67,6 +84,56 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         raise ConfigurationError("'app.name' must be a non-empty string.")
     if not isinstance(log_level, str) or log_level.upper() not in _ALLOWED_LOG_LEVELS:
         raise ConfigurationError("'app.log_level' must be a valid logging level.")
+
+    configured_process_tools: list[ProcessToolSetting] = []
+    if len(process_tools) > _MAX_PROCESS_TOOLS:
+        raise ConfigurationError(f"At most {_MAX_PROCESS_TOOLS} process tools may be configured.")
+    for name, value in process_tools.items():
+        if not isinstance(name, str) or not _PROCESS_TOOL_ID.fullmatch(name) or not isinstance(value, dict):
+            raise ConfigurationError("Each process tool must use a valid lower-case ID and a TOML table.")
+        if set(value) - {"executable", "description", "timeout_seconds", "max_output_bytes"}:
+            raise ConfigurationError(f"Process tool '{name}' contains unsupported keys.")
+        executable = value.get("executable")
+        description = value.get("description", name)
+        timeout_seconds = value.get("timeout_seconds", 30.0)
+        max_output_bytes = value.get("max_output_bytes", 256 * 1024)
+        if not isinstance(executable, str) or not executable.strip():
+            raise ConfigurationError(f"Process tool '{name}' requires an absolute executable path.")
+        windows_path = PureWindowsPath(executable)
+        if (
+            not windows_path.is_absolute()
+            or not windows_path.drive
+            or executable.startswith("\\\\")
+            or "/" in executable
+            or any(":" in part for part in windows_path.parts[1:])
+            or any(part in {".", ".."} for part in windows_path.parts)
+        ):
+            raise ConfigurationError(
+                f"Process tool '{name}' executable must be an absolute local Windows path without traversal or ADS."
+            )
+        if not isinstance(description, str) or not description.strip() or len(description) > 256:
+            raise ConfigurationError(f"Process tool '{name}' description must be a non-empty string up to 256 characters.")
+        if (
+            not isinstance(timeout_seconds, (int, float))
+            or isinstance(timeout_seconds, bool)
+            or not 0.05 <= timeout_seconds <= 30
+        ):
+            raise ConfigurationError(f"Process tool '{name}' timeout_seconds must be between 0.05 and 30.")
+        if (
+            not isinstance(max_output_bytes, int)
+            or isinstance(max_output_bytes, bool)
+            or not 1 <= max_output_bytes <= _MAX_PROCESS_OUTPUT_BYTES
+        ):
+            raise ConfigurationError(f"Process tool '{name}' max_output_bytes must be between 1 and 1048576.")
+        configured_process_tools.append(
+            ProcessToolSetting(
+                name=name,
+                executable=executable.strip(),
+                description=description.strip(),
+                timeout_seconds=float(timeout_seconds),
+                max_output_bytes=max_output_bytes,
+            )
+        )
 
     configured_workspaces: list[WorkspaceSetting] = []
     for name, value in workspaces.items():
@@ -111,4 +178,5 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         app_name=app_name.strip(),
         log_level=log_level.upper(),
         workspaces=tuple(configured_workspaces),
+        process_tools=tuple(configured_process_tools),
     )

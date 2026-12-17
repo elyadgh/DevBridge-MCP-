@@ -2,7 +2,7 @@
 
 ## Status
 
-This milestone adds the configuration and internal application-service foundation for approved process execution. It does not register process tools with MCP or make process execution available to AI clients.
+This document describes the service foundation. PR #53 subsequently registered `prepare_process_run` and `commit_process_run` in the MCP server, but only when the workspace explicitly grants `process.execute` and an operator-defined process tool is configured. Windows end-to-end coverage uses a harmless Python invocation and a test double for the trusted approval transport. Manual validation on the target Windows desktop remains required.
 
 ## Operator-owned tool registry
 

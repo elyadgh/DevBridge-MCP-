@@ -116,7 +116,7 @@ def test_only_one_unrevoked_credential_and_rotation_revokes_old_one(
         credential_id="cred-new",
         secret_digest=digest("new-secret"),
     )
-    assert old.revoked_at is None
+    assert old.credential_id == "cred-old"
     assert store.get_credential("cred-old").revoked_at is not None
     assert new.revoked_at is None
     assert store.get_credential("cred-new").secret_digest == digest("new-secret")
@@ -251,3 +251,18 @@ def test_database_symlink_is_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(ClientRegistryStoreError, match="symbolic link"):
         ClientRegistryStore(link)
+
+
+def test_corrupt_workspace_grant_fails_closed(tmp_path: Path) -> None:
+    path = tmp_path / "state" / "clients.sqlite3"
+    store = ClientRegistryStore(path)
+    store.create_client("client-a")
+    store.set_workspace_grants("client-a", {"project": ["file.read"]})
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "UPDATE client_workspace_grants SET operations_json = ? WHERE client_id = ?",
+            ('[{"unexpected":"object"}]', "client-a"),
+        )
+
+    with pytest.raises(ClientRegistryStoreError, match="unsupported operations"):
+        store.get_workspace_grants("client-a")

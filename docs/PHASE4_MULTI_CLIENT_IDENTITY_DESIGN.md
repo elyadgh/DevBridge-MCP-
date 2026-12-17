@@ -131,7 +131,7 @@ Cloudflare Access may add an outer access-control layer, but DevBridge still aut
 - Credential digests do not reveal secret material in errors or logs.
 - Session IDs are server-generated, unguessable, bound to one client, and rejected with another client's credential.
 - Closing a session invalidates its pending and approved requests.
-- Revoking or rotating a credential invalidates all affected sessions and approvals.
+- Revoking or rotating a credential invalidates all affected sessions and approvals; cross-process session objects are inert and rejected on next use.
 - Client disablement and grant changes invalidate stale sessions/approvals as specified.
 - Approval replay across clients, sessions, workspaces, or server instances is denied.
 - Concurrent requests cannot race revocation and commit after revocation takes effect.
@@ -143,7 +143,7 @@ Cloudflare Access may add an outer access-control layer, but DevBridge still aut
 
 ## Commit/revocation serialization primitive
 
-The registry now exposes an opt-in transaction-scoped identity lease. It acquires SQLite `BEGIN IMMEDIATE`, rechecks the exact active client/credential pair, and runs a supplied bounded callback before releasing the transaction. All registry revocation, rotation, and disable operations use the same write-transaction boundary, so the callback and those state changes have a deterministic cross-process order. This primitive is not yet called by application commit services or a transport; it does not by itself invalidate pending approvals. Integration must keep the callback limited to the protected commit side effect, avoid registry writes from inside the callback, and fail closed on registry errors.
+The registry now exposes an opt-in transaction-scoped identity lease. It acquires SQLite `BEGIN IMMEDIATE`, rechecks the exact active client/credential pair, and runs a supplied bounded callback before releasing the transaction. All registry revocation, rotation, and disable operations use the same write-transaction boundary, so the callback and those state changes have a deterministic cross-process order. Approved create/replace commit services now execute approval consumption and their journalled filesystem side effect inside this lease. The local session provider serializes session closure against in-flight commits. Credential lifecycle administration invalidates pending and approved records transactionally in the approval store and evicts matching sessions in the current process. Other processes may retain inert session objects until their next request, but every request and commit revalidates against the authoritative registry. If approval-store cleanup fails after registry revocation, the credential remains unusable because the commit lease fails closed.
 
 ## Implementation sequence
 

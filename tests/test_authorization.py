@@ -111,6 +111,7 @@ def test_authenticated_client_uses_current_dynamic_workspace_grants() -> None:
     policy = WorkspacePolicy(
         _AuthenticatedIdentity(),
         (),
+        workspace_list_principals=("client-a",),
         dynamic_client_grants=lambda client_id: current if client_id == "client-a" else (),
     )
 
@@ -207,6 +208,7 @@ def test_authenticated_client_listing_requires_explicit_workspace_list_operation
     policy = WorkspacePolicy(
         _AuthenticatedIdentity(),
         (),
+        workspace_list_principals=("client-a",),
         dynamic_client_grants=lambda _client_id: (
             WorkspaceGrant(
                 "client-a",

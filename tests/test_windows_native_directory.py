@@ -119,15 +119,39 @@ def test_windows_listing_stays_anchored_after_parent_path_is_replaced(
             chain, max_entries=200
         )
         assert swapped is True
-        assert first.entries == [
-            {"name": "inside.txt", "type": "file", "size": 8}
-        ]
+        assert [
+            {key: value for key, value in entry.items() if key in {"name", "type", "size"}}
+            for entry in first.entries
+        ] == [{"name": "inside.txt", "type": "file", "size": 8}]
+        assert len(first.entries[0]["identity"]) == 49
+        assert first.entries[0]["link_count"] == 1
 
         # Repeat enumeration while the configured path resolves to the decoy.
         for _ in range(25):
             listing = windows_native_directory.list_directory_from_chain(
                 chain, max_entries=200
             )
-            assert listing.entries == [
-                {"name": "inside.txt", "type": "file", "size": 8}
-            ]
+            assert [
+                {key: value for key, value in entry.items() if key in {"name", "type", "size"}}
+                for entry in listing.entries
+            ] == [{"name": "inside.txt", "type": "file", "size": 8}]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native HANDLE identity test")
+def test_windows_directory_listing_identity_changes_when_file_is_replaced(tmp_path: Path) -> None:
+    target = tmp_path / "tracked.txt"
+    replacement = tmp_path / "replacement.txt"
+    target.write_text("first", encoding="utf-8")
+    replacement.write_text("second", encoding="utf-8")
+
+    with windows_native_directory.WindowsDirectoryChain.open_workspace_root(
+        tmp_path, list_access=True
+    ) as chain:
+        before = windows_native_directory.list_directory_from_chain(chain, max_entries=200)
+        before_entry = next(entry for entry in before.entries if entry["name"] == "tracked.txt")
+        os.replace(replacement, target)
+        after = windows_native_directory.list_directory_from_chain(chain, max_entries=200)
+        after_entry = next(entry for entry in after.entries if entry["name"] == "tracked.txt")
+
+    assert before_entry["identity"] != after_entry["identity"]
+    assert before_entry["link_count"] == after_entry["link_count"] == 1

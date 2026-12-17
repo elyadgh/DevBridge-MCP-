@@ -840,7 +840,9 @@ class ClientRegistryStore:
             raise ValueError("workspace and operation must be supplied together.")
         if workspace is not None:
             self._require_text(workspace, "workspace")
-            if not isinstance(operation, str) or operation not in {item.value for item in WorkspaceOperation}:
+            if not isinstance(operation, str) or operation not in {
+                item.value for item in WorkspaceOperation
+            }:
                 raise ValueError("operation must be a known workspace operation.")
         now = self._clock()
         try:

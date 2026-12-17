@@ -252,21 +252,30 @@ def test_private_snapshot_files_are_locked_during_dulwich_inspection(tmp_path, m
         assert list(state.path.iterdir()) == []
 
 
-def test_manual_windows_snapshot_validation_script_is_importable():
+
+def _load_manual_windows_snapshot_validation():
     from importlib.util import module_from_spec, spec_from_file_location
 
-    script_path = Path(__file__).parents[1] / "scripts" / "manual_windows_git_snapshot_validation.py"
+    script_path = (
+        Path(__file__).parents[1]
+        / "scripts"
+        / "manual_windows_git_snapshot_validation.py"
+    )
     spec = spec_from_file_location("manual_windows_git_snapshot_validation", script_path)
     assert spec is not None and spec.loader is not None
     module = module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+def test_manual_windows_snapshot_validation_script_is_importable():
+    module = _load_manual_windows_snapshot_validation()
     assert callable(module.validate)
 
 
 def test_manual_windows_snapshot_validation_fails_closed_off_windows():
     if sys.platform == "win32":
         pytest.skip("This test validates the non-Windows guard.")
-    from scripts import manual_windows_git_snapshot_validation
-
+    module = _load_manual_windows_snapshot_validation()
     with pytest.raises(RuntimeError, match="must run on Windows"):
-        manual_windows_git_snapshot_validation._require_local_ntfs(Path.cwd())
+        module._require_local_ntfs(Path.cwd())

@@ -362,3 +362,16 @@ def test_invalid_client_approval_invalidation_reason_is_rejected(tmp_path: Path)
     store = ApprovalStore(tmp_path / "approvals.sqlite3")
     with pytest.raises(ValueError, match="Invalid client-approval invalidation reason"):
         store.invalidate_client_approvals("client-a", reason="arbitrary")
+
+
+def test_invalidated_pending_request_cannot_receive_late_ui_approval(tmp_path: Path) -> None:
+    store = ApprovalStore(tmp_path / "approvals.sqlite3")
+    request = create_pending(store)
+
+    assert store.invalidate_client_approvals(
+        "client-a",
+        reason="credential_revoked",
+    ) == 1
+    with pytest.raises(ApprovalConflict, match="Only a pending approval"):
+        store.decide(request.request_id, approved=True)
+    assert store.get_request(request.request_id).state is ApprovalState.INVALIDATED

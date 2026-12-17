@@ -277,7 +277,7 @@ def test_service_close_invalidates_uncommitted_approved_process_requests(tmp_pat
         service.commit_approved(request_context=identity.context, request_id=approval.request_id)
 
 
-@pytest.mark.parametrize("arguments", [("bad\\x00arg",), tuple(str(i) for i in range(65)), ("x" * 16385,)])
+@pytest.mark.parametrize("arguments", [("bad\x00arg",), tuple(str(i) for i in range(65)), ("x" * 16385,)])
 def test_invalid_process_arguments_are_rejected_before_preflight(tmp_path, monkeypatch, arguments):
     preflight_calls = []
     identity, _root, _store, _tools, presentations, calls, service = build_service(

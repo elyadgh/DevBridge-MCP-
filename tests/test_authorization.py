@@ -187,7 +187,7 @@ def test_dynamic_grant_change_updates_policy_version_even_when_access_remains_al
     )
 
     policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
-    original_version = policy.policy_version
+    original_version = policy.policy_version_for(context)
 
     current[:] = [
         WorkspaceGrant(
@@ -198,7 +198,7 @@ def test_dynamic_grant_change_updates_policy_version_even_when_access_remains_al
     ]
     policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
 
-    assert policy.policy_version != original_version
+    assert policy.policy_version_for(context) != original_version
 
 
 def test_authenticated_client_listing_requires_explicit_workspace_list_operation() -> None:
@@ -304,17 +304,17 @@ def test_dynamic_provider_failure_and_recovery_never_resurrect_old_policy_versio
     )
 
     policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
-    original_version = policy.policy_version
+    original_version = policy.policy_version_for(context)
 
     available = False
     with pytest.raises(DomainError):
         policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
-    unavailable_version = policy.policy_version
+    unavailable_version = policy.policy_version_for(context)
     assert unavailable_version != original_version
 
     available = True
     policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
-    recovered_version = policy.policy_version
+    recovered_version = policy.policy_version_for(context)
     assert recovered_version != original_version
     assert recovered_version != unavailable_version
 
@@ -337,7 +337,7 @@ def test_dynamic_grant_aba_transition_changes_policy_version() -> None:
     )
 
     policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
-    original_version = policy.policy_version
+    original_version = policy.policy_version_for(context)
 
     grants[:] = [
         WorkspaceGrant(
@@ -348,7 +348,7 @@ def test_dynamic_grant_aba_transition_changes_policy_version() -> None:
     ]
     with pytest.raises(DomainError):
         policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
-    changed_version = policy.policy_version
+    changed_version = policy.policy_version_for(context)
     assert changed_version != original_version
 
     grants[:] = [
@@ -359,6 +359,100 @@ def test_dynamic_grant_aba_transition_changes_policy_version() -> None:
         )
     ]
     policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
-    restored_version = policy.policy_version
+    restored_version = policy.policy_version_for(context)
     assert restored_version != original_version
     assert restored_version != changed_version
+
+
+
+def test_one_clients_first_dynamic_lookup_does_not_change_another_clients_version() -> None:
+    from dataclasses import replace
+    from devbridge.authorization import WorkspaceGrant
+
+    context_a = _authenticated_context()
+    context_b = replace(
+        context_a,
+        principal_id="client-b",
+        session_id="session-b",
+        credential_id="credential-b",
+    )
+    grants = {
+        "client-a": (
+            WorkspaceGrant(
+                "client-a",
+                "project-a",
+                frozenset({WorkspaceOperation.FILE_READ}),
+            ),
+        ),
+        "client-b": (
+            WorkspaceGrant(
+                "client-b",
+                "project-b",
+                frozenset({WorkspaceOperation.FILE_READ}),
+            ),
+        ),
+    }
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (),
+        dynamic_client_grants=lambda client_id: grants[client_id],
+    )
+
+    policy.authorize(context_a, "project-a", WorkspaceOperation.FILE_READ)
+    a_version = policy.policy_version_for(context_a)
+
+    policy.authorize(context_b, "project-b", WorkspaceOperation.FILE_READ)
+
+    assert policy.policy_version_for(context_a) == a_version
+
+
+def test_stale_concurrent_dynamic_lookup_cannot_overwrite_newer_revocation() -> None:
+    from threading import Event, Thread
+    from devbridge.authorization import WorkspaceGrant
+
+    context = _authenticated_context()
+    first_lookup_started = Event()
+    release_first_lookup = Event()
+    call_count = 0
+    grant = WorkspaceGrant(
+        "client-a",
+        "project-a",
+        frozenset({WorkspaceOperation.FILE_READ}),
+    )
+
+    def provider(_client_id):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            first_lookup_started.set()
+            assert release_first_lookup.wait(timeout=5)
+            return (grant,)
+        return ()
+
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (),
+        dynamic_client_grants=provider,
+    )
+    first_result = []
+
+    def older_request():
+        try:
+            policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+            first_result.append("allowed")
+        except DomainError:
+            first_result.append("denied")
+
+    thread = Thread(target=older_request)
+    thread.start()
+    assert first_lookup_started.wait(timeout=5)
+
+    with pytest.raises(DomainError):
+        policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+    revoked_version = policy.policy_version_for(context)
+
+    release_first_lookup.set()
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert first_result == ["denied"]
+    assert policy.policy_version_for(context) == revoked_version

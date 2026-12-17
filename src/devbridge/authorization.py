@@ -43,6 +43,33 @@ class WorkspaceGrant:
     operations: frozenset[WorkspaceOperation]
 
 
+def _normalize_grant(
+    grant: WorkspaceGrant,
+    *,
+    expected_principal_id: str | None = None,
+) -> WorkspaceGrant:
+    """Validate and freeze one grant record using shared rules."""
+    if not isinstance(grant, WorkspaceGrant):
+        raise TypeError("grants must contain WorkspaceGrant values.")
+    if (
+        not isinstance(grant.principal_id, str)
+        or not grant.principal_id.strip()
+        or expected_principal_id is not None
+        and grant.principal_id != expected_principal_id
+        or not isinstance(grant.workspace, str)
+        or not grant.workspace.strip()
+        or not isinstance(grant.operations, (set, frozenset))
+        or not grant.operations
+        or any(not isinstance(operation, WorkspaceOperation) for operation in grant.operations)
+    ):
+        raise ValueError("Workspace grant is invalid.")
+    return WorkspaceGrant(
+        grant.principal_id,
+        grant.workspace,
+        frozenset(grant.operations),
+    )
+
+
 class WorkspacePolicy:
     """Evaluate server-owned grants; absence of a grant always means deny."""
 
@@ -57,22 +84,11 @@ class WorkspacePolicy:
         self._identity_provider = identity_provider
         normalized: dict[tuple[str, str], frozenset[WorkspaceOperation]] = {}
         for grant in grants:
-            if not isinstance(grant, WorkspaceGrant):
-                raise TypeError("grants must contain WorkspaceGrant values.")
-            if (
-                not isinstance(grant.principal_id, str)
-                or not grant.principal_id.strip()
-                or not isinstance(grant.workspace, str)
-                or not grant.workspace.strip()
-                or not isinstance(grant.operations, (set, frozenset))
-                or not grant.operations
-                or any(not isinstance(op, WorkspaceOperation) for op in grant.operations)
-            ):
-                raise ValueError("Workspace grant is invalid.")
-            key = (grant.principal_id, grant.workspace)
+            validated = _normalize_grant(grant)
+            key = (validated.principal_id, validated.workspace)
             if key in normalized:
                 raise ValueError("Duplicate principal/workspace grants are not allowed.")
-            normalized[key] = frozenset(grant.operations)
+            normalized[key] = validated.operations
 
         listing = frozenset(workspace_list_principals)
         if any(not isinstance(item, str) or not item.strip() for item in listing):
@@ -183,18 +199,8 @@ class WorkspacePolicy:
             grants = tuple(supplied)
             normalized: list[WorkspaceGrant] = []
             for grant in grants:
-                if (
-                    not isinstance(grant, WorkspaceGrant)
-                    or grant.principal_id != client_id
-                    or not isinstance(grant.workspace, str)
-                    or not grant.workspace.strip()
-                    or not isinstance(grant.operations, (set, frozenset))
-                    or not grant.operations
-                    or any(not isinstance(operation, WorkspaceOperation) for operation in grant.operations)
-                ):
-                    raise ValueError("Dynamic client grant record is malformed.")
                 normalized.append(
-                    WorkspaceGrant(client_id, grant.workspace, frozenset(grant.operations))
+                    _normalize_grant(grant, expected_principal_id=client_id)
                 )
         except Exception:
             logger.exception("Dynamic workspace grant lookup or validation failed for client %s.", client_id)

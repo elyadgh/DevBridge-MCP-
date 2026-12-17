@@ -190,3 +190,63 @@ def test_windows_snapshot_fails_closed_on_non_windows_hosts(tmp_path):
         pytest.skip("This test validates the non-Windows fail-closed branch.")
     with pytest.raises(OSError, match="Windows NTFS"):
         inspect_git_metadata_via_windows_snapshot(tmp_path, None)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native HANDLE snapshot test.")
+@pytest.mark.parametrize("marker", ["commondir", "shallow", "info/grafts"])
+def test_snapshot_rejects_unsupported_git_markers_and_cleans_up(tmp_path, marker):
+    workspace = make_repository(tmp_path / "workspace")
+    marker_path = workspace / ".git" / marker
+    marker_path.parent.mkdir(parents=True, exist_ok=True)
+    marker_path.write_text("unsupported\n", encoding="utf-8")
+
+    with open_private_state(tmp_path) as state:
+        with pytest.raises(WindowsGitSnapshotError):
+            inspect_git_metadata_via_windows_snapshot(workspace, state)
+        assert list(state.path.iterdir()) == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native HANDLE snapshot test.")
+def test_snapshot_total_size_limit_fails_closed_and_cleans_up(tmp_path, monkeypatch):
+    workspace = make_repository(tmp_path / "workspace")
+    monkeypatch.setattr(snapshot_module, "MAX_GIT_SNAPSHOT_TOTAL_BYTES", 1)
+
+    with open_private_state(tmp_path) as state:
+        with pytest.raises(WindowsGitSnapshotError, match="total snapshot size"):
+            inspect_git_metadata_via_windows_snapshot(workspace, state)
+        assert list(state.path.iterdir()) == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native HANDLE snapshot test.")
+def test_snapshot_rejects_hard_linked_ref_files(tmp_path):
+    workspace = make_repository(tmp_path / "workspace")
+    source = workspace / ".git" / "refs" / "heads" / "main"
+    alias = workspace / ".git" / "refs" / "heads" / "main-alias"
+    try:
+        os.link(source, alias)
+    except OSError:
+        pytest.skip("Hard-link creation is unavailable in this CI environment.")
+
+    with open_private_state(tmp_path) as state:
+        with pytest.raises(WindowsGitSnapshotError, match="Hard-linked"):
+            inspect_git_metadata_via_windows_snapshot(workspace, state)
+        assert list(state.path.iterdir()) == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native HANDLE snapshot test.")
+def test_private_snapshot_files_are_locked_during_dulwich_inspection(tmp_path, monkeypatch):
+    workspace = make_repository(tmp_path / "workspace")
+    original = snapshot_module.inspect_git_metadata_spike
+
+    def try_mutation(snapshot_root, *, max_commits=20):
+        head = snapshot_root / ".git" / "HEAD"
+        with pytest.raises(OSError):
+            head.write_text("ref: refs/heads/another-branch-with-longer-name\n", encoding="ascii")
+        return original(snapshot_root, max_commits=max_commits)
+
+    monkeypatch.setattr(snapshot_module, "inspect_git_metadata_spike", try_mutation)
+
+    with open_private_state(tmp_path) as state:
+        metadata = inspect_git_metadata_via_windows_snapshot(workspace, state)
+        assert metadata.local_branches == ("main",)
+        assert list(state.path.iterdir()) == []

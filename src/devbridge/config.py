@@ -117,7 +117,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
             not isinstance(executable, str)
             or not executable.strip()
             or len(executable) > 2048
-            or any(unicodedata.category(char) in {"Cc", "Cf"} for char in executable)
+            or any(unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"} for char in executable)
         ):
             raise ConfigurationError(f"Process tool '{name}' requires a valid absolute executable path.")
         windows_path = PureWindowsPath(executable)
@@ -144,7 +144,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
             not isinstance(description, str)
             or not description.strip()
             or len(description) > 256
-            or any(unicodedata.category(char) in {"Cc", "Cf"} for char in description)
+            or any(unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"} for char in description)
         ):
             raise ConfigurationError(f"Process tool '{name}' description must be a non-empty string up to 256 characters.")
         if (

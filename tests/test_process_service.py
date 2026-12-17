@@ -399,3 +399,44 @@ def test_service_enforces_one_active_process_and_keeps_second_approval_usable(tm
     assert second_result.exit_code == 0
     assert store.get_request(first.request_id).state is ApprovalState.CONSUMED
     assert store.get_request(second.request_id).state is ApprovalState.CONSUMED
+
+
+def test_changed_workspace_policy_version_invalidates_approval(tmp_path, monkeypatch):
+    identity, _root, store, _tools, _presentations, calls, service = build_service(tmp_path, monkeypatch)
+    approval = prepare(service, identity)
+    service._policy = WorkspacePolicy(
+        identity,
+        (
+            WorkspaceGrant(
+                principal_id=identity.context.principal_id,
+                workspace="project",
+                operations=frozenset(
+                    {
+                        WorkspaceOperation.DIRECTORY_LIST,
+                        WorkspaceOperation.FILE_READ,
+                        WorkspaceOperation.FILE_CREATE,
+                        WorkspaceOperation.PROCESS_EXECUTE,
+                    }
+                ),
+            ),
+        ),
+        workspace_list_principals=(identity.context.principal_id,),
+    )
+
+    with pytest.raises(DomainError):
+        service.commit_approved(request_context=identity.context, request_id=approval.request_id)
+    assert calls == []
+    assert store.get_request(approval.request_id).state is ApprovalState.INVALIDATED
+
+
+def test_changed_workspace_root_invalidates_approval(tmp_path, monkeypatch):
+    identity, _root, store, _tools, _presentations, calls, service = build_service(tmp_path, monkeypatch)
+    approval = prepare(service, identity)
+    alternate_root = tmp_path / "alternate-workspace"
+    alternate_root.mkdir()
+    service._registry = WorkspaceRegistry((Workspace("project", alternate_root),))
+
+    with pytest.raises(DomainError):
+        service.commit_approved(request_context=identity.context, request_id=approval.request_id)
+    assert calls == []
+    assert store.get_request(approval.request_id).state is ApprovalState.INVALIDATED

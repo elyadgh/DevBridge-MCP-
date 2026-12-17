@@ -15,6 +15,7 @@ from devbridge.git_inspection_spike import (
 
 
 def make_repository(path: Path) -> Path:
+    path.mkdir(parents=True, exist_ok=True)
     repo = Repo.init(str(path), default_branch=b"main")
     repo.close()
     (path / "README.md").write_text("first\n", encoding="utf-8")

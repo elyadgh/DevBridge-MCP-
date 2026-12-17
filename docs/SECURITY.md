@@ -152,11 +152,12 @@ Approval and transaction state is stored in SQLite using transactions. Windows m
 
 ### Identity and permissions
 - [ ] Unauthenticated remote requests are rejected — remote transport is not implemented.
-- [ ] Revoked clients cannot access tools — multi-client credentials/revocation are not implemented.
+- [ ] Revoked remote credentials cannot access MCP tools — transport authentication and session revocation are not implemented. The local-only CLI can revoke stored credentials, but the server does not yet accept them.
 - [ ] Client A cannot access Client B's session — multi-client sessions are not implemented.
 - [x] Unauthorized workspace access is denied by workspace grants.
 - [x] Tool arguments cannot select or impersonate a different server-owned identity.
-- [ ] Independent per-client credentials and revocation are tested.
+- [x] Local credential generation, digest-only persistence, rotation, revocation, and client disablement are covered by unit tests.
+- [ ] Independent per-client authentication and transport-level revocation are tested.
 
 ### Filesystem
 - [x] Parent traversal, absolute request paths, and ambiguous separators are rejected.

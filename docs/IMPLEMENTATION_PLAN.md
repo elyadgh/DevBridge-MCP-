@@ -98,11 +98,11 @@ The repository currently provides:
 - [x] Combine pinned executable verification, pinned workspace cwd, suspended process creation, restricted stdio inheritance, bounded concurrent output capture, timeout, and Job Object descendant cleanup in one isolated Windows spike. PR #51 and post-merge main CI: Windows 538 passed, 4 skipped; Ubuntu 377 passed, 165 skipped. Commit `37988735d6487af1510babb35a86d7a34e168150`.
 - [x] Add the operator-owned process tool registry, approval-bound internal application service, exact executable/cwd revalidation, and redacted process outcome audit. PR #52 CI: Windows 591 passed, 4 skipped; Ubuntu 426 passed, 169 skipped. This milestone does not register MCP tools; server integration and Windows MCP end-to-end tests remain next.
 - [ ] Integrate prepare/commit process tools into server composition and add Windows MCP end-to-end tests before enabling the opt-in workspace grant.
-- [ ] Require trusted approval for every command in the initial release.
-- [ ] Accept executable plus argument array; never interpolate model-controlled values into a shell command and never use `shell=True`.
-- [ ] Restrict working directory to an explicitly authorized workspace.
-- [ ] Filter environment variables; do not inherit secrets by default.
-- [ ] Enforce timeout, output-size, process-tree termination, and concurrency limits.
+- [x] Implement the internal trusted-approval workflow for every process request; MCP exposure remains disabled pending server integration.
+- [x] Bind a configured executable plus an exact argument array; do not interpolate model-controlled values into a shell command and never use `shell=True`.
+- [x] Bind and revalidate the working directory inside an explicitly authorized workspace.
+- [x] Use the existing minimal child environment; do not inherit the full server environment.
+- [x] Enforce timeout, combined output-size, Job Object process-tree termination, and one-active-process-per-service limits.
 - [ ] Audit executable, arguments, working directory, approval, and outcome with secret redaction.
 - [ ] Add read-only Git status, diff, branch, and commit inspection.
 - [ ] Add separately approved Git mutations only if a concrete use case requires them.

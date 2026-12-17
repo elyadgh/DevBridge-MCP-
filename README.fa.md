@@ -86,9 +86,9 @@ devbridge
 
 ```powershell
 devbridge-admin client create --label "Build agent"
-devbridge-admin client rotate client_<id>
-devbridge-admin client revoke cred_<id>
-devbridge-admin client disable client_<id>
+devbridge-admin client rotate CLIENT_ID
+devbridge-admin client revoke CREDENTIAL_ID
+devbridge-admin client disable CLIENT_ID
 ```
 
 - Credential شامل Secret تصادفی ۲۵۶ بیتی است و در حالت پیش‌فرض پس از ۹۰ روز منقضی می‌شود؛ با `--expires-in-days` می‌توان بازهٔ ۱ تا ۳۶۵۰ روز تعیین کرد.

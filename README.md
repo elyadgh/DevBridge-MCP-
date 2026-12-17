@@ -147,6 +147,8 @@ The script uses a temporary SQLite database and exercises Approve, Reject, and w
 - [آزمایش Pin پوشهٔ کاری Workspace در Windows](docs/PHASE3_WINDOWS_PROCESS_CWD_PIN_SPIKE.fa.md)
 - [Combined Windows process launch spike](docs/PHASE3_WINDOWS_PROCESS_COMBINED_LAUNCH.md)
 - [آزمایش ترکیبی اجرای فرایند در Windows](docs/PHASE3_WINDOWS_PROCESS_COMBINED_LAUNCH.fa.md)
+- [Approval-bound process service foundation](docs/PHASE3_PROCESS_APPROVAL_SERVICE.md)
+- [زیرساخت سرویس اجرای فرایند با تأیید انسانی](docs/PHASE3_PROCESS_APPROVAL_SERVICE.fa.md)
 - [Windows create recovery process-interruption tests](docs/PHASE2C_WINDOWS_CREATE_RECOVERY_CRASH_TESTS.md)
 - [دفتر ثبت تراکنش و طبقه‌بندی بازیابی](docs/PHASE2C_CREATE_TRANSACTION_JOURNAL.fa.md)
 - [Replace design and journal](docs/PHASE2C_REPLACE_DESIGN.md)

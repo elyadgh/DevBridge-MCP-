@@ -22,6 +22,7 @@ class WorkspaceOperation(StrEnum):
     FILE_RECOVER = "file.recover"
     FILE_MOVE = "file.move"
     FILE_DELETE = "file.delete"
+    PROCESS_EXECUTE = "process.execute"
 
 
 @dataclass(frozen=True, slots=True)

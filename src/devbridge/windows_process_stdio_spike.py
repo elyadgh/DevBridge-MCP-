@@ -273,6 +273,9 @@ def run_bounded_output_process_spike(
     workspace_root: str | os.PathLike[str] | None = None,
     working_directory_relative_path: str = "",
     expected_working_directory_identity: tuple[str, ...] | None = None,
+    expected_working_directory_absolute_path: str | None = None,
+    expected_executable_identity: str | None = None,
+    expected_executable_sha256: str | None = None,
 ) -> BoundedProcessIOResult:
     """Launch a pinned executable suspended with restricted stdio handles and bounded output."""
     import subprocess
@@ -298,9 +301,35 @@ def run_bounded_output_process_spike(
         or not 1 <= max_output_bytes <= MAX_CAPTURE_BYTES
     ):
         raise ValueError("max_output_bytes must be between 1 byte and 1 MiB.")
+    if (expected_executable_identity is None) != (expected_executable_sha256 is None):
+        raise ValueError("Expected executable identity and SHA-256 must be supplied together.")
+    if expected_executable_identity is not None:
+        try:
+            volume_hex, file_id_hex = expected_executable_identity.split(":", 1)
+            if len(volume_hex) != 16 or len(file_id_hex) != 32:
+                raise ValueError
+            int(volume_hex, 16)
+            int(file_id_hex, 16)
+        except (ValueError, TypeError) as exc:
+            raise ValueError("expected_executable_identity is invalid.") from exc
+        if (
+            not isinstance(expected_executable_sha256, str)
+            or len(expected_executable_sha256) != 64
+            or any(char not in "0123456789abcdef" for char in expected_executable_sha256)
+        ):
+            raise ValueError("expected_executable_sha256 must be a lowercase SHA-256 hex digest.")
 
+    if expected_working_directory_absolute_path is not None and (
+        not isinstance(expected_working_directory_absolute_path, str)
+        or not expected_working_directory_absolute_path
+    ):
+        raise ValueError("expected_working_directory_absolute_path must be a non-empty string.")
     if workspace_root is None:
-        if working_directory_relative_path or expected_working_directory_identity is not None:
+        if (
+            working_directory_relative_path
+            or expected_working_directory_identity is not None
+            or expected_working_directory_absolute_path is not None
+        ):
             raise ValueError("A workspace root is required when a working-directory identity is supplied.")
         working_directory_pin = None
     else:
@@ -316,13 +345,32 @@ def run_bounded_output_process_spike(
         )
         try:
             working_directory_pin.assert_identity(expected_working_directory_identity)
+            if (
+                expected_working_directory_absolute_path is not None
+                and working_directory_pin.absolute_path != expected_working_directory_absolute_path
+            ):
+                raise WindowsProcessSpikeError(
+                    "Working-directory absolute path changed after the approved prepare step."
+                )
         except BaseException:
             working_directory_pin.close()
             raise
 
     try:
         pinned = _PinnedExecutable.open(executable_path)
+        if (
+            expected_executable_identity is not None
+            and (
+                pinned.identity != expected_executable_identity
+                or pinned.sha256 != expected_executable_sha256
+            )
+        ):
+            raise WindowsProcessSpikeError(
+                "Executable identity or SHA-256 changed after the approved prepare step."
+            )
     except BaseException:
+        if "pinned" in locals():
+            pinned.close()
         if working_directory_pin is not None:
             working_directory_pin.close()
         raise

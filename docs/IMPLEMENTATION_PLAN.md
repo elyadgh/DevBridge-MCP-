@@ -91,17 +91,18 @@ The repository currently provides:
 
 ## Phase 3 — Controlled process execution and Git inspection
 
-- [x] Define the Windows-first process-execution threat model, approval contract, suspended-launch protocol, Job Object lifecycle, and test gates (design only; no process tool is registered). See [English design](PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.md) and [Persian design](PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.fa.md), plus the [bounded stdio spike](PHASE3_WINDOWS_PROCESS_STDIO_SPIKE.md) and [combined launch spike](PHASE3_WINDOWS_PROCESS_COMBINED_LAUNCH.md).
+- [x] Define the Windows-first process-execution threat model, approval contract, suspended-launch protocol, Job Object lifecycle, and test gates (design only; no process tool is registered). See [English design](PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.md) and [Persian design](PHASE3_CONTROLLED_PROCESS_EXECUTION_DESIGN.fa.md), plus the [bounded stdio spike](PHASE3_WINDOWS_PROCESS_STDIO_SPIKE.md) and [combined launch spike](PHASE3_WINDOWS_PROCESS_COMBINED_LAUNCH.md), plus the [approval-bound process service foundation](PHASE3_PROCESS_APPROVAL_SERVICE.md).
 - [x] Add an isolated Windows spike for pinned executable HANDLE/hash, suspended process creation, image identity verification, Job Object assignment, timeout, and descendant cleanup. PR #48 CI: Windows 504 passed, 4 skipped; Ubuntu passed. The spike is not wired to MCP.
 - [x] Add a separate bounded stdio spike using STARTUPINFOEX and a restricted inherited-handle list, concurrent stdout/stderr readers, a combined output cap, EOF on stdin, timeout termination, and Job Object descendant cleanup. PR #49 CI: Windows 513 passed, 4 skipped; Ubuntu passed. This is still not wired to MCP.
 - [x] Add a workspace-relative Windows working-directory pin that holds the full directory HANDLE chain with delete sharing denied and exposes the volume/file-ID chain for prepare/commit comparison. PR #50 CI: Windows 524 passed, 4 skipped; Ubuntu passed.
-- [x] Combine pinned executable verification, pinned workspace cwd, suspended process creation, restricted stdio inheritance, bounded concurrent output capture, timeout, and Job Object descendant cleanup in one isolated Windows spike. Add tests for actual child cwd, changed cwd identity, traversal rejection, and pin retention during child execution. CI is pending for this combined milestone.
-- [ ] Implement the trusted approval-bound process manager, tool registry, audit/concurrency policy, and production Windows adapter. The combined spike is not registered with MCP.
-- [ ] Require trusted approval for every command in the initial release.
-- [ ] Accept executable plus argument array; never interpolate model-controlled values into a shell command and never use `shell=True`.
-- [ ] Restrict working directory to an explicitly authorized workspace.
-- [ ] Filter environment variables; do not inherit secrets by default.
-- [ ] Enforce timeout, output-size, process-tree termination, and concurrency limits.
+- [x] Combine pinned executable verification, pinned workspace cwd, suspended process creation, restricted stdio inheritance, bounded concurrent output capture, timeout, and Job Object descendant cleanup in one isolated Windows spike. PR #51 and post-merge main CI: Windows 538 passed, 4 skipped; Ubuntu 377 passed, 165 skipped. Commit `37988735d6487af1510babb35a86d7a34e168150`.
+- [x] Add the operator-owned process tool registry, approval-bound internal application service, exact executable/cwd revalidation, and redacted process outcome audit. PR #52 CI: Windows 591 passed, 4 skipped; Ubuntu 426 passed, 169 skipped. This milestone does not register MCP tools; server integration and Windows MCP end-to-end tests remain next.
+- [ ] Integrate prepare/commit process tools into server composition and add Windows MCP end-to-end tests before enabling the opt-in workspace grant.
+- [x] Implement the internal trusted-approval workflow for every process request; MCP exposure remains disabled pending server integration.
+- [x] Bind a configured executable plus an exact argument array; do not interpolate model-controlled values into a shell command and never use `shell=True`.
+- [x] Bind and revalidate the working directory inside an explicitly authorized workspace.
+- [x] Use the existing minimal child environment; do not inherit the full server environment.
+- [x] Enforce timeout, combined output-size, Job Object process-tree termination, and one-active-process-per-service limits.
 - [ ] Audit executable, arguments, working directory, approval, and outcome with secret redaction.
 - [ ] Add read-only Git status, diff, branch, and commit inspection.
 - [ ] Add separately approved Git mutations only if a concrete use case requires them.

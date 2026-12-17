@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import json
 from pathlib import Path
 import sqlite3
 
@@ -226,4 +227,91 @@ def test_rejects_non_json_and_oversized_arguments(tmp_path: Path) -> None:
             operation="write_file",
             arguments={"content": "x" * (64 * 1024)},
             resource_fingerprint="sha256:before",
+        )
+
+
+def test_process_outcome_audit_is_redacted_and_requires_consumed_process_approval(tmp_path: Path) -> None:
+    store = ApprovalStore(tmp_path / "approvals.sqlite3")
+    arguments = {
+        "tool_id": "pytest",
+        "arguments": ["-m", "tests", "--password=never-store-this"],
+    }
+    record = store.create_request(
+        client_id="client-a",
+        session_id="session-a",
+        workspace="project",
+        operation="process.execute",
+        arguments=arguments,
+        resource_fingerprint="sha256:process-binding",
+    )
+    with pytest.raises(ApprovalConflict):
+        store.record_process_outcome(
+            record.request_id,
+            event="process_completed",
+            tool_id="pytest",
+            executable_sha256="a" * 64,
+            arguments_sha256="b" * 64,
+            process_id=1234,
+            exit_code=0,
+            timed_out=False,
+            output_limit_exceeded=False,
+            duration_ms=250,
+        )
+
+    approve(store, record.request_id)
+    consumed = store.consume(
+        record.request_id,
+        client_id="client-a",
+        session_id="session-a",
+        workspace="project",
+        operation="process.execute",
+        arguments=arguments,
+        resource_fingerprint="sha256:process-binding",
+    )
+    assert consumed.state is ApprovalState.CONSUMED
+
+    store.record_process_outcome(
+        record.request_id,
+        event="process_completed",
+        tool_id="pytest",
+        executable_sha256="a" * 64,
+        arguments_sha256="b" * 64,
+        process_id=1234,
+        exit_code=0,
+        timed_out=False,
+        output_limit_exceeded=False,
+        duration_ms=250,
+    )
+    events = store.audit_events(record.request_id)
+    outcome = next(item for item in events if item["event"] == "process_completed")
+    detail = json.loads(outcome["detail"])
+    assert detail == {
+        "tool_id": "pytest",
+        "executable_sha256": "a" * 64,
+        "arguments_sha256": "b" * 64,
+        "process_id": 1234,
+        "exit_code": 0,
+        "timed_out": False,
+        "output_limit_exceeded": False,
+        "duration_ms": 250,
+        "failure_type": None,
+    }
+    assert "never-store-this" not in outcome["detail"]
+    assert store.get_request(record.request_id).state is ApprovalState.CONSUMED
+
+
+def test_process_outcome_audit_rejects_invalid_digest_and_event(tmp_path: Path) -> None:
+    store = ApprovalStore(tmp_path / "approvals.sqlite3")
+    with pytest.raises(ValueError, match="Invalid process outcome event"):
+        store.record_process_outcome(
+            "missing",
+            event="other",
+            tool_id="pytest",
+            executable_sha256="a" * 64,
+            arguments_sha256="b" * 64,
+            process_id=1,
+            exit_code=0,
+            timed_out=False,
+            output_limit_exceeded=False,
+            duration_ms=1,
         )

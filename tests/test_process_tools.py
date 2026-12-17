@@ -1,0 +1,61 @@
+from __future__ import annotations
+
+import pytest
+
+from devbridge.config import ProcessToolSetting
+from devbridge.errors import DomainError
+from devbridge.process_tools import ProcessToolRegistry
+
+
+def test_registry_returns_only_operator_defined_tools():
+    tool = ProcessToolSetting(
+        "pytest",
+        "C:\\Python312\\python.exe",
+        "Run approved test invocations",
+        20.0,
+        131072,
+    )
+    registry = ProcessToolRegistry((tool,))
+
+    assert registry.get("pytest") is tool
+    assert registry.list_tools() == (tool,)
+    with pytest.raises(DomainError):
+        registry.get("powershell")
+
+
+def test_registry_version_changes_when_any_execution_setting_changes():
+    original = ProcessToolSetting(
+        "pytest",
+        "C:\\Python312\\python.exe",
+        "Run tests",
+        20.0,
+        131072,
+    )
+    changed_timeout = ProcessToolSetting(
+        "pytest",
+        "C:\\Python312\\python.exe",
+        "Run tests",
+        10.0,
+        131072,
+    )
+    changed_executable = ProcessToolSetting(
+        "pytest",
+        "C:\\Python312\\pythonw.exe",
+        "Run tests",
+        20.0,
+        131072,
+    )
+
+    assert ProcessToolRegistry((original,)).version != ProcessToolRegistry((changed_timeout,)).version
+    assert ProcessToolRegistry((original,)).version != ProcessToolRegistry((changed_executable,)).version
+
+
+def test_registry_rejects_duplicate_ids():
+    tool = ProcessToolSetting("pytest", "C:\\Python312\\python.exe", "Run tests")
+    with pytest.raises(ValueError, match="unique"):
+        ProcessToolRegistry((tool, tool))
+
+
+def test_registry_rejects_non_tuple_input():
+    with pytest.raises(TypeError, match="tuple"):
+        ProcessToolRegistry([])

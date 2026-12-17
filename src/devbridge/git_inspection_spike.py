@@ -48,7 +48,7 @@ def _require_real_directory(path: Path, label: str) -> None:
 
 
 def _reject_external_metadata_references(git_dir: Path) -> None:
-    for relative in ("commondir", "objects/info/alternates"):
+    for relative in ("commondir", "objects/info/alternates", "info/grafts", "shallow"):
         candidate = git_dir / relative
         try:
             candidate.lstat()
@@ -88,11 +88,21 @@ def inspect_git_metadata_spike(
     _require_real_directory(git_dir / "refs", "Git refs directory")
 
     # Imported lazily so the core application does not require Dulwich at runtime.
+    from dulwich.config import ConfigDict
     from dulwich.repo import Repo
+
+    class _ConfiglessRepo(Repo):
+        """Open Git objects with an empty config; never read local/global config."""
+
+        def get_config(self):
+            return ConfigDict()
+
+        def get_config_stack(self):
+            return self.get_config()
 
     repo = None
     try:
-        repo = Repo(str(root))
+        repo = _ConfiglessRepo(str(root))
         head = repo.head()
         if not isinstance(head, bytes) or len(head) not in {40, 64}:
             raise GitInspectionSpikeError("Git HEAD object ID is invalid.")

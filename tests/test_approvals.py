@@ -336,7 +336,7 @@ def test_client_revocation_invalidates_pending_and_approved_only(tmp_path: Path)
 
     count = store.invalidate_client_approvals("client-a", reason="credential_revoked")
 
-    assert count == 3
+    assert count == 2
     assert store.get_request(pending.request_id).state is ApprovalState.INVALIDATED
     assert store.get_request(approved.request_id).state is ApprovalState.INVALIDATED
     assert store.get_request(rejected.request_id).state is ApprovalState.REJECTED

@@ -6,7 +6,7 @@ import pytest
 
 from mcp import Client, StdioServerParameters
 
-from devbridge.config import ConfigurationError, Settings, WorkspaceSetting
+from devbridge.config import ConfigurationError, ProcessToolSetting, Settings, WorkspaceSetting
 from devbridge.server import create_server, create_server_runtime
 
 
@@ -251,3 +251,171 @@ def test_runtime_rejects_unpaired_replace_grants(tmp_path) -> None:
     )
     with pytest.raises(ConfigurationError, match="file.replace and file.recover must be enabled together"):
         create_server_runtime(settings)
+
+
+def test_process_execute_grant_requires_operator_defined_tool(tmp_path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    settings = Settings(
+        workspaces=(
+            WorkspaceSetting(
+                "project",
+                str(workspace),
+                True,
+                ("directory.list", "file.read", "process.execute"),
+            ),
+        )
+    )
+    with pytest.raises(ConfigurationError, match="requires at least one configured process tool"):
+        create_server_runtime(settings)
+
+
+def test_process_tools_are_not_exposed_without_workspace_opt_in(monkeypatch, tmp_path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    settings = Settings(
+        workspaces=(WorkspaceSetting("project", str(workspace)),),
+        process_tools=(
+            ProcessToolSetting("python", sys.executable, "Run approved Python task", 5.0, 4096),
+        ),
+    )
+    runtime = create_server_runtime(settings)
+
+    async def exercise() -> None:
+        async with Client(runtime.server, raise_exceptions=True) as client:
+            tools = await client.list_tools()
+            names = {tool.name for tool in tools.tools}
+            assert "prepare_process_run" not in names
+            assert "commit_process_run" not in names
+            status = await client.call_tool("get_server_status", {})
+            payload = json.loads(status.content[0].text)
+            assert payload["process_execution_enabled"] == "false"
+            assert payload["process_tool_count"] == "1"
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        runtime.close()
+    assert runtime.process_service is None
+
+
+def test_process_execute_opt_in_is_rejected_on_non_windows(monkeypatch, tmp_path) -> None:
+    if sys.platform == "win32":
+        pytest.skip("Windows process execution is covered by the Windows MCP integration test.")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    settings = Settings(
+        workspaces=(
+            WorkspaceSetting(
+                "project",
+                str(workspace),
+                True,
+                ("directory.list", "file.read", "process.execute"),
+            ),
+        ),
+        process_tools=(
+            ProcessToolSetting("python", sys.executable, "Run approved Python task", 5.0, 4096),
+        ),
+    )
+    with pytest.raises(ConfigurationError, match="Windows local approval runtime"):
+        create_server_runtime(settings)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native process runner integration test.")
+def test_process_tools_are_registered_only_after_explicit_workspace_opt_in(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    local_app_data = tmp_path / "LocalAppData"
+    local_app_data.mkdir()
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setenv("LOCALAPPDATA", str(local_app_data))
+    settings = Settings(
+        workspaces=(
+            WorkspaceSetting(
+                "project",
+                str(workspace),
+                True,
+                ("directory.list", "file.read", "process.execute"),
+            ),
+        ),
+        process_tools=(
+            ProcessToolSetting(
+                "python",
+                sys.executable,
+                "Run one approved harmless Python command",
+                10.0,
+                8192,
+            ),
+        ),
+    )
+
+    def approve_trusted_ui(approval_store, record, presentation):
+        assert "Executable SHA-256:" in presentation.preview
+        assert "Arguments (exact array):" in presentation.preview
+        assert "NOT an operating-system sandbox" in presentation.impact
+        assert "returned to the requesting AI client" in presentation.impact
+        return approval_store.decide(record.request_id, approved=True)
+
+    monkeypatch.setattr(
+        "devbridge.approval_service.request_trusted_approval",
+        approve_trusted_ui,
+    )
+    runtime = create_server_runtime(settings)
+
+    async def exercise() -> None:
+        async with Client(runtime.server, raise_exceptions=True) as client:
+            tools = await client.list_tools()
+            names = {tool.name for tool in tools.tools}
+            assert {"prepare_process_run", "commit_process_run"} <= names
+
+            status = await client.call_tool("get_server_status", {})
+            status_payload = json.loads(status.content[0].text)
+            assert status_payload["process_execution_enabled"] == "true"
+            assert status_payload["process_tool_count"] == "1"
+            assert "phase-3-approved-process-execution" in status_payload["stage"]
+
+            prepared = await client.call_tool(
+                "prepare_process_run",
+                {
+                    "workspace": "project",
+                    "tool_id": "python",
+                    "arguments": [
+                        "-c",
+                        "import os; print('cwd=' + os.getcwd()); print('devbridge-process-ok')",
+                    ],
+                    "working_directory": "",
+                },
+            )
+            assert prepared.is_error is False
+            approval = json.loads(prepared.content[0].text)
+            assert approval["state"] == "approved"
+            assert str(workspace) in approval["preview"]
+
+            committed = await client.call_tool(
+                "commit_process_run",
+                {"request_id": approval["request_id"]},
+            )
+            assert committed.is_error is False
+            result = json.loads(committed.content[0].text)
+            assert result["exit_code"] == 0
+            assert result["timed_out"] is False
+            assert "devbridge-process-ok" in result["stdout"]
+            assert str(workspace).casefold() in result["stdout"].casefold()
+
+            replay = await client.call_tool(
+                "commit_process_run",
+                {"request_id": approval["request_id"]},
+            )
+            replay_payload = json.loads(replay.content[0].text)
+            assert replay_payload["error"] == "approval_invalid"
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        runtime.close()
+
+    assert runtime.process_service is not None
+    assert runtime.approval_store is not None
+    assert runtime.approval_store._state_directory_guard.closed

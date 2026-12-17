@@ -16,7 +16,7 @@ from devbridge.client_registry import (
     ClientRegistryStore,
     ClientRegistryStoreError,
 )
-from devbridge.credentials import issue_credential
+from devbridge.credentials import IssuedCredential, issue_credential
 from devbridge.windows_private_state import (
     WindowsPrivateStateDirectory,
     WindowsPrivateStateDirectoryError,
@@ -70,7 +70,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _print_issued_credential(client_id: str, credential) -> None:
+def _print_issued_credential(client_id: str, credential: IssuedCredential) -> None:
     print(f"Client ID: {client_id}")
     print(f"Credential ID: {credential.credential_id}")
     print(f"Bearer credential (shown once): {credential.bearer_token}")

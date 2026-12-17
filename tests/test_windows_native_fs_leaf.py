@@ -6,6 +6,9 @@ import sys
 import pytest
 
 from devbridge.windows_native_fs_leaf import (
+    MAX_FILE_READ_HARD_LIMIT,
+    MAX_FILE_READ_SIZE,
+    _validate_max_file_size,
     open_workspace_file,
     parse_relative_file_path,
 )
@@ -276,3 +279,49 @@ def test_held_read_handle_blocks_or_detects_hard_link_topology_change(tmp_path):
         if alias.exists():
             with pytest.raises(OSError, match="hard-link"):
                 open_workspace_file(chain, "alias.txt")
+
+
+@pytest.mark.parametrize("value", [True, False, 0, -1, 1.5, "1024", MAX_FILE_READ_HARD_LIMIT + 1])
+def test_rejects_invalid_explicit_file_read_caps(value):
+    with pytest.raises(ValueError, match="max_file_size"):
+        _validate_max_file_size(value)
+
+
+def test_default_file_read_cap_remains_one_mib():
+    assert MAX_FILE_READ_SIZE == 1024 * 1024
+    assert _validate_max_file_size(MAX_FILE_READ_SIZE) == MAX_FILE_READ_SIZE
+    assert _validate_max_file_size(MAX_FILE_READ_HARD_LIMIT) == MAX_FILE_READ_HARD_LIMIT
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native filesystem integration test.")
+def test_explicit_larger_file_read_cap_reads_above_default_limit(tmp_path):
+    target = tmp_path / "large.bin"
+    payload = b"x" * (MAX_FILE_READ_SIZE + 17)
+    target.write_bytes(payload)
+
+    with WindowsDirectoryChain.open_workspace_root(tmp_path) as chain:
+        with open_workspace_file(
+            chain,
+            "large.bin",
+            max_file_size=2 * MAX_FILE_READ_SIZE,
+        ) as opened:
+            assert opened.info.size == len(payload)
+            assert opened.read_at(MAX_FILE_READ_SIZE, 17) == b"x" * 17
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native filesystem integration test.")
+def test_explicit_file_read_cap_rejects_file_above_requested_limit(tmp_path):
+    target = tmp_path / "large.bin"
+    target.write_bytes(b"x" * 1024)
+
+    with WindowsDirectoryChain.open_workspace_root(tmp_path) as chain:
+        with open_workspace_file(chain, "large.bin", max_file_size=512) as opened:
+            with pytest.raises(OSError, match="larger than 512"):
+                opened.read_at(0, 1)
+
+
+def test_open_relative_validates_explicit_cap_before_platform_check():
+    from devbridge.windows_native_fs_leaf import WindowsOpenedFile
+
+    with pytest.raises(ValueError, match="max_file_size"):
+        WindowsOpenedFile.open_relative(None, "file.txt", max_file_size=MAX_FILE_READ_HARD_LIMIT + 1)

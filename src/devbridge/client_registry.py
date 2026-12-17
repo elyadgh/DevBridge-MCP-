@@ -12,7 +12,7 @@ import os
 import re
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -306,7 +306,7 @@ class ClientRegistryStore:
     def get_client(self, client_id: str) -> ClientRecord:
         self._require_text(client_id, "client_id")
         try:
-            with self._connect() as connection:
+            with closing(self._connect()) as connection:
                 row = connection.execute(
                     "SELECT * FROM clients WHERE client_id = ?", (client_id,)
                 ).fetchone()
@@ -356,6 +356,14 @@ class ClientRegistryStore:
                 ).fetchone()
                 if client is None or client["status"] != ClientStatus.ACTIVE.value:
                     raise ClientRegistryConflict("Active client does not exist.")
+                connection.execute(
+                    """
+                    UPDATE client_credentials SET revoked_at = ?
+                    WHERE client_id = ? AND revoked_at IS NULL
+                      AND expires_at IS NOT NULL AND expires_at <= ?
+                    """,
+                    (now, client_id, now),
+                )
                 connection.execute(
                     """
                     INSERT INTO client_credentials

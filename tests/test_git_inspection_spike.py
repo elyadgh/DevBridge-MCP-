@@ -61,7 +61,7 @@ def test_metadata_spike_rejects_gitfile_and_does_not_discover_parent_repo(tmp_pa
         inspect_git_metadata_spike(parent)
 
 
-@pytest.mark.parametrize("marker", ["commondir", "objects/info/alternates"])
+@pytest.mark.parametrize("marker", ["commondir", "objects/info/alternates", "info/grafts", "shallow"])
 def test_metadata_spike_rejects_external_metadata_references(tmp_path, marker):
     root = make_repository(tmp_path / "project")
     marker_path = root / ".git" / marker

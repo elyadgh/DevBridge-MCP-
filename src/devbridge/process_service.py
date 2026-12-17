@@ -454,17 +454,59 @@ class ProcessApplicationService:
             if consumed.state is not ApprovalState.CONSUMED:
                 raise DomainError(ErrorCode.APPROVAL_INVALID, "Process approval was not consumed.")
 
-            result = self._runner(
-                entry.executable,
-                entry.arguments,
-                timeout_seconds=entry.timeout_seconds,
-                max_output_bytes=entry.max_output_bytes,
-                workspace_root=entry.workspace_root,
-                working_directory_relative_path=entry.working_directory_relative_path,
-                expected_working_directory_identity=entry.resource_identity.working_directory_identity,
-                expected_executable_identity=entry.resource_identity.executable_identity,
-                expected_executable_sha256=entry.resource_identity.executable_sha256,
-            )
+            started_at = time.monotonic()
+            arguments_digest = fingerprint_arguments({"arguments": list(entry.arguments)})
+            try:
+                result = self._runner(
+                    entry.executable,
+                    entry.arguments,
+                    timeout_seconds=entry.timeout_seconds,
+                    max_output_bytes=entry.max_output_bytes,
+                    workspace_root=entry.workspace_root,
+                    working_directory_relative_path=entry.working_directory_relative_path,
+                    expected_working_directory_identity=entry.resource_identity.working_directory_identity,
+                    expected_executable_identity=entry.resource_identity.executable_identity,
+                    expected_executable_sha256=entry.resource_identity.executable_sha256,
+                )
+            except Exception as exc:
+                try:
+                    self._approval_store.record_process_outcome(
+                        request_id,
+                        event="process_failed",
+                        tool_id=entry.tool_id,
+                        executable_sha256=entry.resource_identity.executable_sha256,
+                        arguments_sha256=arguments_digest,
+                        process_id=None,
+                        exit_code=None,
+                        timed_out=False,
+                        output_limit_exceeded=False,
+                        duration_ms=min(120_000, int((time.monotonic() - started_at) * 1000)),
+                        failure_type=type(exc).__name__,
+                    )
+                except Exception as audit_exc:
+                    raise ProcessApplicationError(
+                        "Process execution failed and its failure audit could not be persisted."
+                    ) from audit_exc
+                raise ProcessApplicationError("The approved process could not be completed.") from exc
+
+            try:
+                self._approval_store.record_process_outcome(
+                    request_id,
+                    event="process_completed",
+                    tool_id=entry.tool_id,
+                    executable_sha256=result.executable_sha256,
+                    arguments_sha256=arguments_digest,
+                    process_id=result.process_id,
+                    exit_code=result.exit_code,
+                    timed_out=result.timed_out,
+                    output_limit_exceeded=result.output_limit_exceeded,
+                    duration_ms=min(120_000, int((time.monotonic() - started_at) * 1000)),
+                )
+            except Exception as exc:
+                raise ProcessApplicationError(
+                    "The process completed, but its audit record could not be persisted; output is withheld."
+                ) from exc
+
             return ProcessRunResponse(
                 request_id=request_id,
                 tool_id=entry.tool_id,

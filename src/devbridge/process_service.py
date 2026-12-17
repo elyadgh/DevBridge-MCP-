@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import PureWindowsPath
 from typing import Callable
 
 from devbridge.approval_service import ApprovalContext, ApprovalService
@@ -49,6 +50,7 @@ class ProcessResourceIdentity:
     executable_identity: str
     executable_sha256: str
     working_directory_identity: tuple[str, ...]
+    working_directory_absolute_path: str
 
     def __post_init__(self) -> None:
         def valid_identity(value: str) -> bool:
@@ -77,6 +79,15 @@ class ProcessResourceIdentity:
             or any(not isinstance(item, str) or not valid_identity(item) for item in self.working_directory_identity)
         ):
             raise ValueError("Working-directory HANDLE identity chain is invalid.")
+        path = PureWindowsPath(self.working_directory_absolute_path)
+        if (
+            not isinstance(self.working_directory_absolute_path, str)
+            or not path.is_absolute()
+            or not path.drive
+            or self.working_directory_absolute_path.startswith("\\\\")
+            or any(ord(char) < 0x20 for char in self.working_directory_absolute_path)
+        ):
+            raise ValueError("Working-directory absolute path is invalid.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +107,7 @@ class ProcessRunResponse:
     tool_id: str
     workspace: str
     working_directory: str
+    working_directory_absolute_path: str
     process_id: int
     exit_code: int
     timed_out: bool
@@ -145,6 +157,7 @@ def inspect_windows_process_resources(
             executable_identity=executable.identity,
             executable_sha256=executable.sha256,
             working_directory_identity=working_directory.identity_chain,
+            working_directory_absolute_path=working_directory.absolute_path,
         )
     finally:
         executable.close()
@@ -256,6 +269,7 @@ class ProcessApplicationService:
             "arguments": list(normalized_arguments),
             "workspace_root": str(registered.root),
             "working_directory": working_directory,
+            "working_directory_absolute_path": resource_identity.working_directory_absolute_path,
             "working_directory_identity": list(resource_identity.working_directory_identity),
             "timeout_seconds": tool.timeout_seconds,
             "max_output_bytes": tool.max_output_bytes,
@@ -268,8 +282,19 @@ class ProcessApplicationService:
             request_context,
             registered.name,
         )
-        target = f"{registered.name}/{working_directory or '.'}"
-        preview = self._format_preview(tool.name, tool.executable, normalized_arguments, target, tool.timeout_seconds, tool.max_output_bytes)
+        target = f"{registered.name}: {resource_identity.working_directory_absolute_path}"
+        preview = self._format_preview(
+            tool_id=tool.name,
+            tool_description=tool.description,
+            executable=tool.executable,
+            executable_identity=resource_identity.executable_identity,
+            executable_sha256=resource_identity.executable_sha256,
+            arguments=normalized_arguments,
+            workspace_root=str(registered.root),
+            working_directory=resource_identity.working_directory_absolute_path,
+            timeout_seconds=tool.timeout_seconds,
+            max_output_bytes=tool.max_output_bytes,
+        )
         presentation = ApprovalPresentation(
             target=target,
             effect=f"Run configured process tool: {tool.name}",
@@ -525,6 +550,7 @@ class ProcessApplicationService:
                 tool_id=entry.tool_id,
                 workspace=entry.workspace,
                 working_directory=entry.working_directory_relative_path,
+                working_directory_absolute_path=result.working_directory,
                 process_id=result.process_id,
                 exit_code=result.exit_code,
                 timed_out=result.timed_out,
@@ -555,22 +581,30 @@ class ProcessApplicationService:
 
     @staticmethod
     def _format_preview(
+        *,
         tool_id: str,
+        tool_description: str,
         executable: str,
+        executable_identity: str,
+        executable_sha256: str,
         arguments: tuple[str, ...],
-        target: str,
+        workspace_root: str,
+        working_directory: str,
         timeout_seconds: float,
         max_output_bytes: int,
     ) -> str:
         rendered_arguments = json.dumps(list(arguments), ensure_ascii=False, indent=2)
         return (
-            f"Tool: {tool_id}\n"
-            f"Executable: {executable}\n"
-            f"Workspace: {target}\n"
-            f"Arguments (exact array):\n{rendered_arguments}\n"
-            f"Timeout: {timeout_seconds:g} seconds\n"
-            f"Combined stdout/stderr limit: {max_output_bytes} bytes\n"
-            "stdin: closed immediately (child receives EOF)\n"
+            f"Tool: {tool_id} ({tool_description})\\n"
+            f"Executable: {executable}\\n"
+            f"Executable file identity: {executable_identity}\\n"
+            f"Executable SHA-256: {executable_sha256}\\n"
+            f"Workspace root: {workspace_root}\\n"
+            f"Working directory: {working_directory}\\n"
+            f"Arguments (exact array):\\n{rendered_arguments}\\n"
+            f"Timeout: {timeout_seconds:g} seconds\\n"
+            f"Combined stdout/stderr limit: {max_output_bytes} bytes\\n"
+            "stdin: closed immediately (child receives EOF)\\n"
             "Shell interpolation: not used by DevBridge"
         )
 

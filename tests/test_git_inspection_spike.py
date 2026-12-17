@@ -131,3 +131,15 @@ def test_metadata_spike_rejects_invalid_commit_limits(tmp_path, limit):
     root = make_repository(tmp_path / "project")
     with pytest.raises(GitInspectionSpikeError, match="arguments"):
         inspect_git_metadata_spike(root, max_commits=limit)
+
+
+def test_metadata_spike_rejects_reparse_workspace_root_when_symlink_supported(tmp_path):
+    real_root = make_repository(tmp_path / "real-project")
+    alias = tmp_path / "workspace-alias"
+    try:
+        os.symlink(real_root, alias, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is unavailable in this CI environment.")
+
+    with pytest.raises(GitInspectionSpikeError, match="Workspace root"):
+        inspect_git_metadata_spike(alias)

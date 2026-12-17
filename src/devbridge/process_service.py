@@ -223,11 +223,13 @@ class ProcessApplicationService:
         self._preflight = preflight
         self._runner = runner
         self._clock = clock
-        self._lock = threading.Lock()
+        self._condition = threading.Condition()
+        self._lock = self._condition
         self._approved: dict[str, _PreparedProcessRun] = {}
         self._approval_slots_in_flight = 0
         self._active_runs = 0
         self._closed = False
+        self._close_complete = False
 
     def prepare_and_request_approval(
         self,
@@ -324,6 +326,8 @@ class ProcessApplicationService:
         )
 
         with self._lock:
+            if self._closed:
+                raise DomainError(ErrorCode.PERMISSION_DENIED, "Process application service is closed.")
             self._purge_expired_locked()
             if len(self._approved) + self._approval_slots_in_flight >= MAX_APPROVED_PROCESS_RUNS:
                 raise DomainError(
@@ -367,7 +371,24 @@ class ProcessApplicationService:
             raise
         finally:
             with self._lock:
+                if (
+                    self._closed
+                    and binding_valid
+                    and record is not None
+                    and record.state is ApprovalState.APPROVED
+                ):
+                    try:
+                        self._approval_store.invalidate_approved(
+                            record.request_id,
+                            client_id=context.client_id,
+                            session_id=context.session_id,
+                            workspace=registered.name,
+                            reason="resource_changed",
+                        )
+                    except ApprovalConflict:
+                        pass
                 self._approval_slots_in_flight -= 1
+                self._condition.notify_all()
                 if (
                     not self._closed
                     and binding_valid
@@ -397,17 +418,6 @@ class ProcessApplicationService:
         assert record is not None
         with self._lock:
             if self._closed:
-                if record.state is ApprovalState.APPROVED:
-                    try:
-                        self._approval_store.invalidate_approved(
-                            record.request_id,
-                            client_id=context.client_id,
-                            session_id=context.session_id,
-                            workspace=registered.name,
-                            reason="resource_changed",
-                        )
-                    except ApprovalConflict:
-                        pass
                 raise DomainError(ErrorCode.PERMISSION_DENIED, "Process application service closed during approval.")
         return ProcessApprovalResponse(
             request_id=record.request_id,
@@ -431,6 +441,8 @@ class ProcessApplicationService:
             raise DomainError(ErrorCode.INVALID_ARGUMENT, "A valid process approval request ID is required.")
 
         with self._lock:
+            if self._closed:
+                raise DomainError(ErrorCode.PERMISSION_DENIED, "Process application service is closed.")
             entry = self._approved.get(request_id)
             if entry is None:
                 raise DomainError(
@@ -583,6 +595,7 @@ class ProcessApplicationService:
         finally:
             with self._lock:
                 self._active_runs -= 1
+                self._condition.notify_all()
 
     def _invalidate(self, entry: _PreparedProcessRun, request_id: str, reason: str) -> None:
         try:
@@ -645,12 +658,16 @@ class ProcessApplicationService:
                 raise DomainError(ErrorCode.PERMISSION_DENIED, "Process application service is closed.")
 
     def close(self) -> None:
-        with self._lock:
+        with self._condition:
             if self._closed:
+                while not self._close_complete:
+                    self._condition.wait()
                 return
             self._closed = True
             outstanding = tuple(self._approved.items())
             self._approved.clear()
+            while self._active_runs or self._approval_slots_in_flight:
+                self._condition.wait()
         for request_id, entry in outstanding:
             try:
                 self._approval_store.invalidate_approved(
@@ -662,3 +679,6 @@ class ProcessApplicationService:
                 )
             except ApprovalConflict:
                 pass
+        with self._condition:
+            self._close_complete = True
+            self._condition.notify_all()

@@ -30,6 +30,7 @@ def resource_identity(working_id: str = WORKSPACE_ID) -> ProcessResourceIdentity
         executable_identity=EXECUTABLE_ID,
         executable_sha256=EXECUTABLE_SHA,
         working_directory_identity=(WORKSPACE_ID, working_id),
+        working_directory_absolute_path="C:\\workspace\\src",
     )
 
 
@@ -92,7 +93,7 @@ def build_service(tmp_path, monkeypatch, *, approve=True, read_only=False, prefl
             executable_path=executable,
             executable_sha256=EXECUTABLE_SHA,
             executable_file_id=EXECUTABLE_ID,
-            working_directory=str(workspace_root / "src"),
+            working_directory="C:\\workspace\\src",
             working_directory_identity=resource_identity().working_directory_identity,
         )
 
@@ -124,8 +125,10 @@ def test_process_service_requires_approval_binds_exact_command_and_consumes_once
     approval = prepare(service, identity)
 
     assert approval.state is ApprovalState.APPROVED
-    assert approval.target == "project/src"
+    assert approval.target == "project: C:\\workspace\\src"
     assert "Executable: C:\\Python312\\python.exe" in approval.preview
+    assert f"Executable SHA-256: {EXECUTABLE_SHA}" in approval.preview
+    assert "Working directory: C:\\workspace\\src" in approval.preview
     assert '"--maxfail=1"' in approval.preview
     assert "NOT an operating-system sandbox" in approval.impact
     assert calls == []

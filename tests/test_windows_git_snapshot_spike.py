@@ -18,6 +18,12 @@ from devbridge.windows_git_snapshot_spike import (
 from devbridge.windows_private_state import WindowsPrivateStateDirectory
 
 
+def open_private_state(tmp_path: Path):
+    local_app_data = tmp_path / "localappdata"
+    local_app_data.mkdir(parents=True, exist_ok=True)
+    return WindowsPrivateStateDirectory.open_under(local_app_data)
+
+
 def make_repository(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     repo = Repo.init(str(path), default_branch=b"main")
@@ -36,7 +42,7 @@ def make_repository(path: Path) -> Path:
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows native HANDLE snapshot test.")
 def test_private_snapshot_inspects_head_branches_and_commit_history(tmp_path):
     workspace = make_repository(tmp_path / "workspace")
-    with WindowsPrivateStateDirectory.open_under(tmp_path / "localappdata") as state:
+    with open_private_state(tmp_path) as state:
         metadata = inspect_git_metadata_via_windows_snapshot(workspace, state)
 
         assert len(metadata.head_commit) in {40, 64}

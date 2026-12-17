@@ -133,6 +133,7 @@ def test_process_service_requires_approval_binds_exact_command_and_consumes_once
     assert "Working directory: C:\\workspace\\src" in approval.preview
     assert '"--maxfail=1"' in approval.preview
     assert "NOT an operating-system sandbox" in approval.impact
+    assert "returned to the requesting AI client" in approval.impact
     assert calls == []
 
     result = service.commit_approved(

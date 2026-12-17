@@ -280,9 +280,9 @@ def test_rejects_unicode_line_separators_in_process_tool_configuration(
     executable = f"C:\\Python312\\python{separator}.exe" if field == "executable" else "C:\\Python312\\python.exe"
     description = f"Run{separator}tests" if field == "description" else "Run tests"
     config.write_text(
-        "[process_tools.pytest]\\n"
-        f"executable = '{executable}'\\n"
-        f"description = '{description}'\\n",
+        "[process_tools.pytest]\n"
+        f"executable = '{executable}'\n"
+        f"description = '{description}'\n",
         encoding="utf-8",
     )
     with pytest.raises(ConfigurationError):

@@ -116,8 +116,9 @@ The repository currently provides:
 - [x] Add local-only credential generation and CLI provisioning/rotation/revocation/disablement. Tokens are shown once, expire after 90 days by default, and are not accepted by any server transport yet.
 - [x] Implement a transport-neutral bearer-credential verifier that checks active client status, digest, revocation, and expiry in one registry lookup. It is not yet connected to a transport.
 - [ ] Invoke credential verification at the transport boundary and enforce per-client permission policies.
-- [x] Implement a separate in-memory session provider with server-owned contexts, client/credential binding, idle and absolute expiry, per-client/global caps, restart invalidation, and credential revalidation. It is not connected to an MCP transport yet and does not provide an atomic barrier against concurrent revocation.
-- [x] Add a SQLite transaction-scoped active-identity commit lease primitive with cross-process revocation serialization tests; application-service and approval integration remain outstanding.
+- [x] Implement a separate in-memory session provider with server-owned contexts, client/credential binding, idle and absolute expiry, per-client/global caps, restart invalidation, and credential revalidation. It is not connected to an MCP transport yet; approved create/replace commits now use a separate atomic revocation lease.
+- [x] Add a SQLite transaction-scoped active-identity commit lease primitive with cross-process revocation serialization tests.
+- [x] Integrate the lease around approved create/replace commits, including approval consumption and the journalled filesystem side effect; local shutdown and client-session closure are serialized with in-flight commits.
 - [ ] Coordinate credential revocation with session invalidation, pending-approval invalidation, and commit-time revalidation.
 - [ ] Integrate session creation and per-request bearer verification into a transport adapter.
 - [ ] Enforce client/workspace grants in shared application services.

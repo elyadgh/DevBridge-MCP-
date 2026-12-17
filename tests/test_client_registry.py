@@ -211,6 +211,76 @@ def test_grants_cannot_be_changed_for_disabled_or_unknown_client(tmp_path: Path)
         store.get_workspace_grants("client-a")
 
 
+def test_identity_commit_lease_checks_current_workspace_grant_atomically(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+    store.add_credential(
+        client_id="client-a",
+        credential_id="cred-a",
+        secret_digest=digest("secret-a"),
+    )
+    store.set_workspace_grants("client-a", {"project-a": ["file.read"]})
+
+    called: list[str] = []
+    allowed, result = store.run_if_identity_active(
+        "client-a",
+        "cred-a",
+        lambda: called.append("allowed") or "read",
+        workspace="project-a",
+        operation="file.read",
+    )
+    assert allowed is True
+    assert result == "read"
+    assert called == ["allowed"]
+
+    called.clear()
+    allowed, result = store.run_if_identity_active(
+        "client-a",
+        "cred-a",
+        lambda: called.append("denied"),
+        workspace="project-a",
+        operation="file.create",
+    )
+    assert allowed is False
+    assert result is None
+    assert called == []
+
+    store.set_workspace_grants("client-a", {})
+    allowed, result = store.run_if_identity_active(
+        "client-a",
+        "cred-a",
+        lambda: called.append("stale-grant"),
+        workspace="project-a",
+        operation="file.read",
+    )
+    assert allowed is False
+    assert result is None
+    assert called == []
+
+
+def test_identity_commit_lease_validates_workspace_and_operation_pair(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+    store.add_credential(
+        client_id="client-a",
+        credential_id="cred-a",
+        secret_digest=digest("secret-a"),
+    )
+
+    with pytest.raises(ValueError, match="supplied together"):
+        store.run_if_identity_active(
+            "client-a", "cred-a", lambda: None, workspace="project-a"
+        )
+    with pytest.raises(ValueError, match="known workspace operation"):
+        store.run_if_identity_active(
+            "client-a",
+            "cred-a",
+            lambda: None,
+            workspace="project-a",
+            operation="shell.execute",
+        )
+
+
 def test_audit_contains_events_but_not_credential_material(tmp_path: Path) -> None:
     store = make_store(tmp_path)
     store.create_client("client-a")

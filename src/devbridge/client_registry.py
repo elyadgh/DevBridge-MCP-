@@ -298,7 +298,9 @@ class ClientRegistryStore:
                     "SELECT * FROM clients WHERE client_id = ?", (client_id,)
                 ).fetchone()
         except sqlite3.IntegrityError as exc:
-            raise ClientRegistryConflict("Client already exists or violates registry constraints.") from exc
+            raise ClientRegistryConflict(
+                "Client already exists or violates registry constraints."
+            ) from exc
         except sqlite3.Error as exc:
             raise ClientRegistryStoreError("Could not create client.") from exc
         return self._record_client(row)

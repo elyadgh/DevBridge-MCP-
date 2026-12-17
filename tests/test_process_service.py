@@ -116,7 +116,7 @@ def prepare(service, identity):
         workspace="project",
         tool_id="pytest",
         arguments=("-m", "tests", "--maxfail=1"),
-        working_directory="src",
+            working_directory="src\x00child",
     )
 
 

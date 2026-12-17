@@ -572,8 +572,10 @@ def test_service_close_waits_for_inflight_approval_and_invalidates_it(tmp_path, 
     release_approval = threading.Event()
     close_finished = threading.Event()
     results = []
+    request_ids = []
 
     def blocked_trusted_ui(approval_store, record, presentation):
+        request_ids.append(record.request_id)
         approval_started.set()
         assert release_approval.wait(timeout=5)
         return approval_store.decide(record.request_id, approved=True)
@@ -613,6 +615,5 @@ def test_service_close_waits_for_inflight_approval_and_invalidates_it(tmp_path, 
     assert close_finished.is_set()
     assert len(results) == 1
     assert isinstance(results[0], DomainError)
-    records = store.list_requests()
-    assert len(records) == 1
-    assert records[0].state is ApprovalState.INVALIDATED
+    assert len(request_ids) == 1
+    assert store.get_request(request_ids[0]).state is ApprovalState.INVALIDATED

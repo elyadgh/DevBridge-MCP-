@@ -186,7 +186,7 @@ def _validate_arguments(arguments: tuple[str, ...] | list[str]) -> tuple[str, ..
         ):
             raise DomainError(
                 ErrorCode.INVALID_ARGUMENT,
-                "Each process argument must not contain control or format characters.",
+                "Each process argument must not contain control, format, or line-separator characters.",
             )
         try:
             total += len(item.encode("utf-8", errors="strict"))

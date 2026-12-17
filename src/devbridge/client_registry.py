@@ -817,20 +817,33 @@ class ClientRegistryStore:
         client_id: str,
         credential_id: str,
         action: Callable[[], object],
+        *,
+        workspace: str | None = None,
+        operation: str | None = None,
     ) -> tuple[bool, object | None]:
-        """Run one bounded commit action while credential revocation is serialized.
+        """Run a bounded commit action while identity and optional grant changes are serialized.
 
         BEGIN IMMEDIATE establishes a cross-process ordering point shared with every
         registry mutation (revoke, rotate, and disable). If this lease starts first,
         the action completes before that mutation can commit. If the mutation starts
         first, the identity check observes its result and the action is not invoked.
         The callback must not write to this registry and should be kept as short as
-        the protected side effect permits. Storage errors fail closed.
+        the protected side effect permits. When workspace and operation are both
+        supplied, the exact current per-client grant is checked in this transaction.
+        Missing grants return (False, None). Storage errors fail closed.
         """
         self._require_text(client_id, "client_id")
         self._require_text(credential_id, "credential_id")
         if not callable(action):
             raise TypeError("action must be callable.")
+        if (workspace is None) != (operation is None):
+            raise ValueError("workspace and operation must be supplied together.")
+        if workspace is not None:
+            self._require_text(workspace, "workspace")
+            if not isinstance(operation, str) or operation not in {
+                item.value for item in WorkspaceOperation
+            }:
+                raise ValueError("operation must be a known workspace operation.")
         now = self._clock()
         try:
             valid_clock = (
@@ -895,6 +908,40 @@ class ClientRegistryStore:
             if not active:
                 connection.commit()
                 return False, None
+            if workspace is not None and operation is not None:
+                grant_row = connection.execute(
+                    """
+                    SELECT operations_json
+                    FROM client_workspace_grants
+                    WHERE client_id = ? AND workspace = ?
+                    """,
+                    (client_id, workspace),
+                ).fetchone()
+                if grant_row is None:
+                    connection.commit()
+                    return False, None
+                try:
+                    granted_operations = json.loads(grant_row["operations_json"])
+                except (TypeError, json.JSONDecodeError) as exc:
+                    raise ClientRegistryStoreError(
+                        "Workspace grant is corrupt; refusing commit authorization."
+                    ) from exc
+                known_operations = {item.value for item in WorkspaceOperation}
+                if (
+                    not isinstance(granted_operations, list)
+                    or not granted_operations
+                    or any(
+                        not isinstance(item, str) or item not in known_operations
+                        for item in granted_operations
+                    )
+                    or len(set(granted_operations)) != len(granted_operations)
+                ):
+                    raise ClientRegistryStoreError(
+                        "Workspace grant is corrupt; refusing commit authorization."
+                    )
+                if operation not in granted_operations:
+                    connection.commit()
+                    return False, None
             result = action()
             connection.commit()
             return True, result

@@ -20,10 +20,11 @@ Implemented:
 - Opt-in, journalled full-text replacement and explicit recovery, requiring paired workspace grants.
 - Windows-only, operator-registered process execution behind the explicit process.execute workspace grant and trusted local approval. Execution uses an argument array, not a shell command; interpreter registrations remain high-risk capabilities.
 - An isolated, versioned SQLite client-registry persistence foundation stores client metadata, credential digests, workspace grants, and audit events.
-- A local Windows-only `devbridge-admin` CLI provisions, rotates, revokes, and disables client credentials. It displays a 256-bit bearer secret once and persists only its SHA-256 digest; issued credentials are not yet accepted by the server.
+- A local Windows-only `devbridge-admin` CLI provisions, rotates, revokes, and disables client credentials. It displays a 256-bit bearer secret once and persists only its SHA-256 digest.
+- A transport-neutral credential-verification service checks the credential digest, client status, revocation state, and expiry using one registry lookup. It returns only the verified client and credential IDs; it is not wired into the MCP server or any transport.
 
 Not implemented:
-- Authenticated multi-client request identity, credential verification, active sessions, approval invalidation, and transport-level revocation enforcement. Local credential provisioning exists, but issued credentials are not yet accepted by the server. See the Phase 4 design checkpoint.
+- Authenticated multi-client request identity, transport integration of credential verification, active sessions, approval invalidation, and transport-level revocation enforcement. Issued credentials are not yet accepted by the server. See the Phase 4 design checkpoint.
 - Read-only Git MCP tools. A Windows NTFS-only private Git metadata snapshot spike exists but is not exposed through MCP and is not an atomic point-in-time snapshot.
 - Unrestricted shell execution.
 - Delete, move, rename, recursive cleanup, or backup cleanup tools.

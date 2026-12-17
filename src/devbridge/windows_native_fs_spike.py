@@ -113,6 +113,7 @@ class WindowsDirectoryHandle:
         *,
         list_access: bool = False,
         deny_delete_share: bool = False,
+        deny_write_share: bool = False,
     ) -> "WindowsDirectoryHandle":
         """Open one child relative to this held directory handle, then inspect its HANDLE."""
         self._ensure_open()
@@ -138,7 +139,9 @@ class WindowsDirectoryHandle:
         desired_access = FILE_READ_ATTRIBUTES | FILE_TRAVERSE | SYNCHRONIZE
         if list_access:
             desired_access |= FILE_LIST_DIRECTORY
-        share_access = FILE_SHARE_READ | FILE_SHARE_WRITE
+        share_access = FILE_SHARE_READ
+        if not deny_write_share:
+            share_access |= FILE_SHARE_WRITE
         if not deny_delete_share:
             share_access |= FILE_SHARE_DELETE
         status = ntdll.NtCreateFile(

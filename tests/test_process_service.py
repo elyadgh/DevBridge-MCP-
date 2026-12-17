@@ -125,6 +125,9 @@ def test_process_service_requires_approval_binds_exact_command_and_consumes_once
     approval = prepare(service, identity)
 
     assert approval.state is ApprovalState.APPROVED
+    assert "\nExecutable: " in approval.preview
+    assert "\nArguments (exact array):\n[" in approval.preview
+    assert "\nTimeout: " in approval.preview
     persisted = store.get_request(approval.request_id)
     expected_arguments_digest = fingerprint_arguments(
         {"arguments": ["-m", "tests", "--maxfail=1"]}

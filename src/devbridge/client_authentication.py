@@ -58,3 +58,12 @@ class ClientAuthenticationService:
             client_id=client_id,
             credential_id=parsed.credential_id,
         )
+
+    def is_identity_active(self, client_id: str, credential_id: str) -> bool:
+        """Revalidate the exact client/credential pair without retaining bearer material."""
+        try:
+            return self._registry.is_active_credential_for_client(client_id, credential_id)
+        except ClientRegistryStoreError:
+            raise ClientAuthenticationError(
+                "Client authentication is temporarily unavailable."
+            ) from None

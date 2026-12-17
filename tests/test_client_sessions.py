@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from devbridge.client_authentication import ClientAuthenticationError, ClientAuthenticationService
+from devbridge.client_authentication import ClientAuthenticationService
 from devbridge.client_registry import ClientRegistryStore
 from devbridge.client_sessions import ClientSessionProvider
 from devbridge.credentials import issue_credential
@@ -224,8 +224,8 @@ def test_global_session_limit_is_enforced(tmp_path: Path) -> None:
     ],
 )
 def test_invalid_session_limits_are_rejected(tmp_path: Path, kwargs: dict[str, object]) -> None:
-    _store, _clock, _issued, provider = setup_provider(tmp_path)
-    authentication = provider._authentication
+    store, _clock, _issued, _provider = setup_provider(tmp_path)
+    authentication = ClientAuthenticationService(store)
     with pytest.raises(ValueError):
         ClientSessionProvider(authentication, **kwargs)
 

@@ -8,7 +8,11 @@ from enum import StrEnum
 from typing import Iterable
 
 from devbridge.errors import DomainError, ErrorCode
-from devbridge.identity import LocalIdentityProvider, RequestContext, RequestIdentityProvider
+from devbridge.identity import (
+    LocalIdentityProvider,
+    RequestContext,
+    RequestIdentityProvider,
+)
 
 
 class WorkspaceOperation(StrEnum):

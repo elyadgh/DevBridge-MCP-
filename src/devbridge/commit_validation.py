@@ -12,7 +12,6 @@ from dataclasses import dataclass
 
 from devbridge.approvals import ApprovalConflict, ApprovalRecord, ApprovalState, ApprovalStore
 from devbridge.client_authentication import ClientAuthenticationError
-from devbridge.client_authentication import ClientAuthenticationError
 from devbridge.authorization import WorkspaceOperation, WorkspacePolicy
 from devbridge.errors import DomainError, ErrorCode
 from devbridge.file_preview import PreparedFileOperation

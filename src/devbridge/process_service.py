@@ -50,6 +50,34 @@ class ProcessResourceIdentity:
     executable_sha256: str
     working_directory_identity: tuple[str, ...]
 
+    def __post_init__(self) -> None:
+        def valid_identity(value: str) -> bool:
+            try:
+                volume, file_id = value.split(":", 1)
+                return (
+                    len(volume) == 16
+                    and len(file_id) == 32
+                    and int(volume, 16) >= 0
+                    and int(file_id, 16) >= 0
+                )
+            except (AttributeError, ValueError):
+                return False
+
+        if not isinstance(self.executable_identity, str) or not valid_identity(self.executable_identity):
+            raise ValueError("Executable file identity is invalid.")
+        if (
+            not isinstance(self.executable_sha256, str)
+            or len(self.executable_sha256) != 64
+            or any(char not in "0123456789abcdef" for char in self.executable_sha256)
+        ):
+            raise ValueError("Executable SHA-256 is invalid.")
+        if (
+            not isinstance(self.working_directory_identity, tuple)
+            or not self.working_directory_identity
+            or any(not isinstance(item, str) or not valid_identity(item) for item in self.working_directory_identity)
+        ):
+            raise ValueError("Working-directory HANDLE identity chain is invalid.")
+
 
 @dataclass(frozen=True, slots=True)
 class ProcessApprovalResponse:
@@ -211,6 +239,8 @@ class ProcessApplicationService:
                 str(registered.root),
                 working_directory,
             )
+            if not isinstance(resource_identity, ProcessResourceIdentity):
+                raise ValueError("Process preflight returned an invalid identity result.")
         except (OSError, ValueError) as exc:
             raise DomainError(
                 ErrorCode.PERMISSION_DENIED,

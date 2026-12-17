@@ -472,3 +472,148 @@ def test_expired_process_approval_is_marked_expired_in_store(tmp_path, monkeypat
 
     assert store.get_request(approval.request_id).state is ApprovalState.EXPIRED
     assert calls == []
+
+
+def test_process_working_directory_rejects_nul_before_preflight(tmp_path, monkeypatch):
+    preflight_calls = []
+    identity, _root, _store, _tools, _presentations, calls, service = build_service(
+        tmp_path,
+        monkeypatch,
+        preflight=lambda *args: preflight_calls.append(args) or resource_identity(),
+    )
+
+    with pytest.raises(DomainError, match="working_directory"):
+        service.prepare_and_request_approval(
+            request_context=identity.context,
+            workspace="project",
+            tool_id="pytest",
+            arguments=("-m", "tests"),
+            working_directory="src\x00child",
+        )
+
+    assert preflight_calls == []
+    assert calls == []
+
+
+def test_service_close_waits_for_active_process_before_returning(tmp_path, monkeypatch):
+    import threading
+
+    started = threading.Event()
+    release = threading.Event()
+    close_finished = threading.Event()
+    results = []
+
+    def blocking_runner(executable, arguments, **kwargs):
+        started.set()
+        assert release.wait(timeout=5)
+        return BoundedProcessIOResult(
+            process_id=4242,
+            exit_code=0,
+            timed_out=False,
+            output_limit_exceeded=False,
+            stdout=b"completed",
+            stderr=b"",
+            executable_path=executable,
+            executable_sha256=EXECUTABLE_SHA,
+            executable_file_id=EXECUTABLE_ID,
+            working_directory="C:\\workspace\\src",
+            working_directory_identity=resource_identity().working_directory_identity,
+        )
+
+    identity, _root, store, _tools, _presentations, _calls, service = build_service(
+        tmp_path,
+        monkeypatch,
+        runner=blocking_runner,
+    )
+    approval = prepare(service, identity)
+
+    def commit():
+        try:
+            results.append(
+                service.commit_approved(
+                    request_context=identity.context,
+                    request_id=approval.request_id,
+                )
+            )
+        except BaseException as exc:
+            results.append(exc)
+
+    run_thread = threading.Thread(target=commit, daemon=True)
+    run_thread.start()
+    assert started.wait(timeout=5)
+
+    close_thread = threading.Thread(
+        target=lambda: (service.close(), close_finished.set()),
+        daemon=True,
+    )
+    close_thread.start()
+    assert not close_finished.wait(timeout=0.1)
+
+    release.set()
+    run_thread.join(timeout=8)
+    close_thread.join(timeout=8)
+
+    assert not run_thread.is_alive()
+    assert not close_thread.is_alive()
+    assert close_finished.is_set()
+    assert len(results) == 1
+    assert not isinstance(results[0], BaseException)
+    assert store.get_request(approval.request_id).state is ApprovalState.CONSUMED
+    assert any(
+        event["event"] == "process_completed"
+        for event in store.audit_events(approval.request_id)
+    )
+
+
+def test_service_close_waits_for_inflight_approval_and_invalidates_it(tmp_path, monkeypatch):
+    import threading
+
+    approval_started = threading.Event()
+    release_approval = threading.Event()
+    close_finished = threading.Event()
+    results = []
+    request_ids = []
+
+    def blocked_trusted_ui(approval_store, record, presentation):
+        request_ids.append(record.request_id)
+        approval_started.set()
+        assert release_approval.wait(timeout=5)
+        return approval_store.decide(record.request_id, approved=True)
+
+    identity, _root, store, _tools, _presentations, _calls, service = build_service(
+        tmp_path,
+        monkeypatch,
+    )
+    monkeypatch.setattr(
+        "devbridge.approval_service.request_trusted_approval",
+        blocked_trusted_ui,
+    )
+
+    def prepare_in_background():
+        try:
+            results.append(prepare(service, identity))
+        except BaseException as exc:
+            results.append(exc)
+
+    prepare_thread = threading.Thread(target=prepare_in_background, daemon=True)
+    prepare_thread.start()
+    assert approval_started.wait(timeout=5)
+
+    close_thread = threading.Thread(
+        target=lambda: (service.close(), close_finished.set()),
+        daemon=True,
+    )
+    close_thread.start()
+    assert not close_finished.wait(timeout=0.1)
+
+    release_approval.set()
+    prepare_thread.join(timeout=8)
+    close_thread.join(timeout=8)
+
+    assert not prepare_thread.is_alive()
+    assert not close_thread.is_alive()
+    assert close_finished.is_set()
+    assert len(results) == 1
+    assert isinstance(results[0], DomainError)
+    assert len(request_ids) == 1
+    assert store.get_request(request_ids[0]).state is ApprovalState.INVALIDATED

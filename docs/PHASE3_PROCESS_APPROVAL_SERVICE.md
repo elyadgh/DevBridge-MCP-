@@ -37,7 +37,8 @@ The internal ProcessApplicationService implements a two-step workflow:
 5. The SQLite approval record is atomically consumed before process launch. Commit accepts only the request ID.
 6. The Windows runner independently reopens and compares the expected executable identity/hash and working-directory identity before creating the child.
 7. A single active process is allowed per service instance. Approved requests are one-use and expire.
-8. The outcome audit stores only tool ID, executable hash, argument digest, process ID, exit code, timeout/output-limit status, duration, and a sanitized exception type. It does not copy stdout, stderr, or raw arguments into the outcome event.
+8. Service shutdown rejects new work and waits for in-flight approval requests and process runs to drain before the approval store is closed; outstanding approved requests are invalidated.
+9. The outcome audit stores only tool ID, executable hash, argument digest, process ID, exit code, timeout/output-limit status, duration, and a sanitized exception type. It does not copy stdout, stderr, or raw arguments into the outcome event.
 
 ## Security boundary
 

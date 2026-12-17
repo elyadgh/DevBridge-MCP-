@@ -93,3 +93,65 @@ def test_rejects_invalid_argument_before_process_creation():
             sys.executable,
             ("bad\x00arg",),
         )
+
+
+def test_uses_workspace_pinned_working_directory_and_returns_its_identity(tmp_path):
+    from devbridge.windows_process_cwd_spike import WindowsWorkingDirectoryPin
+
+    workspace = tmp_path / "workspace"
+    nested = workspace / "build" / "output"
+    nested.mkdir(parents=True)
+    with WindowsWorkingDirectoryPin.open(workspace, "build\\\\output") as pin:
+        expected_identity = pin.identity_chain
+
+    result = run_bounded_output_process_spike(
+        sys.executable,
+        ("-c", "import os; print(os.getcwd())"),
+        timeout_seconds=5,
+        workspace_root=str(workspace),
+        working_directory_relative_path="build\\\\output",
+        expected_working_directory_identity=expected_identity,
+    )
+
+    assert result.exit_code == 0
+    assert result.stdout.decode("utf-8").strip().casefold() == str(nested).casefold()
+    assert result.working_directory.casefold() == str(nested).casefold()
+    assert result.working_directory_identity == expected_identity
+
+
+def test_rejects_changed_working_directory_identity_before_process_creation(tmp_path):
+    from devbridge.windows_process_cwd_spike import WindowsWorkingDirectoryPin
+
+    workspace = tmp_path / "workspace"
+    target = workspace / "work"
+    old_target = workspace / "work-old"
+    target.mkdir(parents=True)
+    with WindowsWorkingDirectoryPin.open(workspace, "work") as pin:
+        expected_identity = pin.identity_chain
+
+    target.rename(old_target)
+    target.mkdir()
+
+    with pytest.raises(Exception, match="identity chain changed"):
+        run_bounded_output_process_spike(
+            sys.executable,
+            ("-c", "raise SystemExit(99)"),
+            timeout_seconds=5,
+            workspace_root=str(workspace),
+            working_directory_relative_path="work",
+            expected_working_directory_identity=expected_identity,
+        )
+
+
+@pytest.mark.parametrize("relative_path", ["..", ".", "\\\\outside", "C:\\\\outside", "sub/../outside"])
+def test_rejects_invalid_workspace_working_directory_before_process_creation(tmp_path, relative_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    with pytest.raises(ValueError):
+        run_bounded_output_process_spike(
+            sys.executable,
+            (),
+            workspace_root=str(workspace),
+            working_directory_relative_path=relative_path,
+            expected_working_directory_identity=("placeholder",),
+        )

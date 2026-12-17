@@ -108,8 +108,11 @@ def validate(validation_root: Path) -> None:
             workspace / ".git" / "config",
             workspace / ".git" / "refs" / "heads" / "main",
         )
-        before = {path.name + ":" + str(index): path.read_bytes()
-                  for index, path in enumerate(metadata_paths) if path.exists()}
+        before = {
+            f"{path.name}:{index}": path.read_bytes()
+            for index, path in enumerate(metadata_paths)
+            if path.exists()
+        }
 
         with WindowsPrivateStateDirectory.open_under(local_app_data) as private_state:
             with create_windows_git_metadata_snapshot(workspace, private_state) as snapshot_root:
@@ -130,8 +133,11 @@ def validate(validation_root: Path) -> None:
             assert result.recent_commits[0].commit_id == result.head_commit
             assert list(private_state.path.iterdir()) == []
 
-        after = {path.name + ":" + str(index): path.read_bytes()
-                 for index, path in enumerate(metadata_paths) if path.exists()}
+        after = {
+            f"{path.name}:{index}": path.read_bytes()
+            for index, path in enumerate(metadata_paths)
+            if path.exists()
+        }
         assert after == before, "The source Git metadata changed during read-only validation."
 
     print("PASS: Windows native HANDLE snapshot and Dulwich inspection completed on NTFS.")

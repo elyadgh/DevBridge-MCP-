@@ -35,10 +35,6 @@ _MAX_ABSOLUTE_TIMEOUT_SECONDS = 7 * 24 * 60 * 60
 _MAX_SESSIONS = 4096
 
 
-class ClientSessionError(RuntimeError):
-    """A client session could not be created or validated."""
-
-
 @dataclass(slots=True)
 class _SessionState:
     context: RequestContext
@@ -188,8 +184,14 @@ class ClientSessionProvider:
                 1 for state in self._sessions.values()
                 if state.context.principal_id == client.client_id
             )
-            if len(self._sessions) >= self._max_sessions or client_count >= self._max_sessions_per_client:
-                raise DomainError(ErrorCode.RESOURCE_LIMIT, "Client session capacity is exhausted.")
+            if (
+                len(self._sessions) >= self._max_sessions
+                or client_count >= self._max_sessions_per_client
+            ):
+                raise DomainError(
+                    ErrorCode.RESOURCE_LIMIT,
+                    "Client session capacity is exhausted.",
+                )
             self._sessions[context.session_id] = _SessionState(context, now, now)
         return context
 
@@ -202,14 +204,20 @@ class ClientSessionProvider:
             or len(session_id) > 128
             or any(ord(char) < 0x21 for char in session_id)
         ):
-            raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client session is invalid.")
+            raise DomainError(
+                ErrorCode.PERMISSION_DENIED,
+                "The authenticated client session is invalid.",
+            )
         now, _wall_now = self._read_clocks()
         with self._lock:
             self._ensure_open()
             self._prune_expired_locked(now)
             state = self._sessions.get(session_id)
             if state is None:
-                raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client session is invalid.")
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "The authenticated client session is invalid.",
+                )
             if (
                 state.context.principal_id != client.client_id
                 or state.context.credential_id != client.credential_id

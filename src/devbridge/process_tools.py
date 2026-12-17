@@ -35,11 +35,12 @@ class ProcessToolRegistry:
                 raise TypeError("tools must contain only ProcessToolSetting values.")
             if not isinstance(tool.name, str) or not _TOOL_ID.fullmatch(tool.name):
                 raise ValueError("Process tool ID is invalid.")
+            if not isinstance(tool.executable, str):
+                raise ValueError("Process tool executable path is invalid.")
             path = PureWindowsPath(tool.executable)
-            components = tool.executable[3:].split("\\\\") if isinstance(tool.executable, str) and len(tool.executable) >= 3 else ()
+            components = tool.executable[3:].split("\\") if len(tool.executable) >= 3 else ()
             if (
-                not isinstance(tool.executable, str)
-                or len(tool.executable) > 2048
+                len(tool.executable) > 2048
                 or not path.is_absolute()
                 or not path.drive
                 or tool.executable.startswith("\\\\")

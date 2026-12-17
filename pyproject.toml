@@ -17,6 +17,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
   "pytest==8.4.2",
+  "dulwich==1.2.21",
 ]
 
 [project.scripts]

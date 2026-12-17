@@ -104,7 +104,7 @@ The repository currently provides:
 - [x] Use the existing minimal child environment; do not inherit the full server environment.
 - [x] Enforce timeout, combined output-size, Job Object process-tree termination, and one-active-process-per-service limits.
 - [x] Audit executable identity/hash, workspace/current-directory binding, approval state, argument count/digest, process outcome, and timing. Raw arguments and stdout/stderr are not persisted in outcome records; raw arguments remain memory-only until one-time commit.
-- [ ] Implement read-only Git status, diff, branch, and commit inspection only after the security design gate; see [English design](PHASE3_READ_ONLY_GIT_INSPECTION_DESIGN.md) and [Persian design](PHASE3_READ_ONLY_GIT_INSPECTION_DESIGN.fa.md). The design checkpoint is documented; no Git MCP tools are registered yet.
+- [ ] Complete the isolated Dulwich metadata spike and repository-containment review; see [English spike notes](PHASE3_DULWICH_METADATA_SPIKE.md) and [Persian spike notes](PHASE3_DULWICH_METADATA_SPIKE.fa.md). The spike reads HEAD/local branches/recent commits only; it is not composed into MCP. Only after its security gates pass may read-only Git status, diff, branch, and commit tools be implemented using the [English design](PHASE3_READ_ONLY_GIT_INSPECTION_DESIGN.md) and [Persian design](PHASE3_READ_ONLY_GIT_INSPECTION_DESIGN.fa.md).
 - [ ] Add separately approved Git mutations only if a concrete use case requires them.
 
 **Acceptance:** No unrestricted shell tool; approval shows exact executable, arguments, and working directory; timeouts/output limits and process-tree termination are tested.

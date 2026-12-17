@@ -164,7 +164,11 @@ def test_loads_operator_defined_process_tool_with_bounded_limits(tmp_path: Path)
         "'\\\\server\\share\\python.exe'",
         "'\\\\?\\C:\\python.exe'",
         "'C:\\tools\\..\\python.exe'",
+        "'C:\\tools\\.\\python.exe'",
+        "'C:\\tools\\python.exe.'",
         "'C:\\tools\\python.exe:stream'",
+        "'C:\\CON'",
+        "'C:\\\\tools\\python.exe'",
         "'C:/tools/python.exe'",
     ],
 )

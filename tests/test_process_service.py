@@ -441,3 +441,17 @@ def test_changed_workspace_root_invalidates_approval(tmp_path, monkeypatch):
         service.commit_approved(request_context=identity.context, request_id=approval.request_id)
     assert calls == []
     assert store.get_request(approval.request_id).state is ApprovalState.INVALIDATED
+
+
+def test_expired_process_approval_is_marked_expired_in_store(tmp_path, monkeypatch):
+    identity, _root, store, _tools, _presentations, calls, service = build_service(tmp_path, monkeypatch)
+    approval = prepare(service, identity)
+    future = approval.expires_at + 1
+    service._clock = lambda: future
+    store._clock = lambda: future
+
+    with pytest.raises(DomainError):
+        service.commit_approved(request_context=identity.context, request_id=approval.request_id)
+
+    assert store.get_request(approval.request_id).state is ApprovalState.EXPIRED
+    assert calls == []

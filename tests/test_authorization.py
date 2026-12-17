@@ -151,3 +151,17 @@ def test_authenticated_client_dynamic_grant_provider_failure_fails_closed() -> N
         policy.authorize_workspace_listing(context)
     with pytest.raises(DomainError):
         policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+
+
+def test_malformed_dynamic_grants_fail_closed_for_listing_and_access() -> None:
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (),
+        dynamic_client_grants=lambda _client_id: ("project-a",),  # type: ignore[arg-type]
+    )
+    context = _authenticated_context()
+
+    with pytest.raises(DomainError):
+        policy.authorize_workspace_listing(context)
+    with pytest.raises(DomainError):
+        policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)

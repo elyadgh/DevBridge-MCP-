@@ -89,7 +89,7 @@ class ProcessResourceIdentity:
             or not path.drive
             or self.working_directory_absolute_path.startswith("\\\\")
             or any(
-                unicodedata.category(char) in {"Cc", "Cf"}
+                unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"}
                 for char in self.working_directory_absolute_path
             )
         ):
@@ -182,7 +182,7 @@ def _validate_arguments(arguments: tuple[str, ...] | list[str]) -> tuple[str, ..
     for item in arguments:
         if (
             not isinstance(item, str)
-            or any(unicodedata.category(char) in {"Cc", "Cf"} for char in item)
+            or any(unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"} for char in item)
         ):
             raise DomainError(
                 ErrorCode.INVALID_ARGUMENT,
@@ -254,6 +254,7 @@ class ProcessApplicationService:
             not isinstance(working_directory, str)
             or len(working_directory) > 2048
             or "\x00" in working_directory
+            or any(unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"} for char in working_directory)
         ):
             raise DomainError(
                 ErrorCode.INVALID_ARGUMENT,

@@ -79,10 +79,11 @@ class ProcessResourceIdentity:
             or any(not isinstance(item, str) or not valid_identity(item) for item in self.working_directory_identity)
         ):
             raise ValueError("Working-directory HANDLE identity chain is invalid.")
+        if not isinstance(self.working_directory_absolute_path, str):
+            raise ValueError("Working-directory absolute path is invalid.")
         path = PureWindowsPath(self.working_directory_absolute_path)
         if (
-            not isinstance(self.working_directory_absolute_path, str)
-            or not path.is_absolute()
+            not path.is_absolute()
             or not path.drive
             or self.working_directory_absolute_path.startswith("\\\\")
             or any(ord(char) < 0x20 for char in self.working_directory_absolute_path)

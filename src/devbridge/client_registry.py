@@ -812,6 +812,106 @@ class ClientRegistryStore:
             )
         return expires_at > now
 
+    def run_if_identity_active(
+        self,
+        client_id: str,
+        credential_id: str,
+        action: Callable[[], object],
+    ) -> tuple[bool, object | None]:
+        """Run one bounded commit action while credential revocation is serialized.
+
+        BEGIN IMMEDIATE establishes a cross-process ordering point shared with every
+        registry mutation (revoke, rotate, and disable). If this lease starts first,
+        the action completes before that mutation can commit. If the mutation starts
+        first, the identity check observes its result and the action is not invoked.
+        The callback must not write to this registry and should be kept as short as
+        the protected side effect permits. Storage errors fail closed.
+        """
+        self._require_text(client_id, "client_id")
+        self._require_text(credential_id, "credential_id")
+        if not callable(action):
+            raise TypeError("action must be callable.")
+        now = self._clock()
+        try:
+            valid_clock = (
+                not isinstance(now, bool)
+                and isinstance(now, (int, float))
+                and math.isfinite(now)
+            )
+        except OverflowError:
+            valid_clock = False
+        if not valid_clock:
+            raise ClientRegistryStoreError("Client registry clock is invalid.")
+
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """
+                SELECT
+                    clients.status AS client_status,
+                    client_credentials.credential_id,
+                    client_credentials.client_id,
+                    client_credentials.secret_digest,
+                    client_credentials.created_at,
+                    client_credentials.expires_at,
+                    client_credentials.revoked_at
+                FROM client_credentials
+                INNER JOIN clients ON clients.client_id = client_credentials.client_id
+                WHERE clients.client_id = ? AND client_credentials.credential_id = ?
+                """,
+                (client_id, credential_id),
+            ).fetchone()
+            if row is None:
+                connection.commit()
+                return False, None
+            try:
+                status = ClientStatus(row["client_status"])
+                self._require_text(row["client_id"], "client_id")
+                credential = self._record_credential(row)
+            except (ValueError, TypeError, ClientRegistryStoreError) as exc:
+                raise ClientRegistryStoreError(
+                    "Client identity is corrupt; refusing commit authorization."
+                ) from exc
+            expires_at = credential.expires_at
+            if expires_at is not None:
+                try:
+                    valid_expiry = (
+                        not isinstance(expires_at, bool)
+                        and isinstance(expires_at, (int, float))
+                        and math.isfinite(expires_at)
+                    )
+                except OverflowError:
+                    valid_expiry = False
+                if not valid_expiry:
+                    raise ClientRegistryStoreError(
+                        "Credential expiry is corrupt; refusing commit authorization."
+                    )
+            active = (
+                status is ClientStatus.ACTIVE
+                and credential.revoked_at is None
+                and (expires_at is None or expires_at > now)
+            )
+            if not active:
+                connection.commit()
+                return False, None
+            result = action()
+            connection.commit()
+            return True, result
+        except ClientRegistryStoreError:
+            connection.rollback()
+            raise
+        except sqlite3.Error as exc:
+            connection.rollback()
+            raise ClientRegistryStoreError(
+                "Could not establish the client commit authorization lease."
+            ) from exc
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
     @staticmethod
     def verify_secret_digest(expected_digest: str, candidate_digest: str) -> bool:
         """Constant-time comparison helper for future transport authentication."""

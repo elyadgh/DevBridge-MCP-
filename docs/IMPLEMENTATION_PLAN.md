@@ -123,6 +123,7 @@ The repository currently provides:
 - [x] Integrate the lease around approved create/replace commits, including approval consumption and the journalled filesystem side effect; local shutdown and client-session closure are serialized with in-flight commits.
 - [x] Coordinate credential revocation with transactional invalidation of pending/approved requests, current-process session eviction, and registry-backed commit-time revalidation. Other processes reject stale in-memory sessions on next use.
 - [ ] Integrate session creation and per-request bearer verification into a transport adapter.
+- [x] Add an optional fail-closed dynamic client-grant source to `WorkspacePolicy`; authenticated-client contexts use only grants returned for their verified client ID, while STDIO keeps its existing static grants. This policy hook is not yet wired to the registry, transport, or atomic commit lease.
 - [ ] Enforce client/workspace grants in shared application services.
 - [ ] Add concurrency and per-client resource limits.
 - [ ] Test two or more simultaneous clients and cross-client denial.

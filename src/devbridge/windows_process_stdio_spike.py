@@ -332,9 +332,15 @@ def run_bounded_output_process_spike(
         if working_directory_pin is not None
         else ()
     )
-    kernel32, _ = windows_api()
-    _configure_process_apis(kernel32)
-    _configure_pipe_apis(kernel32)
+    try:
+        kernel32, _ = windows_api()
+        _configure_process_apis(kernel32)
+        _configure_pipe_apis(kernel32)
+    except BaseException:
+        pinned.close()
+        if working_directory_pin is not None:
+            working_directory_pin.close()
+        raise
 
     stdin_read = stdin_write = None
     stdout_read = stdout_write = None

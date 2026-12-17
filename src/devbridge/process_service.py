@@ -175,7 +175,7 @@ def _validate_arguments(arguments: tuple[str, ...] | list[str]) -> tuple[str, ..
     normalized: list[str] = []
     total = 0
     for item in arguments:
-        if not isinstance(item, str) or "\\x00" in item:
+        if not isinstance(item, str) or "\x00" in item:
             raise DomainError(ErrorCode.INVALID_ARGUMENT, "Each process argument must be a NUL-free string.")
         try:
             total += len(item.encode("utf-8", errors="strict"))

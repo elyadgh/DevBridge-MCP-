@@ -46,7 +46,16 @@ def test_revocation_invalidates_sessions_and_all_client_approvals(tmp_path: Path
     approved = _request(approvals, "client-a", context.session_id)
     approvals.decide(approved.request_id, approved=True)
 
-    other = _request(approvals, "client-b", "session-b")
+    other_credential = issue_credential()
+    registry.provision_client(
+        client_id="client-b",
+        display_label="Client B",
+        credential_id=other_credential.credential_id,
+        secret_digest=other_credential.secret_digest,
+        expires_at=None,
+    )
+    other_context = sessions.create_session(other_credential.bearer_token)
+    other = _request(approvals, "client-b", other_context.session_id)
     approvals.decide(other.request_id, approved=True)
 
     outcome = lifecycle.revoke_credential(issued.credential_id)
@@ -54,7 +63,8 @@ def test_revocation_invalidates_sessions_and_all_client_approvals(tmp_path: Path
     assert outcome.approval_cleanup_complete is True
     assert outcome.approvals_invalidated == 2
     assert outcome.sessions_invalidated == 1
-    assert sessions.active_session_count == 0
+    assert sessions.active_session_count == 1
+    sessions.require_active(other_context)
     assert approvals.get_request(pending.request_id).state is ApprovalState.INVALIDATED
     assert approvals.get_request(approved.request_id).state is ApprovalState.INVALIDATED
     assert approvals.get_request(other.request_id).state is ApprovalState.APPROVED

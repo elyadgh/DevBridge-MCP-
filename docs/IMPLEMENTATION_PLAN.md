@@ -117,6 +117,7 @@ The repository currently provides:
 - [x] Implement a transport-neutral bearer-credential verifier that checks active client status, digest, revocation, and expiry in one registry lookup. It is not yet connected to a transport.
 - [ ] Invoke credential verification at the transport boundary and enforce per-client permission policies.
 - [x] Implement a separate in-memory session provider with server-owned contexts, client/credential binding, idle and absolute expiry, per-client/global caps, restart invalidation, and credential revalidation. It is not connected to an MCP transport yet and does not provide an atomic barrier against concurrent revocation.
+- [x] Add a SQLite transaction-scoped active-identity commit lease primitive with cross-process revocation serialization tests; application-service and approval integration remain outstanding.
 - [ ] Coordinate credential revocation with session invalidation, pending-approval invalidation, and commit-time revalidation.
 - [ ] Integrate session creation and per-request bearer verification into a transport adapter.
 - [ ] Enforce client/workspace grants in shared application services.

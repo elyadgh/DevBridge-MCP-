@@ -311,6 +311,19 @@ class ProcessApplicationService:
             ):
                 raise ProcessApplicationError("Approval result does not match the server-owned process preview.")
             binding_valid = True
+        except Exception:
+            if record is not None and record.state is ApprovalState.APPROVED:
+                try:
+                    self._approval_store.invalidate_approved(
+                        record.request_id,
+                        client_id=context.client_id,
+                        session_id=context.session_id,
+                        workspace=registered.name,
+                        reason="resource_changed",
+                    )
+                except ApprovalConflict:
+                    pass
+            raise
         finally:
             with self._lock:
                 self._approval_slots_in_flight -= 1

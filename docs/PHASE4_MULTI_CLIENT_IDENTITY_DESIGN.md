@@ -2,7 +2,7 @@
 
 ## Status
 
-Design checkpoint only. This document does not add credentials, sessions, authentication endpoints, or change the current local STDIO identity model. No remote listener is enabled.
+Design checkpoint plus an isolated persistence foundation. `src/devbridge/client_registry.py` now defines a versioned SQLite schema for clients, credential digests, per-client workspace grants, and audit events, with tests for schema versioning and fail-closed behavior. It is not wired into the server or MCP tools. No credential generation, transport authentication, session provider, operator UI, or remote listener is implemented. The current local STDIO identity model remains unchanged.
 
 ## Goal and boundaries
 

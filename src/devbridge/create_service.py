@@ -125,7 +125,7 @@ class CreateApplicationService:
             registered.name,
             relative_path,
             content,
-            policy_version=self._policy.policy_version,
+            policy_version=self._policy.policy_version_for(request_context),
         )
         context = ApprovalContext.from_local_request(
             self._identity,

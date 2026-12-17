@@ -11,7 +11,7 @@ Prototype only. This module is not composed into the MCP server, and no Git tool
 - Reads HEAD, local `refs/heads/*`, and a bounded commit walk.
 - Does not invoke Git, a shell, or a subprocess.
 - Does not call Dulwich porcelain commands.
-- Rejects a `.git` file, a reparse-point `.git` directory, `.git/commondir`, `.git/objects/info/alternates`, `.git/info/grafts`, and `.git/shallow`.
+- Rejects a `.git` file, a reparse-point Workspace root or `.git` directory, `.git/commondir`, `.git/objects/info/alternates`, `.git/info/grafts`, and `.git/shallow`.
 - Closes the Dulwich repository object after inspection.
 - Adds tests for no-config-loading, no-mutation, branch/history output, unsupported metadata pointers, and invalid limits.
 

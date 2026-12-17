@@ -112,8 +112,12 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         description = value.get("description", name)
         timeout_seconds = value.get("timeout_seconds", 30.0)
         max_output_bytes = value.get("max_output_bytes", 256 * 1024)
-        if not isinstance(executable, str) or not executable.strip():
-            raise ConfigurationError(f"Process tool '{name}' requires an absolute executable path.")
+        if (
+            not isinstance(executable, str)
+            or not executable.strip()
+            or any(ord(char) < 0x20 for char in executable)
+        ):
+            raise ConfigurationError(f"Process tool '{name}' requires a valid absolute executable path.")
         windows_path = PureWindowsPath(executable)
         raw_components = executable[3:].split("\\\\") if len(executable) >= 3 else ()
         if (
@@ -138,6 +142,7 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
             not isinstance(description, str)
             or not description.strip()
             or len(description) > 256
+            or any(ord(char) < 0x20 for char in description)
         ):
             raise ConfigurationError(f"Process tool '{name}' description must be a non-empty string up to 256 characters.")
         if (

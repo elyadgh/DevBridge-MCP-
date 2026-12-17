@@ -11,6 +11,8 @@ import sys
 import time
 from collections.abc import Sequence
 
+from devbridge.approvals import ApprovalStore, ApprovalStoreError
+from devbridge.client_lifecycle import ClientLifecycleOutcome, ClientLifecycleService
 from devbridge.client_registry import (
     ClientRegistryConflict,
     ClientRegistryStore,
@@ -33,6 +35,16 @@ def _open_store() -> ClientRegistryStore:
         raise RuntimeError("Client administration is available only on the Windows local runtime.")
     state = WindowsPrivateStateDirectory.open_default()
     return ClientRegistryStore.from_private_state_directory(state)
+
+
+def _open_approval_store() -> ApprovalStore:
+    if sys.platform != "win32":
+        raise RuntimeError("Client administration is available only on the Windows local runtime.")
+    state = WindowsPrivateStateDirectory.open_default()
+    return ApprovalStore.from_private_state_directory(
+        state,
+        invalidate_stale_on_open=False,
+    )
 
 
 def _add_lifetime_argument(parser: argparse.ArgumentParser) -> None:
@@ -78,7 +90,11 @@ def _print_issued_credential(client_id: str, credential: IssuedCredential) -> No
     print("Remote authentication is not enabled yet; this credential is not currently usable.")
 
 
-def _run_command(args: argparse.Namespace, store: ClientRegistryStore) -> None:
+def _run_command(
+    args: argparse.Namespace,
+    store: ClientRegistryStore,
+    approvals: ApprovalStore | None = None,
+) -> None:
     if args.action == "create":
         client_id = "client_" + secrets.token_urlsafe(18)
         credential = issue_credential()
@@ -93,29 +109,46 @@ def _run_command(args: argparse.Namespace, store: ClientRegistryStore) -> None:
         _print_issued_credential(client_id, credential)
         return
 
-    if args.action == "rotate":
-        credential = issue_credential()
-        expires_at = time.time() + args.expires_in_days * SECONDS_PER_DAY
-        store.rotate_credential(
-            client_id=args.client_id,
-            credential_id=credential.credential_id,
-            secret_digest=credential.secret_digest,
-            expires_at=expires_at,
-        )
-        _print_issued_credential(args.client_id, credential)
-        return
+    if args.action in {"rotate", "revoke", "disable"}:
+        if approvals is None:
+            raise RuntimeError("Approval storage is required for client revocation operations.")
+        lifecycle = ClientLifecycleService(store, approvals)
+        if args.action == "rotate":
+            credential = issue_credential()
+            expires_at = time.time() + args.expires_in_days * SECONDS_PER_DAY
+            _credential, outcome = lifecycle.rotate_credential(
+                client_id=args.client_id,
+                credential_id=credential.credential_id,
+                secret_digest=credential.secret_digest,
+                expires_at=expires_at,
+            )
+            _print_issued_credential(args.client_id, credential)
+            _print_lifecycle_outcome(outcome)
+            return
 
-    if args.action == "revoke":
-        store.revoke_credential(args.credential_id)
-        print(f"Credential revoked: {args.credential_id}")
-        return
+        if args.action == "revoke":
+            outcome = lifecycle.revoke_credential(args.credential_id)
+            print(f"Credential revoked: {args.credential_id}")
+            _print_lifecycle_outcome(outcome)
+            return
 
-    if args.action == "disable":
-        store.disable_client(args.client_id)
+        outcome = lifecycle.disable_client(args.client_id)
         print(f"Client disabled: {args.client_id}")
+        _print_lifecycle_outcome(outcome)
         return
 
     raise RuntimeError("Unsupported client administration command.")
+
+
+def _print_lifecycle_outcome(outcome: ClientLifecycleOutcome) -> None:
+    print(f"Sessions invalidated in this process: {outcome.sessions_invalidated}")
+    if outcome.approval_cleanup_complete:
+        print(f"Pending/approved requests invalidated: {outcome.approvals_invalidated}")
+    else:
+        print(
+            "WARNING: approval-store cleanup failed. The credential is already revoked; "
+            "registry-backed requests and commits remain denied."
+        )
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -123,8 +156,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     try:
         with _open_store() as store:
-            _run_command(args, store)
+            if args.action == "create":
+                _run_command(args, store)
+            else:
+                with _open_approval_store() as approvals:
+                    _run_command(args, store, approvals)
     except (
+        ApprovalStoreError,
         ClientRegistryConflict,
         ClientRegistryStoreError,
         OSError,

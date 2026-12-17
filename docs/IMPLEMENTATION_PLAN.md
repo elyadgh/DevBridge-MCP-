@@ -119,7 +119,7 @@ The repository currently provides:
 - [x] Implement a separate in-memory session provider with server-owned contexts, client/credential binding, idle and absolute expiry, per-client/global caps, restart invalidation, and credential revalidation. It is not connected to an MCP transport yet; approved create/replace commits now use a separate atomic revocation lease.
 - [x] Add a SQLite transaction-scoped active-identity commit lease primitive with cross-process revocation serialization tests.
 - [x] Integrate the lease around approved create/replace commits, including approval consumption and the journalled filesystem side effect; local shutdown and client-session closure are serialized with in-flight commits.
-- [ ] Coordinate credential revocation with session invalidation, pending-approval invalidation, and commit-time revalidation.
+- [x] Coordinate credential revocation with transactional invalidation of pending/approved requests, current-process session eviction, and registry-backed commit-time revalidation. Other processes reject stale in-memory sessions on next use.
 - [ ] Integrate session creation and per-request bearer verification into a transport adapter.
 - [ ] Enforce client/workspace grants in shared application services.
 - [ ] Add concurrency and per-client resource limits.

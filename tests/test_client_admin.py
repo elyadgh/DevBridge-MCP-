@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from devbridge import client_admin
+from devbridge.approvals import ApprovalStore
 from devbridge.client_registry import ClientRegistryStore
 from devbridge.credentials import parse_bearer_credential
 
@@ -37,7 +38,9 @@ def test_local_admin_rotate_revokes_old_credential_and_prints_new_one(
         credential_id="cred_abcdefghijklmnop",
         secret_digest="a" * 64,
     )
+    approvals = ApprovalStore(tmp_path / "approvals.sqlite3")
     monkeypatch.setattr(client_admin, "_open_store", lambda: store)
+    monkeypatch.setattr(client_admin, "_open_approval_store", lambda: approvals)
 
     client_admin.main(["client", "rotate", "client-a"])
     output = capsys.readouterr().out
@@ -60,7 +63,9 @@ def test_local_admin_revoke_and_disable_actions(tmp_path: Path, monkeypatch, cap
         credential_id="cred_abcdefghijklmnop",
         secret_digest="b" * 64,
     )
+    approvals = ApprovalStore(tmp_path / "approvals.sqlite3")
     monkeypatch.setattr(client_admin, "_open_store", lambda: store)
+    monkeypatch.setattr(client_admin, "_open_approval_store", lambda: approvals)
 
     client_admin.main(["client", "revoke", "cred_abcdefghijklmnop"])
     client_admin.main(["client", "disable", "client-a"])

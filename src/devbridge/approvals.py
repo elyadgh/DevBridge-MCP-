@@ -110,16 +110,30 @@ class ApprovalStore:
     The caller must supply a private application-state database path.
     """
 
-    def __init__(self, database_path: str | Path, *, clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        database_path: str | Path,
+        *,
+        clock: Callable[[], float] = time.time,
+        invalidate_stale_on_open: bool = True,
+    ) -> None:
+        if not isinstance(invalidate_stale_on_open, bool):
+            raise ValueError("invalidate_stale_on_open must be boolean.")
         self._path = Path(database_path).expanduser().absolute()
         self._clock = clock
+        self._invalidate_stale_on_open = invalidate_stale_on_open
         self._path.parent.mkdir(parents=True, exist_ok=True)
         if self._path.exists() and self._path.is_symlink():
             raise ApprovalStoreError("Approval database must not be a symbolic link.")
         self._initialize()
 
     @classmethod
-    def from_private_state_directory(cls, state_directory):
+    def from_private_state_directory(
+        cls,
+        state_directory,
+        *,
+        invalidate_stale_on_open: bool = True,
+    ):
         """Open approvals.sqlite3 under a verified Windows private-state HANDLE guard."""
         from devbridge.windows_private_state import WindowsPrivateStateDirectory
 
@@ -128,7 +142,10 @@ class ApprovalStore:
         if state_directory.closed:
             raise ApprovalStoreError("Private Windows state-directory guard is closed.")
         try:
-            store = cls(state_directory.path_for("approvals.sqlite3"))
+            store = cls(
+                state_directory.path_for("approvals.sqlite3"),
+                invalidate_stale_on_open=invalidate_stale_on_open,
+            )
             state_directory.verify_child_file("approvals.sqlite3")
         except BaseException:
             state_directory.close()
@@ -214,31 +231,32 @@ class ApprovalStore:
                 if version not in (0, 1):
                     raise ApprovalStoreError("Unsupported approval database schema version.")
                 connection.execute("PRAGMA user_version = 1")
-                now = self._clock()
-                stale = connection.execute(
-                    "SELECT request_id, state FROM approvals WHERE state IN (?, ?)",
-                    (ApprovalState.PENDING.value, ApprovalState.APPROVED.value),
-                ).fetchall()
-                connection.execute(
-                    "UPDATE approvals SET state = ?, decision_at = ?, decision_reason = ? "
-                    "WHERE state IN (?, ?)",
-                    (
-                        ApprovalState.EXPIRED.value,
-                        now,
-                        "server_restart",
-                        ApprovalState.PENDING.value,
-                        ApprovalState.APPROVED.value,
-                    ),
-                )
-                for row in stale:
-                    self._audit(
-                        connection,
-                        row["request_id"],
-                        "server_restart",
-                        ApprovalState.EXPIRED,
-                        now,
-                        "outstanding approval invalidated on startup",
+                if self._invalidate_stale_on_open:
+                    now = self._clock()
+                    stale = connection.execute(
+                        "SELECT request_id, state FROM approvals WHERE state IN (?, ?)",
+                        (ApprovalState.PENDING.value, ApprovalState.APPROVED.value),
+                    ).fetchall()
+                    connection.execute(
+                        "UPDATE approvals SET state = ?, decision_at = ?, decision_reason = ? "
+                        "WHERE state IN (?, ?)",
+                        (
+                            ApprovalState.EXPIRED.value,
+                            now,
+                            "server_restart",
+                            ApprovalState.PENDING.value,
+                            ApprovalState.APPROVED.value,
+                        ),
                     )
+                    for row in stale:
+                        self._audit(
+                            connection,
+                            row["request_id"],
+                            "server_restart",
+                            ApprovalState.EXPIRED,
+                            now,
+                            "outstanding approval invalidated on startup",
+                        )
         except ApprovalStoreError:
             raise
         except (sqlite3.Error, OSError) as exc:
@@ -606,6 +624,59 @@ class ApprovalStore:
             return self._record(updated)
         except sqlite3.Error as exc:
             raise ApprovalStoreError("Could not invalidate approval.") from exc
+
+    def invalidate_client_approvals(self, client_id: str, *, reason: str) -> int:
+        """Invalidate every pending/approved request owned by one revoked client.
+
+        The update is transactional with trusted UI decisions. Consumed, rejected,
+        expired, and already-invalidated requests remain unchanged.
+        """
+        self._require_text(client_id, "client_id")
+        allowed_reasons = {
+            "credential_revoked",
+            "credential_rotated",
+            "client_disabled",
+        }
+        if not isinstance(reason, str) or reason not in allowed_reasons:
+            raise ValueError("Invalid client-approval invalidation reason.")
+        now = self._clock()
+        try:
+            with self._transaction() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT request_id FROM approvals
+                    WHERE client_id = ? AND state IN (?, ?)
+                    ORDER BY request_id
+                    """,
+                    (client_id, ApprovalState.PENDING.value, ApprovalState.APPROVED.value),
+                ).fetchall()
+                connection.execute(
+                    """
+                    UPDATE approvals
+                    SET state = ?, decision_at = ?, decision_reason = ?
+                    WHERE client_id = ? AND state IN (?, ?)
+                    """,
+                    (
+                        ApprovalState.INVALIDATED.value,
+                        now,
+                        reason,
+                        client_id,
+                        ApprovalState.PENDING.value,
+                        ApprovalState.APPROVED.value,
+                    ),
+                )
+                for row in rows:
+                    self._audit(
+                        connection,
+                        row["request_id"],
+                        "client_revocation",
+                        ApprovalState.INVALIDATED,
+                        now,
+                        reason,
+                    )
+            return len(rows)
+        except sqlite3.Error as exc:
+            raise ApprovalStoreError("Could not invalidate client approvals.") from exc
 
     def record_process_outcome(
         self,

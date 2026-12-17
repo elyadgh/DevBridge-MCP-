@@ -327,6 +327,7 @@ class ClientSessionProvider:
         now, _wall_now = self._read_clocks()
         with self._lock:
             self._prune_expired_locked(now)
+            self._prune_inactive_locked()
             return len(self._sessions)
 
     def close(self) -> None:

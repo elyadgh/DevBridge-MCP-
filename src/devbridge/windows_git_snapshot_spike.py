@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from devbridge.git_inspection_spike import GitInspectionSpikeError, GitRepositoryMetadata, inspect_git_metadata_spike
+from devbridge.git_inspection_spike import GitRepositoryMetadata, inspect_git_metadata_spike
 from devbridge.windows_native_directory import list_directory_from_chain
 from devbridge.windows_native_fs_leaf import (
     MAX_FILE_READ_HARD_LIMIT,

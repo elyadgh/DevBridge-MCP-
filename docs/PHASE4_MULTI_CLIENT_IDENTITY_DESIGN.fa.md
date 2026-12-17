@@ -141,6 +141,10 @@ Cloudflare Access می‌تواند لایهٔ بیرونی دفاع باشد، 
 - تست‌ها و رفتار STDIO فعلی بدون تغییر باقی بمانند.
 - CI روی Windows و Ubuntu؛ تست واقعی TLS/Proxy به فاز Transport تعلق دارد.
 
+## Primitive هماهنگی Commit و Revocation
+
+در Registry یک Lease تراکنشی اختیاری اضافه شده است. این متد با `BEGIN IMMEDIATE` قفل نوشتن SQLite را می‌گیرد، فعال‌بودن دقیق جفت Client/Credential را دوباره بررسی می‌کند و Callback محدود را پیش از آزادکردن تراکنش اجرا می‌کند. عملیات لغو، Rotation و غیرفعال‌سازی Registry از همان مرز تراکنش نوشتن استفاده می‌کنند؛ بنابراین بین Callback و تغییر وضعیت Credential ترتیب قطعی و بین‌فرایندی برقرار می‌شود. این Primitive هنوز به سرویس‌های Commit یا Transport متصل نشده و به‌تنهایی Approvalهای معلق را باطل نمی‌کند. هنگام اتصال باید Callback فقط Side Effect محافظت‌شده را پوشش دهد، داخل آن روی Registry نوشتن انجام نشود و خطای Store باعث Fail Closed شود.
+
 ## ترتیب پیاده‌سازی
 
 1. تعریف مدل Versioned برای Client/Credential و تست Migration بدون اضافه‌کردن Transport.

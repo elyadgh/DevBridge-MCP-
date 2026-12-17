@@ -304,7 +304,9 @@ class ProcessApplicationService:
                 "PRIVILEGE WARNING: The process runs with the same Windows account privileges as DevBridge. "
                 "The selected Workspace working directory is NOT an operating-system sandbox. "
                 "The process may read or modify files outside this Workspace and may access the network. "
-                "Review the executable and every argument. Do not put passwords, API keys, or tokens in arguments."
+                "Its stdout and stderr are returned to the requesting AI client. "
+                "Review the executable and every argument. Do not put passwords, API keys, or tokens in arguments, "
+                "and do not run tools that print secrets or private data."
             ),
         )
 

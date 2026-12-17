@@ -104,7 +104,7 @@ The repository currently provides:
 - [x] Use the existing minimal child environment; do not inherit the full server environment.
 - [x] Enforce timeout, combined output-size, Job Object process-tree termination, and one-active-process-per-service limits.
 - [x] Audit executable identity/hash, workspace/current-directory binding, approval state, argument count/digest, process outcome, and timing. Raw arguments and stdout/stderr are not persisted in outcome records; raw arguments remain memory-only until one-time commit.
-- [ ] Add read-only Git status, diff, branch, and commit inspection.
+- [ ] Implement read-only Git status, diff, branch, and commit inspection only after the security design gate; see [English design](PHASE3_READ_ONLY_GIT_INSPECTION_DESIGN.md) and [Persian design](PHASE3_READ_ONLY_GIT_INSPECTION_DESIGN.fa.md). The design checkpoint is documented; no Git MCP tools are registered yet.
 - [ ] Add separately approved Git mutations only if a concrete use case requires them.
 
 **Acceptance:** No unrestricted shell tool; approval shows exact executable, arguments, and working directory; timeouts/output limits and process-tree termination are tested.

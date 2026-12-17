@@ -115,13 +115,21 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         if not isinstance(executable, str) or not executable.strip():
             raise ConfigurationError(f"Process tool '{name}' requires an absolute executable path.")
         windows_path = PureWindowsPath(executable)
+        raw_components = executable[3:].split("\\\\") if len(executable) >= 3 else ()
         if (
             not windows_path.is_absolute()
             or not windows_path.drive
             or executable.startswith("\\\\")
             or "/" in executable
-            or any(":" in part for part in windows_path.parts[1:])
-            or any(part in {".", ".."} for part in windows_path.parts)
+            or windows_path.is_reserved()
+            or not raw_components
+            or any(
+                not part
+                or part in {".", ".."}
+                or part.endswith((".", " "))
+                or ":" in part
+                for part in raw_components
+            )
         ):
             raise ConfigurationError(
                 f"Process tool '{name}' executable must be an absolute local Windows path without traversal or ADS."

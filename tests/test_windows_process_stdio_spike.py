@@ -214,3 +214,13 @@ def test_working_directory_handle_chain_stays_pinned_until_process_tree_finishes
     assert "error" not in outcome, repr(outcome.get("error"))
     assert outcome["result"].exit_code == 0
     assert outcome["result"].working_directory_identity == expected_identity
+
+
+@pytest.mark.parametrize("timeout", [0, 0.01, 30.01, True, float("nan"), float("inf")])
+def test_rejects_invalid_timeout_before_opening_process_resources(timeout):
+    with pytest.raises(ValueError, match="timeout_seconds"):
+        run_bounded_output_process_spike(
+            sys.executable,
+            (),
+            timeout_seconds=timeout,
+        )

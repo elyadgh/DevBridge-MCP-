@@ -190,10 +190,12 @@ class WorkspacePolicy:
         self._identity_provider.require_active(context)
         if context.transport is TransportKind.AUTHENTICATED_CLIENT:
             dynamic = self._current_client_grants(context.principal_id)
-            static = self._grants.get((context.principal_id, "*"), frozenset())
             if (
-                WorkspaceOperation.WORKSPACE_LIST not in static
-                and not any(WorkspaceOperation.WORKSPACE_LIST in grant.operations for grant in dynamic)
+                context.principal_id not in self._workspace_list_principals
+                or not any(
+                    WorkspaceOperation.WORKSPACE_LIST in grant.operations
+                    for grant in dynamic
+                )
             ):
                 raise DomainError(
                     ErrorCode.PERMISSION_DENIED,

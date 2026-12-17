@@ -109,14 +109,19 @@ Delete, move, rename, recursive cleanup, and automatic backup deletion are not i
 
 ## Process execution
 
-No process or shell tool is currently exposed. Any future implementation must:
-- Use executable plus argument arrays; never interpolate model-controlled values into a shell command.
-- Require trusted approval for every terminal command in the initial release.
-- Restrict working directory to an authorized workspace.
-- Filter environment variables and avoid inheriting secrets by default.
-- Apply timeouts, output caps, concurrency limits, and process-tree termination.
-- Audit executable, arguments, working directory, approval, and outcome with secret redaction.
-- Treat stdout and stderr as untrusted data.
+The local Windows-only process capability is implemented and exposed through MCP only when a Workspace explicitly grants `process.execute` and at least one operator-defined process tool is configured. It is not enabled by default. Non-Windows hosts fail closed when this grant is enabled.
+
+- The operator owns the executable registry in local configuration. The model selects a registered tool ID; it cannot choose the executable path.
+- The model supplies an argument array, never a shell command string. DevBridge does not use `shell=True` or shell interpolation. **Registering an interpreter (such as Python) can still allow arbitrary code through its arguments; the operator must treat each registry entry as a capability and review it accordingly.**
+- Every invocation requires a trusted local Windows approval. The preview displays the exact executable, arguments, working directory, timeout, and output limit. Approval decisions are not available through MCP.
+- Commit accepts only a one-time request ID. It revalidates the Workspace grant, policy and tool-registry versions, executable file identity/SHA-256, and working-directory HANDLE identity chain before launch.
+- The process starts suspended, uses a restricted inherited stdio handle list and a minimal environment, and is assigned to a Job Object before its primary thread resumes. Timeout, combined output limit, and process-tree cleanup are enforced by the Windows runner.
+- stdin is closed immediately (the child receives EOF). stdout and stderr are returned to the requesting AI client and must be treated as untrusted data.
+- Raw arguments are not persisted in SQLite. The approval binding stores their count and SHA-256 digest; the exact array remains in memory until the one-time commit and is displayed in the trusted approval preview. Outcome audit events store only a digest and bounded metadata, not raw arguments or output.
+- A Workspace working directory is **not an operating-system sandbox**. A child runs with the DevBridge Windows account's privileges and may access files outside the Workspace or use the network. The minimal environment and working directory do not restrict those privileges.
+- Process execution is currently Windows-only and requires manual validation on the target Windows desktop. CI does not prove isolation from the user account, a hostile local administrator/kernel, or all filesystem/filter configurations.
+
+Do not pass passwords, API keys, or tokens as arguments. Do not run tools that print credentials or private data. The approval preview and argument digest are not secret-detection or secret-protection mechanisms.
 
 ## Prompt injection and untrusted content
 

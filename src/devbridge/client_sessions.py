@@ -345,6 +345,42 @@ class ClientSessionProvider:
             state.last_activity_monotonic = now
             return result
 
+    def invalidate_client_sessions(
+        self,
+        client_id: str,
+        *,
+        except_credential_id: str | None = None,
+    ) -> int:
+        """Evict this process's sessions for a client after credential lifecycle changes.
+
+        Other processes may retain inert entries until their next request; registry
+        authentication and commit leases still reject any revoked identity.
+        """
+        if (
+            not isinstance(client_id, str)
+            or not client_id
+            or len(client_id) > 128
+            or any(ord(char) < 0x20 for char in client_id)
+        ):
+            raise ValueError("client_id is invalid.")
+        if except_credential_id is not None and (
+            not isinstance(except_credential_id, str)
+            or not except_credential_id
+            or len(except_credential_id) > 128
+            or any(ord(char) < 0x20 for char in except_credential_id)
+        ):
+            raise ValueError("except_credential_id is invalid.")
+        with self._lock:
+            removed = [
+                session_id
+                for session_id, state in self._sessions.items()
+                if state.context.principal_id == client_id
+                and state.context.credential_id != except_credential_id
+            ]
+            for session_id in removed:
+                self._sessions.pop(session_id, None)
+            return len(removed)
+
     def close_session(self, context: RequestContext) -> bool:
         """Close a session only when given its exact server-owned context object."""
         if not isinstance(context, RequestContext):

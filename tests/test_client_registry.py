@@ -272,6 +272,7 @@ def test_workspace_grant_update_waits_for_active_authorized_commit_lease(
 
     lease_entered = threading.Event()
     release_lease = threading.Event()
+    grant_update_started = threading.Event()
     grant_update_finished = threading.Event()
     lease_results: list[tuple[bool, object | None]] = []
 
@@ -292,6 +293,7 @@ def test_workspace_grant_update_waits_for_active_authorized_commit_lease(
         )
 
     def remove_grant() -> None:
+        grant_update_started.set()
         store.set_workspace_grants("client-a", {})
         grant_update_finished.set()
 
@@ -301,6 +303,7 @@ def test_workspace_grant_update_waits_for_active_authorized_commit_lease(
 
     update_thread = threading.Thread(target=remove_grant)
     update_thread.start()
+    assert grant_update_started.wait(3)
     assert not grant_update_finished.wait(0.1)
 
     release_lease.set()

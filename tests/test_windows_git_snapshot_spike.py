@@ -62,7 +62,7 @@ def test_snapshot_contains_only_required_git_metadata_and_never_config(tmp_path)
         encoding="utf-8",
     )
 
-    with WindowsPrivateStateDirectory.open_under(tmp_path / "localappdata") as state:
+    with open_private_state(tmp_path) as state:
         with create_windows_git_metadata_snapshot(workspace, state) as snapshot_root:
             git_dir = snapshot_root / ".git"
             assert (git_dir / "HEAD").is_file()
@@ -86,7 +86,7 @@ def test_snapshot_does_not_modify_source_git_metadata(tmp_path):
     ]
     before = {p.relative_to(workspace).as_posix(): p.read_bytes() for p in tracked if p.exists()}
 
-    with WindowsPrivateStateDirectory.open_under(tmp_path / "localappdata") as state:
+    with open_private_state(tmp_path) as state:
         inspect_git_metadata_via_windows_snapshot(workspace, state)
 
     after = {p.relative_to(workspace).as_posix(): p.read_bytes() for p in tracked if p.exists()}
@@ -100,7 +100,7 @@ def test_snapshot_rejects_external_object_alternates_and_cleans_up(tmp_path):
     info.mkdir(parents=True, exist_ok=True)
     (info / "alternates").write_text("C:/outside/objects\n", encoding="utf-8")
 
-    with WindowsPrivateStateDirectory.open_under(tmp_path / "localappdata") as state:
+    with open_private_state(tmp_path) as state:
         with pytest.raises(WindowsGitSnapshotError, match="alternates"):
             inspect_git_metadata_via_windows_snapshot(workspace, state)
         assert list(state.path.iterdir()) == []
@@ -117,7 +117,7 @@ def test_snapshot_rejects_reparse_points_inside_required_git_tree(tmp_path):
     except (OSError, NotImplementedError):
         pytest.skip("Symlink creation is unavailable in this CI environment.")
 
-    with WindowsPrivateStateDirectory.open_under(tmp_path / "localappdata") as state:
+    with open_private_state(tmp_path) as state:
         with pytest.raises(WindowsGitSnapshotError):
             inspect_git_metadata_via_windows_snapshot(workspace, state)
         assert list(state.path.iterdir()) == []
@@ -141,7 +141,7 @@ def test_snapshot_rejects_file_identity_mismatch_after_enumeration(tmp_path, mon
         classmethod(open_decoy_for_head),
     )
 
-    with WindowsPrivateStateDirectory.open_under(tmp_path / "localappdata") as state:
+    with open_private_state(tmp_path) as state:
         with pytest.raises(WindowsGitSnapshotError, match="identity"):
             inspect_git_metadata_via_windows_snapshot(workspace, state)
         assert list(state.path.iterdir()) == []
@@ -168,7 +168,7 @@ def test_snapshot_rejects_source_tree_change_during_copy(tmp_path, monkeypatch):
 
     monkeypatch.setattr(snapshot_module, "_copy_tree", copy_then_add_ref)
 
-    with WindowsPrivateStateDirectory.open_under(tmp_path / "localappdata") as state:
+    with open_private_state(tmp_path) as state:
         with pytest.raises(WindowsGitSnapshotError, match="changed during snapshot"):
             inspect_git_metadata_via_windows_snapshot(workspace, state)
         assert list(state.path.iterdir()) == []
@@ -179,7 +179,7 @@ def test_snapshot_file_size_limits_fail_closed_and_cleanup(tmp_path, monkeypatch
     workspace = make_repository(tmp_path / "workspace")
     monkeypatch.setattr(snapshot_module, "MAX_GIT_SNAPSHOT_FILE_BYTES", 1)
 
-    with WindowsPrivateStateDirectory.open_under(tmp_path / "localappdata") as state:
+    with open_private_state(tmp_path) as state:
         with pytest.raises(WindowsGitSnapshotError, match="per-file"):
             inspect_git_metadata_via_windows_snapshot(workspace, state)
         assert list(state.path.iterdir()) == []

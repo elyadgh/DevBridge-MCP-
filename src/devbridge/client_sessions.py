@@ -48,7 +48,8 @@ class ClientSessionProvider:
     """Manage opaque client sessions bound to verified client credentials.
 
     Session context validity uses exact object identity. The bearer token is never
-    retained. Every transport request must call ``authenticate_request`` before
+    retained. When an approval store is supplied, closing one session invalidates its
+    pending and approved requests. Every transport request must call ``authenticate_request`` before
     dispatch. Approved create/replace commits use ``run_if_active`` to serialize
     their side effects with registry revocation. Lifecycle administration also evicts
     matching sessions in the current process; other processes reject stale sessions

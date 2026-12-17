@@ -13,6 +13,7 @@ from pathlib import Path
 
 
 _MAX_RECENT_COMMITS = 50
+_MAX_GIT_METADATA_ENTRIES = 100_000
 
 
 class GitInspectionSpikeError(ValueError):
@@ -45,6 +46,31 @@ def _require_real_directory(path: Path, label: str) -> None:
         raise GitInspectionSpikeError(f"{label} is unavailable.") from exc
     if not stat.S_ISDIR(st.st_mode) or _is_reparse_point(st):
         raise GitInspectionSpikeError(f"{label} must be a real directory, not a link or reparse point.")
+
+
+def _reject_reparse_tree(git_dir: Path) -> None:
+    pending = [git_dir]
+    visited = 0
+    while pending:
+        current = pending.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    visited += 1
+                    if visited > _MAX_GIT_METADATA_ENTRIES:
+                        raise GitInspectionSpikeError("Git metadata contains too many entries for this spike.")
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                    except OSError as exc:
+                        raise GitInspectionSpikeError("Git metadata entry could not be inspected.") from exc
+                    if stat.S_ISLNK(st.st_mode) or _is_reparse_point(st):
+                        raise GitInspectionSpikeError("Git metadata contains a symlink or reparse point.")
+                    if stat.S_ISDIR(st.st_mode):
+                        pending.append(Path(entry.path))
+                    elif not stat.S_ISREG(st.st_mode):
+                        raise GitInspectionSpikeError("Git metadata contains an unsupported filesystem entry.")
+        except OSError as exc:
+            raise GitInspectionSpikeError("Git metadata directory could not be inspected.") from exc
 
 
 def _reject_external_metadata_references(git_dir: Path) -> None:
@@ -84,6 +110,7 @@ def inspect_git_metadata_spike(
 
     git_dir = root / ".git"
     _require_real_directory(git_dir, "Workspace .git metadata")
+    _reject_reparse_tree(git_dir)
     _reject_external_metadata_references(git_dir)
     _require_real_directory(git_dir / "objects", "Git object store")
     _require_real_directory(git_dir / "refs", "Git refs directory")

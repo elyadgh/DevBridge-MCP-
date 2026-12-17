@@ -245,15 +245,9 @@ class WorkspacePolicy:
         self._identity_provider.require_active(context)
         if context.transport is TransportKind.AUTHENTICATED_CLIENT:
             dynamic = self._current_client_grants(context.principal_id)
-            static_listing = any(
-                WorkspaceOperation.WORKSPACE_LIST in operations
-                for (principal, _workspace), operations in self._grants.items()
-                if principal == context.principal_id
-            )
             if (
                 context.principal_id not in self._workspace_list_principals
-                or not static_listing
-                and not any(
+                or not any(
                     WorkspaceOperation.WORKSPACE_LIST in grant.operations
                     for grant in dynamic
                 )
@@ -282,16 +276,16 @@ class WorkspacePolicy:
         if not isinstance(operation, WorkspaceOperation):
             raise DomainError(ErrorCode.PERMISSION_DENIED, "Unknown workspace operation is denied.")
 
-        allowed = self._grants.get((context.principal_id, workspace), frozenset())
         if context.transport is TransportKind.AUTHENTICATED_CLIENT:
             dynamic = self._current_client_grants(context.principal_id)
-            dynamic_allowed = frozenset(
+            allowed = frozenset(
                 granted_operation
                 for grant in dynamic
                 if grant.workspace == workspace
                 for granted_operation in grant.operations
             )
-            allowed = allowed | dynamic_allowed
+        else:
+            allowed = self._grants.get((context.principal_id, workspace), frozenset())
         if operation not in allowed:
             raise DomainError(
                 ErrorCode.PERMISSION_DENIED,

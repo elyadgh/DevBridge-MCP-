@@ -11,13 +11,13 @@ Prototype only. This module is not composed into the MCP server, and no Git tool
 - Reads HEAD, local `refs/heads/*`, and a bounded commit walk.
 - Does not invoke Git, a shell, or a subprocess.
 - Does not call Dulwich porcelain commands.
-- Rejects a `.git` file, a reparse-point `.git` directory, `.git/commondir`, and `.git/objects/info/alternates`.
+- Rejects a `.git` file, a reparse-point `.git` directory, `.git/commondir`, `.git/objects/info/alternates`, `.git/info/grafts`, and `.git/shallow`.
 - Closes the Dulwich repository object after inspection.
 - Adds tests for no-config-loading, no-mutation, branch/history output, unsupported metadata pointers, and invalid limits.
 
 ## Explicit limitations
 
-This spike is not a production filesystem security boundary. It does not yet prove that every nested directory/file under `.git` is free of symlinks or reparse points, does not provide handle-relative access to all Git object files, and does not implement status or diff. The test that patches `ConfigFile.from_path` is a narrow guard against configuration loading in the current metadata path; it is not proof that every Dulwich code path is safe.
+This spike is not a production filesystem security boundary. It does not yet prove that every nested directory/file under `.git` is free of symlinks or reparse points, does not provide handle-relative access to all Git object files, and does not implement status or diff. A private `Repo` subclass supplies an empty `ConfigDict` and overrides the config stack, so the metadata path does not load local/global config. The test that patches `ConfigFile.from_path` is a regression guard for this path; it is not proof that every Dulwich code path is safe.
 
 The development dependency must not be moved into runtime dependencies until the repository-containment review is complete.
 

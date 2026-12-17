@@ -86,9 +86,9 @@ A separate local-only command manages future remote-client records. It is not an
 
 ```powershell
 devbridge-admin client create --label "Build agent"
-devbridge-admin client rotate client_<id>
-devbridge-admin client revoke cred_<id>
-devbridge-admin client disable client_<id>
+devbridge-admin client rotate CLIENT_ID
+devbridge-admin client revoke CREDENTIAL_ID
+devbridge-admin client disable CLIENT_ID
 ```
 
 - Credentials contain a 256-bit random secret and expire after 90 days by default; use `--expires-in-days` to select 1–3650 days.

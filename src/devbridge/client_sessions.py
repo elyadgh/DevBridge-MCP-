@@ -1,0 +1,263 @@
+"""In-memory, server-owned sessions for independently authenticated clients.
+
+This provider is transport-neutral and is not wired into the current STDIO server.
+Every request must present its bearer credential and session ID; the credential is
+revalidated for each request and again whenever application services call
+``require_active``. Sessions are process-local and never survive a restart.
+"""
+from __future__ import annotations
+
+import math
+import secrets
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from devbridge.client_authentication import (
+    ClientAuthenticationError,
+    ClientAuthenticationService,
+)
+from devbridge.errors import DomainError, ErrorCode
+from devbridge.identity import (
+    IdentityAssurance,
+    RequestContext,
+    TransportKind,
+)
+
+
+DEFAULT_IDLE_TIMEOUT_SECONDS = 30 * 60
+DEFAULT_ABSOLUTE_TIMEOUT_SECONDS = 8 * 60 * 60
+DEFAULT_MAX_SESSIONS = 128
+DEFAULT_MAX_SESSIONS_PER_CLIENT = 8
+_MAX_IDLE_TIMEOUT_SECONDS = 24 * 60 * 60
+_MAX_ABSOLUTE_TIMEOUT_SECONDS = 7 * 24 * 60 * 60
+_MAX_SESSIONS = 4096
+
+
+class ClientSessionError(RuntimeError):
+    """A client session could not be created or validated."""
+
+
+@dataclass(slots=True)
+class _SessionState:
+    context: RequestContext
+    created_monotonic: float
+    last_activity_monotonic: float
+
+
+class ClientSessionProvider:
+    """Manage opaque client sessions bound to verified client credentials.
+
+    Session context validity uses exact object identity. The bearer token is never
+    retained. Every transport request must call ``authenticate_request`` before
+    dispatch, and application services may call ``require_active`` to revalidate
+    the backing client/credential pair immediately before sensitive operations.
+    """
+
+    def __init__(
+        self,
+        authentication: ClientAuthenticationService,
+        *,
+        idle_timeout_seconds: float = DEFAULT_IDLE_TIMEOUT_SECONDS,
+        absolute_timeout_seconds: float = DEFAULT_ABSOLUTE_TIMEOUT_SECONDS,
+        max_sessions: int = DEFAULT_MAX_SESSIONS,
+        max_sessions_per_client: int = DEFAULT_MAX_SESSIONS_PER_CLIENT,
+        monotonic_clock: Callable[[], float] = time.monotonic,
+        wall_clock: Callable[[], float] = time.time,
+    ) -> None:
+        if not isinstance(authentication, ClientAuthenticationService):
+            raise TypeError("authentication must be a ClientAuthenticationService.")
+        self._idle_timeout = self._validate_timeout(
+            idle_timeout_seconds, "idle_timeout_seconds", _MAX_IDLE_TIMEOUT_SECONDS
+        )
+        self._absolute_timeout = self._validate_timeout(
+            absolute_timeout_seconds, "absolute_timeout_seconds", _MAX_ABSOLUTE_TIMEOUT_SECONDS
+        )
+        if self._idle_timeout > self._absolute_timeout:
+            raise ValueError("idle timeout cannot exceed absolute session timeout.")
+        if (
+            isinstance(max_sessions, bool)
+            or not isinstance(max_sessions, int)
+            or not 1 <= max_sessions <= _MAX_SESSIONS
+        ):
+            raise ValueError("max_sessions is outside the supported range.")
+        if (
+            isinstance(max_sessions_per_client, bool)
+            or not isinstance(max_sessions_per_client, int)
+            or not 1 <= max_sessions_per_client <= max_sessions
+        ):
+            raise ValueError("max_sessions_per_client is outside the supported range.")
+        if not callable(monotonic_clock) or not callable(wall_clock):
+            raise TypeError("session clocks must be callable.")
+        self._authentication = authentication
+        self._max_sessions = max_sessions
+        self._max_sessions_per_client = max_sessions_per_client
+        self._monotonic_clock = monotonic_clock
+        self._wall_clock = wall_clock
+        self._server_instance_id = secrets.token_urlsafe(24)
+        self._sessions: dict[str, _SessionState] = {}
+        self._lock = threading.RLock()
+        self._closed = False
+
+    @staticmethod
+    def _validate_timeout(value: float, name: str, maximum: int) -> float:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{name} must be a finite positive number.")
+        try:
+            valid = math.isfinite(value) and 0 < value <= maximum
+        except OverflowError:
+            valid = False
+        if not valid:
+            raise ValueError(f"{name} must be a finite positive number no greater than {maximum}.")
+        return float(value)
+
+    def _read_clocks(self) -> tuple[float, float]:
+        try:
+            monotonic_now = self._monotonic_clock()
+            wall_now = self._wall_clock()
+            valid = (
+                not isinstance(monotonic_now, bool)
+                and isinstance(monotonic_now, (int, float))
+                and math.isfinite(monotonic_now)
+                and not isinstance(wall_now, bool)
+                and isinstance(wall_now, (int, float))
+                and math.isfinite(wall_now)
+            )
+        except (OverflowError, TypeError, ValueError):
+            valid = False
+        if not valid:
+            raise DomainError(ErrorCode.OPERATION_FAILED, "Client session clock is unavailable.")
+        return float(monotonic_now), float(wall_now)
+
+    def _authenticate_token(self, bearer_token: str):
+        try:
+            return self._authentication.authenticate(bearer_token)
+        except ClientAuthenticationError:
+            raise DomainError(
+                ErrorCode.PERMISSION_DENIED,
+                "The authenticated client session is invalid.",
+            ) from None
+
+    def _ensure_open(self) -> None:
+        if self._closed:
+            raise DomainError(ErrorCode.PERMISSION_DENIED, "Client session is no longer active.")
+
+    def _prune_expired_locked(self, now: float) -> None:
+        expired = [
+            session_id
+            for session_id, state in self._sessions.items()
+            if now - state.last_activity_monotonic >= self._idle_timeout
+            or now - state.created_monotonic >= self._absolute_timeout
+        ]
+        for session_id in expired:
+            self._sessions.pop(session_id, None)
+
+    def create_session(self, bearer_token: str) -> RequestContext:
+        """Authenticate a credential and create one process-local session."""
+        client = self._authenticate_token(bearer_token)
+        now, wall_now = self._read_clocks()
+        context = RequestContext(
+            principal_id=client.client_id,
+            session_id=secrets.token_urlsafe(32),
+            server_instance_id=self._server_instance_id,
+            transport=TransportKind.AUTHENTICATED_CLIENT,
+            identity_assurance=IdentityAssurance.VERIFIED_BEARER_CREDENTIAL,
+            created_at=wall_now,
+            credential_id=client.credential_id,
+        )
+        with self._lock:
+            self._ensure_open()
+            self._prune_expired_locked(now)
+            client_count = sum(
+                1 for state in self._sessions.values()
+                if state.context.principal_id == client.client_id
+            )
+            if len(self._sessions) >= self._max_sessions or client_count >= self._max_sessions_per_client:
+                raise DomainError(ErrorCode.RESOURCE_LIMIT, "Client session capacity is exhausted.")
+            self._sessions[context.session_id] = _SessionState(context, now, now)
+        return context
+
+    def authenticate_request(self, bearer_token: str, session_id: str) -> RequestContext:
+        """Validate bearer credential and bind it to one existing session."""
+        client = self._authenticate_token(bearer_token)
+        if (
+            not isinstance(session_id, str)
+            or not session_id
+            or len(session_id) > 128
+            or any(ord(char) < 0x21 for char in session_id)
+        ):
+            raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client session is invalid.")
+        now, _wall_now = self._read_clocks()
+        with self._lock:
+            self._ensure_open()
+            self._prune_expired_locked(now)
+            state = self._sessions.get(session_id)
+            if state is None:
+                raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client session is invalid.")
+            if (
+                state.context.principal_id != client.client_id
+                or state.context.credential_id != client.credential_id
+            ):
+                raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client session is invalid.")
+            state.last_activity_monotonic = now
+            return state.context
+
+    def require_active(self, context: RequestContext) -> None:
+        """Validate exact session context and recheck current credential revocation/expiry."""
+        if not isinstance(context, RequestContext):
+            raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client session is invalid.")
+        now, _wall_now = self._read_clocks()
+        with self._lock:
+            self._ensure_open()
+            self._prune_expired_locked(now)
+            state = self._sessions.get(context.session_id)
+            if state is None or state.context is not context:
+                raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client session is invalid.")
+            try:
+                active = self._authentication.is_identity_active(
+                    context.principal_id,
+                    context.credential_id or "",
+                )
+            except ClientAuthenticationError:
+                self._sessions.pop(context.session_id, None)
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "The authenticated client session is invalid.",
+                ) from None
+            if not active:
+                self._sessions.pop(context.session_id, None)
+                raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client session is invalid.")
+            state.last_activity_monotonic = now
+
+    def close_session(self, context: RequestContext) -> bool:
+        """Close a session only when given its exact server-owned context object."""
+        if not isinstance(context, RequestContext):
+            return False
+        with self._lock:
+            state = self._sessions.get(context.session_id)
+            if state is None or state.context is not context:
+                return False
+            del self._sessions[context.session_id]
+            return True
+
+    @property
+    def active_session_count(self) -> int:
+        now, _wall_now = self._read_clocks()
+        with self._lock:
+            self._prune_expired_locked(now)
+            return len(self._sessions)
+
+    def close(self) -> None:
+        """Revoke every in-memory session owned by this provider."""
+        with self._lock:
+            self._closed = True
+            self._sessions.clear()
+
+    def __enter__(self) -> ClientSessionProvider:
+        with self._lock:
+            self._ensure_open()
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.close()

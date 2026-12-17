@@ -709,27 +709,37 @@ class ClientRegistryStore:
             return None
         try:
             status = ClientStatus(row["status"])
-        except ValueError as exc:
-            raise ClientRegistryStoreError("Client status is corrupt; refusing authentication.") from exc
+            self._require_text(row["client_id"], "client_id")
+        except (ValueError, TypeError) as exc:
+            raise ClientRegistryStoreError(
+                "Client identity is corrupt; refusing authentication."
+            ) from exc
         if status is not ClientStatus.ACTIVE or row["revoked_at"] is not None:
             return None
 
         expires_at = row["expires_at"]
         if expires_at is not None:
-            if (
-                isinstance(expires_at, bool)
-                or not isinstance(expires_at, (int, float))
-                or not math.isfinite(expires_at)
-            ):
-                raise ClientRegistryStoreError("Credential expiry is corrupt; refusing authentication.")
+            try:
+                valid_expiry = (
+                    not isinstance(expires_at, bool)
+                    and isinstance(expires_at, (int, float))
+                    and math.isfinite(expires_at)
+                )
+            except OverflowError:
+                valid_expiry = False
+            if not valid_expiry:
+                raise ClientRegistryStoreError(
+                    "Credential expiry is corrupt; refusing authentication."
+                )
             if expires_at <= now:
                 return None
 
-        if not self.verify_secret_digest(row["secret_digest"], candidate_digest):
-            if not isinstance(row["secret_digest"], str) or not _DIGEST_PATTERN.fullmatch(
-                row["secret_digest"]
-            ):
-                raise ClientRegistryStoreError("Credential digest is corrupt; refusing authentication.")
+        stored_digest = row["secret_digest"]
+        if not isinstance(stored_digest, str) or not _DIGEST_PATTERN.fullmatch(stored_digest):
+            raise ClientRegistryStoreError(
+                "Credential digest is corrupt; refusing authentication."
+            )
+        if not self.verify_secret_digest(stored_digest, candidate_digest):
             return None
         return row["client_id"]
 

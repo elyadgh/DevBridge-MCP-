@@ -463,3 +463,39 @@ def test_stale_concurrent_dynamic_lookup_cannot_overwrite_newer_revocation() -> 
     assert not thread.is_alive()
     assert first_result == ["denied"]
     assert policy.policy_version_for(context) == revoked_version
+
+
+
+def test_compound_authorization_uses_one_dynamic_grant_snapshot() -> None:
+    from devbridge.authorization import WorkspaceGrant
+
+    context = _authenticated_context()
+    lookups = 0
+
+    def provider(_client_id):
+        nonlocal lookups
+        lookups += 1
+        return (
+            WorkspaceGrant(
+                "client-a",
+                "project-a",
+                frozenset({
+                    WorkspaceOperation.FILE_REPLACE,
+                    WorkspaceOperation.FILE_RECOVER,
+                }),
+            ),
+        )
+
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (),
+        dynamic_client_grants=provider,
+    )
+
+    policy.authorize_operations(
+        context,
+        "project-a",
+        (WorkspaceOperation.FILE_REPLACE, WorkspaceOperation.FILE_RECOVER),
+    )
+
+    assert lookups == 1

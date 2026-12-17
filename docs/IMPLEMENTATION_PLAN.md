@@ -112,7 +112,7 @@ The repository currently provides:
 ## Phase 4 — Multi-client and session isolation
 
 - [x] Define the server-owned client identity, credential lifecycle, session binding, per-client workspace grants, approval invalidation, and revocation threat model. See [English design](PHASE4_MULTI_CLIENT_IDENTITY_DESIGN.md) and [Persian design](PHASE4_MULTI_CLIENT_IDENTITY_DESIGN.fa.md). Design only; no credentials, session provider, admin interface, or remote transport is implemented.
-- [ ] Define server-managed client identities independent of tool arguments.
+- [x] Define and persist the versioned client/credential/grant data model with fail-closed schema-version checks and migration tests (PR in progress). The SQLite registry is not wired into MCP or a transport; it stores credential digests only.
 - [ ] Add per-client credentials, permission policies, and credential rotation.
 - [ ] Add server-managed session lifecycle and revocation.
 - [ ] Enforce client/workspace grants in shared application services.

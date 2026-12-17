@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass
 from typing import Final
 
-from devbridge.windows_native_api import WindowsNativeFilesystemError, windows_api
+from devbridge.windows_native_api import windows_api
 from devbridge.windows_process_cwd_spike import WindowsWorkingDirectoryPin
 from devbridge.windows_process_launch_spike import (
     CREATE_NO_WINDOW,

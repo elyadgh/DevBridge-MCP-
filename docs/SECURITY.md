@@ -19,10 +19,11 @@ Implemented:
 - Opt-in, journalled create-only file creation.
 - Opt-in, journalled full-text replacement and explicit recovery, requiring paired workspace grants.
 - Windows-only, operator-registered process execution behind the explicit process.execute workspace grant and trusted local approval. Execution uses an argument array, not a shell command; interpreter registrations remain high-risk capabilities.
-- An isolated, versioned SQLite client-registry persistence foundation stores client metadata, credential digests, workspace grants, and audit events. It is not wired into server authentication or MCP tools.
+- An isolated, versioned SQLite client-registry persistence foundation stores client metadata, credential digests, workspace grants, and audit events.
+- A local Windows-only `devbridge-admin` CLI provisions, rotates, revokes, and disables client credentials. It displays a 256-bit bearer secret once and persists only its SHA-256 digest; issued credentials are not yet accepted by the server.
 
 Not implemented:
-- Authenticated multi-client identity, credential issuance/verification, active sessions, and revocation enforcement; the client-registry database foundation exists but is not wired into the server. See the Phase 4 design checkpoint.
+- Authenticated multi-client request identity, credential verification, active sessions, approval invalidation, and transport-level revocation enforcement. Local credential provisioning exists, but issued credentials are not yet accepted by the server. See the Phase 4 design checkpoint.
 - Read-only Git MCP tools. A Windows NTFS-only private Git metadata snapshot spike exists but is not exposed through MCP and is not an atomic point-in-time snapshot.
 - Unrestricted shell execution.
 - Delete, move, rename, recursive cleanup, or backup cleanup tools.

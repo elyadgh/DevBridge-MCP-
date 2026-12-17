@@ -186,10 +186,10 @@ Approval and transaction state is stored in SQLite using transactions. Windows m
 - [ ] Power-loss durability guarantees and broader crash/fault injection across all filesystem boundaries.
 
 ### Processes and remote access
-- [ ] No shell interpolation of model-controlled input — process tools are not implemented.
-- [ ] Every initial-release command requires approval — process tools are not implemented.
-- [ ] Timeout terminates process tree and output limits are enforced — process tools are not implemented.
-- [ ] Secrets are not inherited or logged — process tools are not implemented.
+- [x] Process execution uses executable plus argument arrays and does not invoke a shell; configured interpreters remain powerful capabilities and require operator review.
+- [x] Every process invocation requires trusted local approval and a one-time commit request ID.
+- [x] Windows runner enforces timeout, combined output limits, and Job Object process-tree cleanup.
+- [x] Child environment is minimal; raw arguments and stdout/stderr are not persisted in process outcome audit. Secret values in arguments or output are not automatically detected or redacted.
 - [ ] Remote listener binds only to loopback — remote transport is not implemented.
 - [ ] Authentication is independent of Cloudflare Access — remote transport is not implemented.
 - [ ] Untrusted proxy headers are ignored — remote transport is not implemented.

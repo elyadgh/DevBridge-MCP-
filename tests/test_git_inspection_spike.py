@@ -164,3 +164,29 @@ def test_metadata_spike_never_executes_gitattributes_process_filter(tmp_path, mo
 
     snapshot = inspect_git_metadata_spike(root)
     assert snapshot.local_branches == ("main",)
+
+
+@pytest.mark.parametrize("relative_dir", ["refs/heads", "objects/aa"])
+def test_metadata_spike_rejects_nested_reparse_points(tmp_path, relative_dir):
+    root = make_repository(tmp_path / "project")
+    target = tmp_path / "outside-metadata"
+    target.write_text("not git metadata", encoding="utf-8")
+    link = root / ".git" / relative_dir / "external-entry"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.symlink(target, link)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is unavailable in this CI environment.")
+
+    with pytest.raises(GitInspectionSpikeError, match="symlink or reparse point"):
+        inspect_git_metadata_spike(root)
+
+
+def test_metadata_spike_bounds_recursive_metadata_scan(tmp_path, monkeypatch):
+    from devbridge import git_inspection_spike
+
+    root = make_repository(tmp_path / "project")
+    monkeypatch.setattr(git_inspection_spike, "_MAX_GIT_METADATA_ENTRIES", 1)
+
+    with pytest.raises(GitInspectionSpikeError, match="too many entries"):
+        inspect_git_metadata_spike(root)

@@ -152,6 +152,29 @@ class ClientSessionProvider:
         for session_id in expired:
             self._sessions.pop(session_id, None)
 
+    def _discard_if_credential_inactive_locked(
+        self,
+        session_id: str,
+        state: _SessionState,
+    ) -> None:
+        """Release capacity for a session whose bound credential is no longer active."""
+        try:
+            active = self._authentication.is_identity_active(
+                state.context.principal_id,
+                state.context.credential_id or "",
+            )
+        except ClientAuthenticationError:
+            return
+        if not active:
+            self._sessions.pop(session_id, None)
+
+    def _prune_inactive_locked(self, client_id: str | None = None) -> None:
+        """Reclaim revoked/expired sessions when session capacity is under pressure."""
+        for session_id, state in tuple(self._sessions.items()):
+            if client_id is not None and state.context.principal_id != client_id:
+                continue
+            self._discard_if_credential_inactive_locked(session_id, state)
+
     def create_session(self, bearer_token: str) -> RequestContext:
         """Authenticate a credential and create one process-local session."""
         client = self._authenticate_token(bearer_token)
@@ -187,6 +210,18 @@ class ClientSessionProvider:
                 1 for state in self._sessions.values()
                 if state.context.principal_id == client.client_id
             )
+            if client_count >= self._max_sessions_per_client:
+                self._prune_inactive_locked(client.client_id)
+                client_count = sum(
+                    1 for state in self._sessions.values()
+                    if state.context.principal_id == client.client_id
+                )
+            if len(self._sessions) >= self._max_sessions:
+                self._prune_inactive_locked()
+                client_count = sum(
+                    1 for state in self._sessions.values()
+                    if state.context.principal_id == client.client_id
+                )
             if (
                 len(self._sessions) >= self._max_sessions
                 or client_count >= self._max_sessions_per_client
@@ -200,7 +235,6 @@ class ClientSessionProvider:
 
     def authenticate_request(self, bearer_token: str, session_id: str) -> RequestContext:
         """Validate bearer credential and bind it to one existing session."""
-        client = self._authenticate_token(bearer_token)
         if (
             not isinstance(session_id, str)
             or not session_id
@@ -211,6 +245,14 @@ class ClientSessionProvider:
                 ErrorCode.PERMISSION_DENIED,
                 "The authenticated client session is invalid.",
             )
+        try:
+            client = self._authenticate_token(bearer_token)
+        except DomainError:
+            with self._lock:
+                state = self._sessions.get(session_id)
+                if state is not None:
+                    self._discard_if_credential_inactive_locked(session_id, state)
+            raise
         now, _wall_now = self._read_clocks()
         with self._lock:
             self._ensure_open()
@@ -225,6 +267,7 @@ class ClientSessionProvider:
                 state.context.principal_id != client.client_id
                 or state.context.credential_id != client.credential_id
             ):
+                self._discard_if_credential_inactive_locked(session_id, state)
                 raise DomainError(
                     ErrorCode.PERMISSION_DENIED,
                     "The authenticated client session is invalid.",

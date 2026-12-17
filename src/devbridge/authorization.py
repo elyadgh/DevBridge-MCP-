@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import threading
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
-from collections.abc import Callable
-from typing import Iterable
 
 from devbridge.errors import DomainError, ErrorCode
 from devbridge.identity import (
@@ -15,6 +16,8 @@ from devbridge.identity import (
     RequestIdentityProvider,
     TransportKind,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class WorkspaceOperation(StrEnum):
@@ -61,6 +64,7 @@ class WorkspacePolicy:
                 or not grant.principal_id.strip()
                 or not isinstance(grant.workspace, str)
                 or not grant.workspace.strip()
+                or not isinstance(grant.operations, (set, frozenset))
                 or not grant.operations
                 or any(not isinstance(op, WorkspaceOperation) for op in grant.operations)
             ):
@@ -79,6 +83,16 @@ class WorkspacePolicy:
         self._grants = normalized
         self._workspace_list_principals = listing
         self._dynamic_client_grants = dynamic_client_grants
+        self._dynamic_grant_snapshots: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {}
+        self._version_lock = threading.RLock()
+        self._static_policy_version = self._hash_policy(normalized, listing)
+
+    @staticmethod
+    def _hash_policy(
+        grants: dict[tuple[str, str], frozenset[WorkspaceOperation]],
+        listing: frozenset[str],
+        dynamic: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] | None = None,
+    ) -> str:
         canonical = {
             "grants": [
                 {
@@ -86,12 +100,19 @@ class WorkspacePolicy:
                     "workspace": workspace,
                     "operations": sorted(op.value for op in operations),
                 }
-                for (principal, workspace), operations in sorted(normalized.items())
+                for (principal, workspace), operations in sorted(grants.items())
             ],
             "workspace_list_principals": sorted(listing),
+            "dynamic_client_grants": {
+                client_id: [
+                    {"workspace": workspace, "operations": list(operations)}
+                    for workspace, operations in snapshot
+                ]
+                for client_id, snapshot in sorted((dynamic or {}).items())
+            },
         }
         encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-        self._policy_version = hashlib.sha256(encoded.encode("ascii")).hexdigest()
+        return hashlib.sha256(encoded.encode("ascii")).hexdigest()
 
     @classmethod
     def read_only(
@@ -119,33 +140,65 @@ class WorkspacePolicy:
 
     @property
     def policy_version(self) -> str:
-        """Stable hash of normalized, non-secret authorization policy data."""
-        return self._policy_version
+        """Hash static policy plus the latest observed dynamic grant snapshots.
+
+        Dynamic snapshots are refreshed on each authenticated authorization check.
+        A changed grant set therefore changes this value before commit validation
+        compares it with the version bound to the prepared approval.
+        """
+        with self._version_lock:
+            return self._hash_policy(
+                self._grants,
+                self._workspace_list_principals,
+                self._dynamic_grant_snapshots,
+            )
 
     def _current_client_grants(self, client_id: str) -> tuple[WorkspaceGrant, ...]:
         if self._dynamic_client_grants is None:
             return ()
         try:
-            grants = tuple(self._dynamic_client_grants(client_id))
+            supplied = self._dynamic_client_grants(client_id)
+            grants = tuple(supplied)
+            normalized: list[WorkspaceGrant] = []
+            for grant in grants:
+                if (
+                    not isinstance(grant, WorkspaceGrant)
+                    or grant.principal_id != client_id
+                    or not isinstance(grant.workspace, str)
+                    or not grant.workspace.strip()
+                    or not isinstance(grant.operations, (set, frozenset))
+                    or not grant.operations
+                    or any(not isinstance(operation, WorkspaceOperation) for operation in grant.operations)
+                ):
+                    raise ValueError("Dynamic client grant record is malformed.")
+                normalized.append(
+                    WorkspaceGrant(client_id, grant.workspace, frozenset(grant.operations))
+                )
         except Exception:
+            logger.exception("Dynamic workspace grant lookup or validation failed for client %s.", client_id)
             return ()
-        if any(
-            not isinstance(grant, WorkspaceGrant)
-            or grant.principal_id != client_id
-            or not isinstance(grant.workspace, str)
-            or not grant.workspace
-            or not grant.operations
-            or any(not isinstance(operation, WorkspaceOperation) for operation in grant.operations)
-            for grant in grants
-        ):
-            return ()
-        return grants
+
+        snapshot = tuple(sorted(
+            (grant.workspace, tuple(sorted(operation.value for operation in grant.operations)))
+            for grant in normalized
+        ))
+        with self._version_lock:
+            self._dynamic_grant_snapshots[client_id] = snapshot
+        return tuple(normalized)
 
     def authorize_workspace_listing(self, context: RequestContext) -> None:
         self._identity_provider.require_active(context)
         if context.transport is TransportKind.AUTHENTICATED_CLIENT:
-            if not self._current_client_grants(context.principal_id):
-                raise DomainError(ErrorCode.PERMISSION_DENIED, "The authenticated client is not allowed to list workspaces.")
+            dynamic = self._current_client_grants(context.principal_id)
+            static = self._grants.get((context.principal_id, "*"), frozenset())
+            if (
+                WorkspaceOperation.WORKSPACE_LIST not in static
+                and not any(WorkspaceOperation.WORKSPACE_LIST in grant.operations for grant in dynamic)
+            ):
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "The authenticated client is not allowed to list workspaces.",
+                )
             return
         if context.principal_id not in self._workspace_list_principals:
             raise DomainError(
@@ -166,15 +219,16 @@ class WorkspacePolicy:
         if not isinstance(operation, WorkspaceOperation):
             raise DomainError(ErrorCode.PERMISSION_DENIED, "Unknown workspace operation is denied.")
 
+        allowed = self._grants.get((context.principal_id, workspace), frozenset())
         if context.transport is TransportKind.AUTHENTICATED_CLIENT:
-            allowed = frozenset(
-                operation
-                for grant in self._current_client_grants(context.principal_id)
+            dynamic = self._current_client_grants(context.principal_id)
+            dynamic_allowed = frozenset(
+                granted_operation
+                for grant in dynamic
                 if grant.workspace == workspace
-                for operation in grant.operations
+                for granted_operation in grant.operations
             )
-        else:
-            allowed = self._grants.get((context.principal_id, workspace), frozenset())
+            allowed = allowed | dynamic_allowed
         if operation not in allowed:
             raise DomainError(
                 ErrorCode.PERMISSION_DENIED,

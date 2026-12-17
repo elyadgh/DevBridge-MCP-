@@ -270,10 +270,22 @@ class WorkspacePolicy:
         operation: WorkspaceOperation,
     ) -> None:
         """Authorize one known operation on one exact workspace."""
+        self.authorize_operations(context, workspace, (operation,))
+
+    def authorize_operations(
+        self,
+        context: RequestContext,
+        workspace: str,
+        operations: Iterable[WorkspaceOperation],
+    ) -> None:
+        """Authorize a set of operations against one coherent grant snapshot."""
         self._identity_provider.require_active(context)
         if not isinstance(workspace, str) or not workspace:
             raise DomainError(ErrorCode.PERMISSION_DENIED, "Workspace access is denied.")
-        if not isinstance(operation, WorkspaceOperation):
+        requested = tuple(operations)
+        if not requested or any(
+            not isinstance(operation, WorkspaceOperation) for operation in requested
+        ):
             raise DomainError(ErrorCode.PERMISSION_DENIED, "Unknown workspace operation is denied.")
 
         if context.transport is TransportKind.AUTHENTICATED_CLIENT:
@@ -286,7 +298,8 @@ class WorkspacePolicy:
             )
         else:
             allowed = self._grants.get((context.principal_id, workspace), frozenset())
-        if operation not in allowed:
+
+        if not set(requested).issubset(allowed):
             raise DomainError(
                 ErrorCode.PERMISSION_DENIED,
                 "The requested operation is not granted for this workspace.",

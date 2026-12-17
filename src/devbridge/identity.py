@@ -1,7 +1,8 @@
-"""Server-owned identity and session context for the local STDIO trust boundary.
+"""Server-owned identity and session context for local and future authenticated clients.
 
-This is not vendor authentication. One provider instance represents one local
-STDIO server process and accepts only the exact context object it created.
+The local STDIO provider remains a process boundary, not vendor authentication.
+A separate client-session provider may issue bearer-authenticated contexts; neither
+provider accepts caller-constructed contexts.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ LOCAL_STDIO_PRINCIPAL = "local-stdio-host"
 
 
 class TransportKind(StrEnum):
-    """Transport types that are explicitly supported by the application."""
+    """Transport identity labels used in server-owned request contexts."""
 
     STDIO = "stdio"
     AUTHENTICATED_CLIENT = "authenticated_client"

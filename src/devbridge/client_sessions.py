@@ -156,7 +156,7 @@ class ClientSessionProvider:
         self,
         session_id: str,
         state: _SessionState,
-    ) -> None:
+    ) -> bool:
         """Release capacity for a session whose bound credential is no longer active."""
         try:
             active = self._authentication.is_identity_active(
@@ -164,16 +164,18 @@ class ClientSessionProvider:
                 state.context.credential_id or "",
             )
         except ClientAuthenticationError:
-            return
+            return False
         if not active:
             self._sessions.pop(session_id, None)
+        return True
 
     def _prune_inactive_locked(self, client_id: str | None = None) -> None:
         """Reclaim revoked/expired sessions when session capacity is under pressure."""
         for session_id, state in tuple(self._sessions.items()):
             if client_id is not None and state.context.principal_id != client_id:
                 continue
-            self._discard_if_credential_inactive_locked(session_id, state)
+            if not self._discard_if_credential_inactive_locked(session_id, state):
+                return
 
     def create_session(self, bearer_token: str) -> RequestContext:
         """Authenticate a credential and create one process-local session."""

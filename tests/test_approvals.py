@@ -315,3 +315,50 @@ def test_process_outcome_audit_rejects_invalid_digest_and_event(tmp_path: Path) 
             output_limit_exceeded=False,
             duration_ms=1,
         )
+
+
+def test_client_revocation_invalidates_pending_and_approved_only(tmp_path: Path) -> None:
+    store = ApprovalStore(tmp_path / "approvals.sqlite3")
+    pending = create_pending(store)
+    approved = create_pending(store)
+    approve(store, approved.request_id)
+    other = store.create_request(
+        client_id="client-b",
+        session_id="session-b",
+        workspace="project",
+        operation="write_file",
+        arguments={"path": "other.txt"},
+        resource_fingerprint="sha256:other",
+    )
+    approve(store, other.request_id)
+    rejected = create_pending(store)
+    store.decide(rejected.request_id, approved=False)
+
+    count = store.invalidate_client_approvals("client-a", reason="credential_revoked")
+
+    assert count == 3
+    assert store.get_request(pending.request_id).state is ApprovalState.INVALIDATED
+    assert store.get_request(approved.request_id).state is ApprovalState.INVALIDATED
+    assert store.get_request(rejected.request_id).state is ApprovalState.REJECTED
+    assert store.get_request(other.request_id).state is ApprovalState.APPROVED
+    for request in (pending, approved):
+        events = store.audit_events(request.request_id)
+        assert events[-1]["event"] == "client_revocation"
+        assert events[-1]["detail"] == "credential_revoked"
+
+
+def test_admin_open_mode_preserves_other_clients_outstanding_approvals(tmp_path: Path) -> None:
+    path = tmp_path / "approvals.sqlite3"
+    first = ApprovalStore(path)
+    request = create_pending(first)
+    first.decide(request.request_id, approved=True)
+
+    second = ApprovalStore(path, invalidate_stale_on_open=False)
+
+    assert second.get_request(request.request_id).state is ApprovalState.APPROVED
+
+
+def test_invalid_client_approval_invalidation_reason_is_rejected(tmp_path: Path) -> None:
+    store = ApprovalStore(tmp_path / "approvals.sqlite3")
+    with pytest.raises(ValueError, match="Invalid client-approval invalidation reason"):
+        store.invalidate_client_approvals("client-a", reason="arbitrary")

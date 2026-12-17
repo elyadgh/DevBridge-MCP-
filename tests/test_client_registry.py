@@ -258,6 +258,62 @@ def test_identity_commit_lease_checks_current_workspace_grant_atomically(tmp_pat
     assert called == []
 
 
+def test_workspace_grant_update_waits_for_active_authorized_commit_lease(
+    tmp_path: Path,
+) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+    store.add_credential(
+        client_id="client-a",
+        credential_id="cred-a",
+        secret_digest=digest("secret-a"),
+    )
+    store.set_workspace_grants("client-a", {"project-a": ["file.create"]})
+
+    lease_entered = threading.Event()
+    release_lease = threading.Event()
+    grant_update_finished = threading.Event()
+    lease_results: list[tuple[bool, object | None]] = []
+
+    def protected_action() -> str:
+        lease_entered.set()
+        assert release_lease.wait(3)
+        return "committed"
+
+    def run_lease() -> None:
+        lease_results.append(
+            store.run_if_identity_active(
+                "client-a",
+                "cred-a",
+                protected_action,
+                workspace="project-a",
+                operation="file.create",
+            )
+        )
+
+    def remove_grant() -> None:
+        store.set_workspace_grants("client-a", {})
+        grant_update_finished.set()
+
+    lease_thread = threading.Thread(target=run_lease)
+    lease_thread.start()
+    assert lease_entered.wait(3)
+
+    update_thread = threading.Thread(target=remove_grant)
+    update_thread.start()
+    assert not grant_update_finished.wait(0.1)
+
+    release_lease.set()
+    lease_thread.join(timeout=3)
+    update_thread.join(timeout=3)
+
+    assert not lease_thread.is_alive()
+    assert not update_thread.is_alive()
+    assert lease_results == [(True, "committed")]
+    assert grant_update_finished.is_set()
+    assert store.get_workspace_grants("client-a") == ()
+
+
 def test_identity_commit_lease_validates_workspace_and_operation_pair(tmp_path: Path) -> None:
     store = make_store(tmp_path)
     store.create_client("client-a")

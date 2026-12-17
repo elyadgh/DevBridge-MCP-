@@ -563,3 +563,56 @@ def test_service_close_waits_for_active_process_before_returning(tmp_path, monke
         event["event"] == "process_completed"
         for event in store.audit_events(approval.request_id)
     )
+
+
+def test_service_close_waits_for_inflight_approval_and_invalidates_it(tmp_path, monkeypatch):
+    import threading
+
+    approval_started = threading.Event()
+    release_approval = threading.Event()
+    close_finished = threading.Event()
+    results = []
+
+    def blocked_trusted_ui(approval_store, record, presentation):
+        approval_started.set()
+        assert release_approval.wait(timeout=5)
+        return approval_store.decide(record.request_id, approved=True)
+
+    monkeypatch.setattr(
+        "devbridge.approval_service.request_trusted_approval",
+        blocked_trusted_ui,
+    )
+    identity, _root, store, _tools, _presentations, _calls, service = build_service(
+        tmp_path,
+        monkeypatch,
+    )
+
+    def prepare_in_background():
+        try:
+            results.append(prepare(service, identity))
+        except BaseException as exc:
+            results.append(exc)
+
+    prepare_thread = threading.Thread(target=prepare_in_background, daemon=True)
+    prepare_thread.start()
+    assert approval_started.wait(timeout=5)
+
+    close_thread = threading.Thread(
+        target=lambda: (service.close(), close_finished.set()),
+        daemon=True,
+    )
+    close_thread.start()
+    assert not close_finished.wait(timeout=0.1)
+
+    release_approval.set()
+    prepare_thread.join(timeout=8)
+    close_thread.join(timeout=8)
+
+    assert not prepare_thread.is_alive()
+    assert not close_thread.is_alive()
+    assert close_finished.is_set()
+    assert len(results) == 1
+    assert isinstance(results[0], DomainError)
+    records = store.list_requests()
+    assert len(records) == 1
+    assert records[0].state is ApprovalState.INVALIDATED

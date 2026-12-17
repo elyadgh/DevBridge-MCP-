@@ -2,8 +2,8 @@
 
 This provider is transport-neutral and is not wired into the current STDIO server.
 Every request must present its bearer credential and session ID; the credential is
-revalidated for each request and again whenever application services call
-``require_active``. Sessions are process-local and never survive a restart.
+revalidated for each request and at the atomic commit lease. Sessions are process-local
+and never survive a restart; other processes reject revoked credentials on next use.
 """
 from __future__ import annotations
 
@@ -48,10 +48,10 @@ class ClientSessionProvider:
 
     Session context validity uses exact object identity. The bearer token is never
     retained. Every transport request must call ``authenticate_request`` before
-    dispatch, and application services may call ``require_active`` to revalidate
-    the backing client/credential pair. This lookup is not an atomic barrier against
-    a concurrent revocation; commit services still need a coordinated revocation
-    and approval-invalidation design before production transport integration.
+    dispatch. Approved create/replace commits use ``run_if_active`` to serialize
+    their side effects with registry revocation. Lifecycle administration also evicts
+    matching sessions in the current process; other processes reject stale sessions
+    through registry revalidation when next used.
     """
 
     def __init__(

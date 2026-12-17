@@ -195,6 +195,20 @@ class WindowsDirectoryChain:
             raise
         self._handles.append(child)
 
+    def ascend(self) -> None:
+        """Close and remove the most recently descended directory handle.
+
+        The volume-root anchor is retained and cannot be removed. This supports
+        bounded depth-first traversal while keeping every active parent HANDLE
+        alive and avoiding path-based reopening of ancestors.
+        """
+        self._ensure_open()
+        if len(self._handles) <= 1:
+            raise WindowsNativeFilesystemError("Cannot ascend above the volume-root handle.")
+        child = self._handles[-1]
+        child.close()
+        self._handles.pop()
+
     def _ensure_open(self) -> None:
         if self._closed:
             raise WindowsNativeFilesystemError("Directory chain is already closed.")

@@ -5,6 +5,7 @@ verification primitive for a future, explicitly authenticated transport.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from devbridge.client_registry import ClientRegistryStore, ClientRegistryStoreError

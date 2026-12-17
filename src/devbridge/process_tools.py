@@ -16,7 +16,7 @@ from devbridge.config import ProcessToolSetting
 from devbridge.errors import DomainError, ErrorCode
 
 
-_TOOL_ID = re.compile(r"[a-z][a-z0-9_-]{0,31}\\Z")
+_TOOL_ID = re.compile(r"[a-z][a-z0-9_-]{0,31}\Z")
 _MAX_TOOLS = 32
 _MAX_OUTPUT_BYTES = 1024 * 1024
 

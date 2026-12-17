@@ -2,7 +2,7 @@
 
 ## Status
 
-Design checkpoint only. No process-execution MCP tool, process adapter, or Git tool is implemented by this document. The current server remains local STDIO, with workspace reads plus explicitly approved file create/replace capabilities.
+The process-execution design has been implemented through PRs #48–#53: Windows native launch validation, bounded stdio, pinned workspace working directory, approval-bound process service, and opt-in MCP prepare/commit tools. `process.execute` must be explicitly granted per workspace and at least one operator-defined tool must exist. The server remains local STDIO. Read-only Git inspection is still unimplemented; manual validation on the target Windows desktop remains required.
 
 ## Goal
 
@@ -58,7 +58,7 @@ Initial registry requirements:
 - Resolve and hold the Windows directory HANDLE chain while preparing and launching. Revalidate the same identity chain at commit.
 - The process preview displays the canonical workspace-relative working directory and every argument separately.
 - No user-supplied environment variables are accepted. Use a minimal server-owned environment profile with explicit values and no inherited credentials by default.
-- Do not place API keys, passwords, tokens, or other secrets in arguments. Approval bindings and local audit records may persist canonical arguments.
+- Do not place API keys, passwords, tokens, or other secrets in arguments. Persistent approval records store only argument count and SHA-256 digest; the exact array remains in memory until one-time commit. Outcome audit does not store raw arguments or stdout/stderr.
 
 ## Approval binding
 
@@ -68,7 +68,7 @@ The approval must bind all execution-relevant values:
 - Workspace name and operation `process.execute`.
 - Tool ID and configured absolute executable path.
 - Executable file identity and SHA-256.
-- Exact argument array and canonical working directory.
+- Exact argument array (kept only in the in-memory one-time prepared request), its count and SHA-256 digest in the persistent approval binding, and canonical working directory.
 - Working-directory HANDLE identity chain.
 - Environment profile identifier/hash.
 - Timeout, output limit, concurrency policy, and process policy version.
@@ -88,7 +88,7 @@ The intended launch sequence is deliberately stricter than a simple `subprocess.
 7. Resume the primary thread only after image verification and successful Job Object assignment.
 8. Retain required executable and directory handles for the bounded execution lifetime; close all handles on every success/failure path.
 
-**This protocol is a proposal, not a proven implementation.** Native API selection, executable sharing behavior, suspended-process verification, Job Object assignment, child-process inheritance, and Windows 10/11 compatibility require isolated spikes and Windows CI tests before MCP integration. If the protocol cannot be proven on the supported platform, keep process execution disabled.
+**Implementation status:** The Windows launch components and their combination were exercised in PRs #48–#51, followed by the approval service in #52 and MCP integration in #53. CI includes Windows-native tests and a harmless end-to-end Python invocation. These checks do not replace manual validation on the target Windows 10/11 desktop. The workspace working directory is not a sandbox, and process execution remains Windows-only and opt-in.
 
 ## Runtime limits
 
@@ -113,7 +113,7 @@ These values must be configurable only by the local operator, validated against 
 - Bound output before returning it to the MCP client.
 - Do not log full output or secrets.
 - Persist the tool ID, executable identity/hash, argument digest, workspace, working-directory identity, approval request ID, start/end times, exit status, timeout/output-limit outcome, and process-tree termination result.
-- Avoid persisting secrets in command arguments; reject common secret-bearing argument patterns where feasible, but do not claim heuristic detection is complete.
+- Avoid placing secrets in command arguments; no complete secret-detection mechanism is claimed. Raw arguments and stdout/stderr are not persisted in process outcome audit.
 
 ## Failure behavior
 
@@ -153,4 +153,4 @@ If the server exits or loses its process manager, closing the Job Object must te
 
 ## Acceptance gate
 
-Do not register `prepare_process_run` or `commit_process_run` until the native launch protocol, Job Object lifecycle, approval binding, bounded output, failure behavior, and all relevant Windows tests pass. The first implementation must remain Windows-only and opt-in. No unrestricted shell or model-controlled executable selection is permitted.
+The `prepare_process_run` and `commit_process_run` tools are registered only when a workspace explicitly grants `process.execute` and an operator-defined tool is configured. The current implementation is Windows-only, approval-gated, and opt-in. No unrestricted shell or model-controlled executable selection is permitted. Read-only Git inspection remains a separate unfinished item.

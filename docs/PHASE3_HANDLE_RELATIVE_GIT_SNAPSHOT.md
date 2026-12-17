@@ -1,0 +1,77 @@
+# Phase 3 — Handle-relative Git Metadata Snapshot Design
+
+## Status
+
+Design checkpoint only. No snapshot copier or Git MCP tool is implemented by this document. The existing Dulwich metadata spike remains non-MCP and path-based.
+
+## Problem
+
+The current spike validates the .git tree with lstat/scandir and then lets Dulwich reopen files by pathname. A hostile concurrent workspace process can replace an entry between validation and Dulwich's open. The bounded scan is useful for static symlink/reparse-point detection but is not a race-free filesystem boundary.
+
+## Proposed Windows-first solution
+
+Do not let Dulwich read the live Workspace or live .git tree. Create a short-lived, private snapshot of only the Git metadata required for HEAD/branch/commit inspection, using the existing handle-relative Windows filesystem primitives. Then point the configless Dulwich reader at that private snapshot.
+
+### Source access
+
+1. Open and retain the authorized Workspace root with WindowsDirectoryChain.
+2. Descend to .git by HANDLE-relative components; hold directory handles with delete sharing denied while snapshotting.
+3. Enumerate each directory with list_directory_from_chain. Any unavailable, unsupported, symlink, junction, or reparse-point entry fails closed.
+4. Open each regular file with WindowsOpenedFile.open_relative. It must be a single-link regular file, not a reparse point. The handle denies ordinary write/delete sharing.
+5. Read through that same HANDLE in bounded 64 KiB chunks. Re-check identity and size before/after each read and discard bytes on a mismatch.
+6. Never reconstruct and reopen a source path. The only source path components are names validated by the held parent HANDLE.
+
+### File-reader extension
+
+The existing WindowsOpenedFile API has a 1 MiB default cap. Preserve that default for all existing callers. Add an explicit per-open max_file_size only for the Git snapshot adapter, with a hard server maximum (proposed 256 MiB per file). read_at remains chunked at 64 KiB and checks offsets against the instance's cap. No caller may raise the cap above the hard maximum.
+
+### Snapshot contents
+
+Copy only the minimum metadata needed for the current read-only spike:
+
+- .git/HEAD
+- .git/packed-refs when present
+- .git/refs/**
+- .git/objects/** (loose objects and pack/index files)
+
+Do not copy .git/config, hooks, logs, index, exclude files, or any user configuration. Reject .git/commondir, .git/objects/info/alternates, .git/info/grafts, and .git/shallow. Do not follow any symlink/reparse point. Do not copy unsupported file types.
+
+Create the snapshot under the existing Windows private state directory with its protected DACL. Use a unique temporary child directory, ensure no user-controlled path components are used, and remove the snapshot in a finally path. The snapshot is not persistent application data.
+
+Dulwich must continue to use the configless Repo subclass and must not load config stacks, porcelain commands, filters, hooks, or network APIs.
+
+## Resource limits
+
+Initial proposal:
+
+| Resource | Limit |
+|---|---:|
+| Metadata entries | 100,000 |
+| Single source file | 256 MiB |
+| Total snapshot bytes | 512 MiB |
+| Read chunk | 64 KiB |
+| Snapshot lifetime | one request |
+| Snapshot wall time | 30 seconds |
+
+All limits are server-owned. Any limit breach fails closed; partial snapshots are never passed to Dulwich.
+
+## Platform scope
+
+The first implementation is Windows NTFS only because the existing handle-relative directory/file APIs are Windows-specific. Non-Windows hosts must return an explicit unsupported result and must not fall back to path-based copying. A Linux implementation may be added later using directory file descriptors, openat, O_NOFOLLOW, and equivalent identity checks, with its own adversarial tests.
+
+## Required tests
+
+- Swap a directory entry after enumeration but before opening; the opened handle must remain bound to the originally validated parent and reject reparse points.
+- Rename/delete a pinned .git directory while its chain is held; ordinary operations must be denied.
+- Attempt to write/delete a source file while its read handle is held; incompatible opens must fail.
+- Reject hard-linked files, symlinks, junctions, reparse points, devices, and unsupported entries.
+- Reject .git gitfile, commondir, alternates, grafts, shallow metadata, and path escapes.
+- Reject per-file and total snapshot size limits; never pass partial data to Dulwich.
+- Verify source .git files are unchanged after snapshot and inspection.
+- Verify private snapshot cleanup on success, exceptions, cancellation, and limit failures.
+- Verify malicious config includes, filters, hooks, pagers, credential helpers, and external diff settings are neither read nor executed.
+- Windows CI plus manual NTFS validation; Ubuntu must prove the Windows-only path fails closed.
+
+## Acceptance gate
+
+Only after the snapshot copier passes all adversarial tests may the metadata reader be switched from live path-based Dulwich access to snapshot-only access. Git MCP tools remain unregistered until this gate passes. Status and diff are a separate later milestone.

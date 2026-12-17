@@ -1,0 +1,251 @@
+import hashlib
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from devbridge.client_registry import (
+    ClientCredentialRecord,
+    ClientRegistryConflict,
+    ClientRegistryStore,
+    ClientRegistryStoreError,
+    ClientStatus,
+)
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.value = 1_800_000_000.0
+
+    def __call__(self) -> float:
+        return self.value
+
+    def advance(self, seconds: float) -> None:
+        self.value += seconds
+
+
+def digest(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def make_store(tmp_path: Path, clock=None) -> ClientRegistryStore:
+    return ClientRegistryStore(tmp_path / "state" / "clients.sqlite3", clock=clock or Clock())
+
+
+def test_client_registry_creates_default_deny_client_and_schema(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    client = store.create_client("client-a", "Build agent")
+
+    assert client.client_id == "client-a"
+    assert client.display_label == "Build agent"
+    assert client.status is ClientStatus.ACTIVE
+    assert store.get_workspace_grants("client-a") == ()
+
+    with sqlite3.connect(tmp_path / "state" / "clients.sqlite3") as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+    assert {
+        "clients",
+        "client_credentials",
+        "client_workspace_grants",
+        "client_registry_audit",
+    }.issubset(tables)
+
+
+def test_duplicate_client_is_rejected(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+
+    with pytest.raises(ClientRegistryConflict, match="already exists"):
+        store.create_client("client-a")
+
+
+def test_credential_store_accepts_only_digest_and_never_persists_secret(
+    tmp_path: Path,
+) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+    secret = "example-raw-token-that-must-never-be-stored"
+    record = store.add_credential(
+        client_id="client-a",
+        credential_id="cred-a",
+        secret_digest=digest(secret),
+    )
+
+    assert isinstance(record, ClientCredentialRecord)
+    assert record.secret_digest == digest(secret)
+    with pytest.raises(ValueError, match="SHA-256"):
+        store.add_credential(
+            client_id="client-a",
+            credential_id="cred-b",
+            secret_digest=secret,
+        )
+
+    raw_database = (tmp_path / "state" / "clients.sqlite3").read_bytes()
+    assert secret.encode("utf-8") not in raw_database
+    assert digest(secret).encode("ascii") in raw_database
+    assert ClientRegistryStore.verify_secret_digest(digest(secret), digest(secret))
+    assert not ClientRegistryStore.verify_secret_digest(digest(secret), digest("wrong"))
+
+
+def test_only_one_unrevoked_credential_and_rotation_revokes_old_one(
+    tmp_path: Path,
+) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+    old = store.add_credential(
+        client_id="client-a",
+        credential_id="cred-old",
+        secret_digest=digest("old-secret"),
+    )
+
+    with pytest.raises(ClientRegistryConflict, match="conflicts"):
+        store.add_credential(
+            client_id="client-a",
+            credential_id="cred-other",
+            secret_digest=digest("other-secret"),
+        )
+
+    new = store.rotate_credential(
+        client_id="client-a",
+        credential_id="cred-new",
+        secret_digest=digest("new-secret"),
+    )
+    assert old.revoked_at is None
+    assert store.get_credential("cred-old").revoked_at is not None
+    assert new.revoked_at is None
+    assert store.get_credential("cred-new").secret_digest == digest("new-secret")
+
+
+def test_expired_credential_is_retired_before_adding_replacement(tmp_path: Path) -> None:
+    clock = Clock()
+    store = make_store(tmp_path, clock)
+    store.create_client("client-a")
+    store.add_credential(
+        client_id="client-a",
+        credential_id="cred-expired",
+        secret_digest=digest("expired-secret"),
+        expires_at=clock() + 1,
+    )
+    clock.advance(2)
+
+    replacement = store.add_credential(
+        client_id="client-a",
+        credential_id="cred-current",
+        secret_digest=digest("current-secret"),
+    )
+    assert replacement.revoked_at is None
+    assert store.get_credential("cred-expired").revoked_at == clock()
+
+
+def test_revocation_and_client_disable_are_idempotent_and_fail_closed(
+    tmp_path: Path,
+) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+    store.add_credential(
+        client_id="client-a",
+        credential_id="cred-a",
+        secret_digest=digest("secret-a"),
+    )
+
+    store.revoke_credential("cred-a")
+    store.revoke_credential("cred-a")
+    store.disable_client("client-a")
+    store.disable_client("client-a")
+
+    assert store.get_client("client-a").status is ClientStatus.DISABLED
+    assert store.get_credential("cred-a").revoked_at is not None
+    with pytest.raises(ClientRegistryConflict, match="Active client"):
+        store.add_credential(
+            client_id="client-a",
+            credential_id="cred-b",
+            secret_digest=digest("secret-b"),
+        )
+
+
+def test_workspace_grants_are_closed_deterministic_and_atomic(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+    first = store.set_workspace_grants(
+        "client-a",
+        {
+            "project-b": ["file.read", "directory.list"],
+            "project-a": ["file.read"],
+        },
+    )
+    second = store.set_workspace_grants(
+        "client-a",
+        {
+            "project-a": ["file.read"],
+            "project-b": ["directory.list", "file.read"],
+        },
+    )
+
+    assert first == second
+    assert [grant.workspace for grant in store.get_workspace_grants("client-a")] == [
+        "project-a",
+        "project-b",
+    ]
+    with pytest.raises(ValueError, match="known operations"):
+        store.set_workspace_grants("client-a", {"project": ["shell.execute"]})
+    assert store.set_workspace_grants("client-a", {}) != first
+    assert store.get_workspace_grants("client-a") == ()
+
+
+def test_grants_cannot_be_changed_for_disabled_or_unknown_client(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    with pytest.raises(ClientRegistryConflict, match="Active client"):
+        store.set_workspace_grants("missing", {"project": ["file.read"]})
+    store.create_client("client-a")
+    store.disable_client("client-a")
+    with pytest.raises(ClientRegistryConflict, match="Active client"):
+        store.set_workspace_grants("client-a", {"project": ["file.read"]})
+
+
+def test_audit_contains_events_but_not_credential_material(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+    secret_digest = digest("secret-to-protect")
+    store.add_credential(
+        client_id="client-a",
+        credential_id="cred-a",
+        secret_digest=secret_digest,
+    )
+    store.set_workspace_grants("client-a", {"project": ["file.read"]})
+    events = store.audit_events("client-a")
+
+    assert [event["event"] for event in events] == [
+        "client_created",
+        "credential_created",
+        "workspace_grants_replaced",
+    ]
+    assert secret_digest not in repr(events)
+    assert "secret-to-protect" not in repr(events)
+
+
+def test_unknown_database_schema_version_fails_closed(tmp_path: Path) -> None:
+    path = tmp_path / "clients.sqlite3"
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA user_version = 99")
+
+    with pytest.raises(ClientRegistryStoreError, match="Unsupported"):
+        ClientRegistryStore(path)
+
+
+def test_database_symlink_is_rejected(tmp_path: Path) -> None:
+    target = tmp_path / "target.sqlite3"
+    target.touch()
+    link = tmp_path / "clients.sqlite3"
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is unavailable in this environment.")
+
+    with pytest.raises(ClientRegistryStoreError, match="symbolic link"):
+        ClientRegistryStore(link)

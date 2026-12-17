@@ -260,3 +260,22 @@ def test_requires_executable_identity_and_hash_as_a_pair():
             (),
             expected_executable_identity="0000000000000000:00000000000000000000000000000000",
         )
+
+
+def test_rejects_changed_absolute_working_directory_path_before_process_creation(tmp_path):
+    from devbridge.windows_process_cwd_spike import WindowsWorkingDirectoryPin
+    from devbridge.windows_process_stdio_spike import WindowsProcessSpikeError
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    with WindowsWorkingDirectoryPin.open(workspace) as pin:
+        expected_identity = pin.identity_chain
+
+    with pytest.raises(WindowsProcessSpikeError, match="absolute path changed"):
+        run_bounded_output_process_spike(
+            sys.executable,
+            (),
+            workspace_root=str(workspace),
+            expected_working_directory_identity=expected_identity,
+            expected_working_directory_absolute_path=str(workspace / "changed"),
+        )

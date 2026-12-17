@@ -128,3 +128,24 @@ def test_ascend_cannot_remove_volume_root_anchor(tmp_path):
             chain.ascend()
         with pytest.raises(OSError, match="volume-root"):
             chain.ascend()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native filesystem integration test.")
+def test_deny_write_share_blocks_new_entries_until_chain_ascends(tmp_path):
+    parent = tmp_path / "parent"
+    parent.mkdir()
+    target = parent / "new-file.txt"
+
+    with WindowsDirectoryChain.open_workspace_root(
+        tmp_path,
+        list_access=True,
+        deny_delete_share=True,
+        deny_write_share=True,
+    ) as chain:
+        chain.descend("parent")
+        with pytest.raises(OSError):
+            target.write_text("blocked", encoding="utf-8")
+
+        chain.ascend()
+        target.write_text("allowed", encoding="utf-8")
+        assert target.read_text(encoding="utf-8") == "allowed"

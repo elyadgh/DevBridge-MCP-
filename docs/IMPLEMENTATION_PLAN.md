@@ -2,7 +2,7 @@
 
 ## Delivery strategy
 
-Build and validate the local Windows-first server before introducing process execution, multi-client identity, or remote access. Each phase must have explicit threat boundaries, denial tests, CI evidence, and documentation. Do not combine remote transport, client authentication, and command execution into one release.
+Build and validate the local Windows-first server before introducing multi-client identity or remote access. Process execution is now implemented as a Windows-only, approval-gated, per-Workspace opt-in capability. Each phase must have explicit threat boundaries, denial tests, CI evidence, and documentation. Do not combine remote transport, client authentication, and command execution into one release.
 
 ## Current repository status
 
@@ -17,7 +17,7 @@ The repository currently provides:
 - Opt-in file creation using a journalled, create-only staged publication adapter.
 - Opt-in full-text UTF-8 file replacement and explicit recovery. These require the paired workspace grants `file.replace` and `file.recover`.
 
-**Not implemented:** process/shell execution, Git tools, server-managed multi-client credentials/sessions, remote Streamable HTTP, Cloudflare Tunnel deployment, delete/move operations, and production Linux support.
+**Not implemented:** read-only Git inspection tools, server-managed multi-client credentials/sessions, remote Streamable HTTP, Cloudflare Tunnel deployment, delete/move operations, and production Linux support. Unrestricted shell execution is intentionally not implemented.
 
 **Important replace limitation:** replacement uses backup-then-publish, not atomic replacement. The destination name is briefly absent between two handle-relative no-replace renames. The original backup is retained after successful replacement. Recovery is never automatic at startup; every recovery step requires a separate approval. Do not use this capability for sensitive data until the actual Windows desktop/NTFS workflow has been manually validated.
 
@@ -162,7 +162,7 @@ The repository currently provides:
 | M0 | Reproducible Python project and minimal STDIO server | Complete |
 | M1 | Workspace registry and bounded read-only access | Complete |
 | M2 | Trusted approval and opt-in create/replace/recovery | Implemented; manual replace/recovery desktop validation remains |
-| M3 | Controlled process execution and Git inspection | Approval-gated Windows process tools are registered behind per-workspace opt-in; read-only Git inspection remains to be implemented |
+| M3 | Controlled process execution and Git inspection | Windows process execution is implemented behind trusted approval and per-workspace opt-in; security hardening/manual validation and read-only Git inspection remain |
 | M4 | Multi-client/session isolation | Not started |
 | M5 | Remote HTTP transport | Not started |
 | M6 | Cloudflare Tunnel deployment | Not started |

@@ -1,5 +1,6 @@
 import hashlib
 import sqlite3
+import threading
 from pathlib import Path
 
 import pytest
@@ -361,3 +362,73 @@ def test_rotation_rejects_invalid_expiry_without_revoking_existing_credential(
     assert store.get_credential("cred-old").revoked_at is None
     with pytest.raises(ClientRegistryConflict, match="does not exist"):
         store.get_credential("cred-new")
+
+
+
+def test_commit_lease_serializes_cross_thread_credential_revocation(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+    store.add_credential(
+        client_id="client-a",
+        credential_id="cred-a",
+        secret_digest=digest("secret-a"),
+    )
+    action_started = threading.Event()
+    allow_action_to_finish = threading.Event()
+    revocation_finished = threading.Event()
+    lease_results: list[tuple[bool, object | None]] = []
+
+    def protected_action() -> str:
+        action_started.set()
+        assert allow_action_to_finish.wait(timeout=3)
+        return "committed"
+
+    def acquire_lease() -> None:
+        lease_results.append(
+            store.run_if_identity_active("client-a", "cred-a", protected_action)
+        )
+
+    def revoke() -> None:
+        store.revoke_credential("cred-a")
+        revocation_finished.set()
+
+    worker = threading.Thread(target=acquire_lease)
+    worker.start()
+    assert action_started.wait(timeout=3)
+
+    revoker = threading.Thread(target=revoke)
+    revoker.start()
+    assert not revocation_finished.wait(timeout=0.1)
+
+    allow_action_to_finish.set()
+    worker.join(timeout=3)
+    revoker.join(timeout=3)
+
+    assert not worker.is_alive()
+    assert not revoker.is_alive()
+    assert lease_results == [(True, "committed")]
+    assert revocation_finished.is_set()
+    assert not store.is_active_credential_for_client("client-a", "cred-a")
+
+
+def test_commit_lease_does_not_run_action_after_revocation(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    store.create_client("client-a")
+    store.add_credential(
+        client_id="client-a",
+        credential_id="cred-a",
+        secret_digest=digest("secret-a"),
+    )
+    store.revoke_credential("cred-a")
+    invoked = False
+
+    def action() -> str:
+        nonlocal invoked
+        invoked = True
+        return "must-not-run"
+
+    active, result = store.run_if_identity_active("client-a", "cred-a", action)
+
+    assert active is False
+    assert result is None
+    assert invoked is False

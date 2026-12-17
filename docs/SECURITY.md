@@ -19,10 +19,11 @@ Implemented:
 - Opt-in, journalled create-only file creation.
 - Opt-in, journalled full-text replacement and explicit recovery, requiring paired workspace grants.
 - Windows-only, operator-registered process execution behind the explicit process.execute workspace grant and trusted local approval. Execution uses an argument array, not a shell command; interpreter registrations remain high-risk capabilities.
-- An isolated, versioned SQLite client-registry persistence foundation stores client metadata, credential digests, workspace grants, and audit events. It is not wired into server authentication or MCP tools.
+- An isolated, versioned SQLite client-registry persistence foundation stores client metadata, credential digests, workspace grants, and audit events.
+- A local Windows-only `devbridge-admin` CLI provisions, rotates, revokes, and disables client credentials. It displays a 256-bit bearer secret once and persists only its SHA-256 digest; issued credentials are not yet accepted by the server.
 
 Not implemented:
-- Authenticated multi-client identity, credential issuance/verification, active sessions, and revocation enforcement; the client-registry database foundation exists but is not wired into the server. See the Phase 4 design checkpoint.
+- Authenticated multi-client request identity, credential verification, active sessions, approval invalidation, and transport-level revocation enforcement. Local credential provisioning exists, but issued credentials are not yet accepted by the server. See the Phase 4 design checkpoint.
 - Read-only Git MCP tools. A Windows NTFS-only private Git metadata snapshot spike exists but is not exposed through MCP and is not an atomic point-in-time snapshot.
 - Unrestricted shell execution.
 - Delete, move, rename, recursive cleanup, or backup cleanup tools.
@@ -49,7 +50,7 @@ Boundaries:
 - Never trust a client ID supplied only as a tool argument.
 - Apply least-privilege grants per configured workspace and operation.
 - Default deny when identity, workspace, or permission data is missing.
-- The current release has no active per-client authentication or session lifecycle. Internal registry storage methods are not exposed to an operator UI or MCP and do not enforce request authentication.
+- The current release has no active per-client authentication or session lifecycle. A separate local-only Windows CLI exposes client provisioning and revocation operations; registry methods are not exposed through MCP and do not enforce request authentication.
 - Never log tokens, API keys, cookies, or authorization headers.
 
 Cloudflare Access, when introduced, must be defense in depth and must not replace MCP authentication or application authorization.
@@ -151,11 +152,12 @@ Approval and transaction state is stored in SQLite using transactions. Windows m
 
 ### Identity and permissions
 - [ ] Unauthenticated remote requests are rejected — remote transport is not implemented.
-- [ ] Revoked clients cannot access tools — multi-client credentials/revocation are not implemented.
+- [ ] Revoked remote credentials cannot access MCP tools — transport authentication and session revocation are not implemented. The local-only CLI can revoke stored credentials, but the server does not yet accept them.
 - [ ] Client A cannot access Client B's session — multi-client sessions are not implemented.
 - [x] Unauthorized workspace access is denied by workspace grants.
 - [x] Tool arguments cannot select or impersonate a different server-owned identity.
-- [ ] Independent per-client credentials and revocation are tested.
+- [x] Local credential generation, digest-only persistence, rotation, revocation, and client disablement are covered by unit tests.
+- [ ] Independent per-client authentication and transport-level revocation are tested.
 
 ### Filesystem
 - [x] Parent traversal, absolute request paths, and ambiguous separators are rejected.

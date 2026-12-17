@@ -1,13 +1,15 @@
 """Protected persistence for future server-managed remote clients.
 
-This store is not wired into the MCP server or a network transport. It stores only
-credential digests; credential generation and authentication belong to later phases.
+The store persists only credential digests. Local credential generation and
+operator provisioning are implemented separately; transport authentication,
+sessions, and MCP integration remain future work.
 """
 from __future__ import annotations
 
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import sqlite3
@@ -275,6 +277,75 @@ class ClientRegistryStore:
             (target_client_id, event, occurred_at, detail),
         )
 
+    @staticmethod
+    def _validate_expiry(expires_at: float | None, now: float) -> None:
+        if expires_at is None:
+            return
+        if isinstance(expires_at, bool) or not isinstance(expires_at, (int, float)):
+            raise ValueError("expires_at must be a finite future timestamp or None.")
+        try:
+            finite = math.isfinite(expires_at)
+        except OverflowError:
+            finite = False
+        if not finite or expires_at <= now:
+            raise ValueError("expires_at must be a finite future timestamp or None.")
+
+    def provision_client(
+        self,
+        *,
+        client_id: str,
+        display_label: str,
+        credential_id: str,
+        secret_digest: str,
+        expires_at: float | None,
+    ) -> tuple[ClientRecord, ClientCredentialRecord]:
+        """Create a client and its first digest-only credential in one transaction."""
+        self._require_text(client_id, "client_id")
+        self._require_text(credential_id, "credential_id")
+        if (
+            not isinstance(display_label, str)
+            or len(display_label) > MAX_LABEL_LENGTH
+            or any(ord(char) < 0x20 for char in display_label)
+        ):
+            raise ValueError("display_label is invalid.")
+        if not isinstance(secret_digest, str) or not _DIGEST_PATTERN.fullmatch(secret_digest):
+            raise ValueError("secret_digest must be a lowercase SHA-256 hex digest.")
+        now = self._clock()
+        self._validate_expiry(expires_at, now)
+        try:
+            with self._transaction() as connection:
+                connection.execute(
+                    """
+                    INSERT INTO clients (client_id, display_label, status, created_at)
+                    VALUES (?, ?, 'active', ?)
+                    """,
+                    (client_id, display_label, now),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO client_credentials
+                        (credential_id, client_id, secret_digest, created_at, expires_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (credential_id, client_id, secret_digest, now, expires_at),
+                )
+                self._audit(connection, client_id, "client_created", now)
+                self._audit(connection, client_id, "credential_created", now)
+                client_row = connection.execute(
+                    "SELECT * FROM clients WHERE client_id = ?", (client_id,)
+                ).fetchone()
+                credential_row = connection.execute(
+                    "SELECT * FROM client_credentials WHERE credential_id = ?",
+                    (credential_id,),
+                ).fetchone()
+        except sqlite3.IntegrityError as exc:
+            raise ClientRegistryConflict(
+                "Client or credential conflicts with registry constraints."
+            ) from exc
+        except sqlite3.Error as exc:
+            raise ClientRegistryStoreError("Could not provision client.") from exc
+        return self._record_client(client_row), self._record_credential(credential_row)
+
     def create_client(self, client_id: str, display_label: str = "") -> ClientRecord:
         self._require_text(client_id, "client_id")
         if (
@@ -344,13 +415,8 @@ class ClientRegistryStore:
         self._require_text(credential_id, "credential_id")
         if not isinstance(secret_digest, str) or not _DIGEST_PATTERN.fullmatch(secret_digest):
             raise ValueError("secret_digest must be a lowercase SHA-256 hex digest.")
-        if expires_at is not None and (
-            isinstance(expires_at, bool)
-            or not isinstance(expires_at, (int, float))
-            or expires_at <= self._clock()
-        ):
-            raise ValueError("expires_at must be a future timestamp or None.")
         now = self._clock()
+        self._validate_expiry(expires_at, now)
         try:
             with self._transaction() as connection:
                 client = connection.execute(
@@ -401,13 +467,8 @@ class ClientRegistryStore:
         self._require_text(credential_id, "credential_id")
         if not isinstance(secret_digest, str) or not _DIGEST_PATTERN.fullmatch(secret_digest):
             raise ValueError("secret_digest must be a lowercase SHA-256 hex digest.")
-        if expires_at is not None and (
-            isinstance(expires_at, bool)
-            or not isinstance(expires_at, (int, float))
-            or expires_at <= self._clock()
-        ):
-            raise ValueError("expires_at must be a future timestamp or None.")
         now = self._clock()
+        self._validate_expiry(expires_at, now)
         try:
             with self._transaction() as connection:
                 client = connection.execute(

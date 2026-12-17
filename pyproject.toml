@@ -22,6 +22,7 @@ dev = [
 
 [project.scripts]
 devbridge = "devbridge.__main__:main"
+devbridge-admin = "devbridge.client_admin:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/devbridge"]

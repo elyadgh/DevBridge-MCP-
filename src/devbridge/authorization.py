@@ -8,7 +8,7 @@ from enum import StrEnum
 from typing import Iterable
 
 from devbridge.errors import DomainError, ErrorCode
-from devbridge.identity import LocalIdentityProvider, RequestContext
+from devbridge.identity import LocalIdentityProvider, RequestContext, RequestIdentityProvider
 
 
 class WorkspaceOperation(StrEnum):
@@ -39,7 +39,7 @@ class WorkspacePolicy:
 
     def __init__(
         self,
-        identity_provider: LocalIdentityProvider,
+        identity_provider: RequestIdentityProvider,
         grants: Iterable[WorkspaceGrant],
         *,
         workspace_list_principals: Iterable[str] = (),

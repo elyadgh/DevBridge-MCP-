@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 
 import pytest
@@ -79,3 +80,51 @@ def test_descend_retains_handles_and_closes_chain(tmp_path):
     assert chain.closed
     with pytest.raises(OSError, match="closed"):
         _ = chain.identity
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native filesystem integration test.")
+def test_ascend_restores_parent_handle_identity_and_depth(tmp_path):
+    (tmp_path / "one" / "two").mkdir(parents=True)
+    with WindowsDirectoryChain.open_workspace_root(tmp_path) as chain:
+        root_identity = chain.identity
+        root_depth = chain.depth
+        chain.descend("one")
+        one_identity = chain.identity
+        chain.descend("two")
+        assert chain.depth == root_depth + 2
+
+        chain.ascend()
+        assert chain.depth == root_depth + 1
+        assert chain.identity == one_identity
+
+        chain.ascend()
+        assert chain.depth == root_depth
+        assert chain.identity == root_identity
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native filesystem integration test.")
+def test_ascend_releases_child_handle_and_allows_directory_rename(tmp_path):
+    parent = tmp_path / "parent"
+    moved = tmp_path / "parent-moved"
+    parent.mkdir()
+
+    with WindowsDirectoryChain.open_workspace_root(
+        tmp_path,
+        deny_delete_share=True,
+    ) as chain:
+        chain.descend("parent")
+        with pytest.raises(OSError):
+            os.rename(parent, moved)
+
+        chain.ascend()
+        os.rename(parent, moved)
+        assert moved.is_dir()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native filesystem integration test.")
+def test_ascend_cannot_remove_volume_root_anchor(tmp_path):
+    with WindowsDirectoryChain.open_workspace_root(tmp_path) as chain:
+        while chain.depth:
+            chain.ascend()
+        with pytest.raises(OSError, match="volume-root"):
+            chain.ascend()

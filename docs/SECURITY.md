@@ -19,9 +19,10 @@ Implemented:
 - Opt-in, journalled create-only file creation.
 - Opt-in, journalled full-text replacement and explicit recovery, requiring paired workspace grants.
 - Windows-only, operator-registered process execution behind the explicit process.execute workspace grant and trusted local approval. Execution uses an argument array, not a shell command; interpreter registrations remain high-risk capabilities.
+- An isolated, versioned SQLite client-registry persistence foundation stores client metadata, credential digests, workspace grants, and audit events. It is not wired into server authentication or MCP tools.
 
 Not implemented:
-- Independent identities/credentials and sessions for multiple AI clients; see the Phase 4 design checkpoint.
+- Authenticated multi-client identity, credential issuance/verification, active sessions, and revocation enforcement; the client-registry database foundation exists but is not wired into the server. See the Phase 4 design checkpoint.
 - Read-only Git MCP tools. A Windows NTFS-only private Git metadata snapshot spike exists but is not exposed through MCP and is not an atomic point-in-time snapshot.
 - Unrestricted shell execution.
 - Delete, move, rename, recursive cleanup, or backup cleanup tools.
@@ -48,7 +49,7 @@ Boundaries:
 - Never trust a client ID supplied only as a tool argument.
 - Apply least-privilege grants per configured workspace and operation.
 - Default deny when identity, workspace, or permission data is missing.
-- The current release has no per-client credential rotation or revocation because multi-client identity is not implemented.
+- The current release has no active per-client authentication or session lifecycle. Internal registry storage methods are not exposed to an operator UI or MCP and do not enforce request authentication.
 - Never log tokens, API keys, cookies, or authorization headers.
 
 Cloudflare Access, when introduced, must be defense in depth and must not replace MCP authentication or application authorization.

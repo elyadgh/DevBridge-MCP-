@@ -2,7 +2,7 @@
 
 ## وضعیت
 
-این سند فقط نقطهٔ کنترل طراحی است. در این مرحله Credential، Session، Endpoint احراز هویت یا تغییری در مدل هویت فعلی STDIO اضافه نمی‌شود. هیچ Listener راه‌دوری فعال نیست.
+این مرحله علاوه بر سند طراحی، یک زیرساخت مستقل برای ذخیره‌سازی دارد. فایل `src/devbridge/client_registry.py` شِمای Versioned دیتابیس SQLite را برای Client، Digest مربوط به Credential، Grantهای Workspace و رویدادهای Audit تعریف می‌کند و تست‌های نسخهٔ شِما و Fail-Closed دارد. این Store هنوز به سرور یا MCP Toolها متصل نیست. تولید Credential، احراز هویت Transport، Session Provider، رابط مدیریتی و Listener راه‌دور پیاده‌سازی نشده‌اند. مدل هویت محلی STDIO بدون تغییر باقی مانده است.
 
 ## هدف و مرزها
 

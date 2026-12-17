@@ -247,13 +247,18 @@ def test_session_context_works_with_default_deny_workspace_policy(tmp_path: Path
     context = provider.create_session(issued.bearer_token)
     policy = WorkspacePolicy(
         provider,
-        [
-            WorkspaceGrant(
-                principal_id="client-a",
-                workspace="project",
-                operations=frozenset({WorkspaceOperation.FILE_READ}),
-            )
-        ],
+        (),
+        dynamic_client_grants=lambda client_id: (
+            [
+                WorkspaceGrant(
+                    principal_id="client-a",
+                    workspace="project",
+                    operations=frozenset({WorkspaceOperation.FILE_READ}),
+                )
+            ]
+            if client_id == "client-a"
+            else []
+        ),
     )
 
     policy.authorize(context, "project", WorkspaceOperation.FILE_READ)

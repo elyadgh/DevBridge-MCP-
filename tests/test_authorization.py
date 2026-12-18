@@ -499,3 +499,54 @@ def test_compound_authorization_uses_one_dynamic_grant_snapshot() -> None:
     )
 
     assert lookups == 1
+
+
+def test_overlapping_same_client_lookup_uses_newer_valid_snapshot() -> None:
+    from threading import Event, Lock, Thread
+    from devbridge.authorization import WorkspaceGrant
+
+    context = _authenticated_context()
+    first_lookup_started = Event()
+    release_first_lookup = Event()
+    call_count = 0
+    call_lock = Lock()
+    grant = WorkspaceGrant(
+        "client-a",
+        "project-a",
+        frozenset({WorkspaceOperation.FILE_READ}),
+    )
+
+    def provider(_client_id):
+        nonlocal call_count
+        with call_lock:
+            call_count += 1
+            current_call = call_count
+        if current_call == 1:
+            first_lookup_started.set()
+            assert release_first_lookup.wait(timeout=5)
+        return (grant,)
+
+    policy = WorkspacePolicy(
+        _AuthenticatedIdentity(),
+        (),
+        dynamic_client_grants=provider,
+    )
+    first_result = []
+
+    def older_request():
+        try:
+            policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+            first_result.append("allowed")
+        except DomainError:
+            first_result.append("denied")
+
+    thread = Thread(target=older_request)
+    thread.start()
+    assert first_lookup_started.wait(timeout=5)
+
+    policy.authorize(context, "project-a", WorkspaceOperation.FILE_READ)
+    release_first_lookup.set()
+    thread.join(timeout=5)
+
+    assert not thread.is_alive()
+    assert first_result == ["allowed"]

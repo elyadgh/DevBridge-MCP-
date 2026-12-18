@@ -312,6 +312,13 @@ def create_http_app(
         @server.custom_route("/session", methods=["DELETE"])
         async def close_devbridge_session(request: Request) -> Response:
             try:
+                content_length = request.headers.get("content-length", "0")
+                if content_length not in {"", "0"} or request.headers.get("transfer-encoding"):
+                    return JSONResponse(
+                        {"error": "invalid_request", "message": "Session closure does not accept a body."},
+                        status_code=400,
+                        headers={"Cache-Control": "no-store"},
+                    )
                 bearer = _bearer_from_scope(request.scope)
                 session_id = _session_id_from_scope(request.scope)
                 context = sessions.authenticate_request(bearer, session_id)

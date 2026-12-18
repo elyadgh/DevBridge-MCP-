@@ -4,7 +4,7 @@
 
 DevBridge MCP is a self-hosted Model Context Protocol (MCP) server that gives compatible AI clients controlled access to explicitly registered development workspaces.
 
-> **Current status:** Workspace discovery, directory listing, and bounded UTF-8 text reads are implemented. Workspaces are read-only by default. On Windows, `file.create` can be opted in separately. Existing-file replacement requires the paired grants `file.replace` and `file.recover`; this registers preview/commit tools plus separately approved recovery tools. Replacement uses a journalled backup-then-publish protocol, retains the original backup, and has a short interval where the target name is absent; it is not atomic. Windows process execution is available only when an operator configures a named executable and explicitly grants `process.execute` to a workspace; every run requires trusted local approval. The child is **not sandboxed** to the workspace. The client registry, local credential-administration CLI, transport-neutral credential verifier, and in-memory client-session provider are available as foundations, but no MCP transport invokes them yet. Git inspection and remote access remain unimplemented. This is not a production-hardened security release.
+> **Current status:** Workspace discovery, directory listing, and bounded UTF-8 text reads are implemented. Workspaces are read-only by default. On Windows, `file.create` can be opted in separately. Existing-file replacement requires the paired grants `file.replace` and `file.recover`; this registers preview/commit tools plus separately approved recovery tools. Replacement uses a journalled backup-then-publish protocol, retains the original backup, and has a short interval where the target name is absent; it is not atomic. Windows process execution is available only when an operator configures a named executable and explicitly grants `process.execute` to a workspace; every run requires trusted local approval. The child is **not sandboxed** to the workspace. The client registry, local credential-administration CLI, transport-neutral credential verifier, in-memory client-session provider, registry-backed workspace-grant adapter, and exact workspace-operation commit leases are available as foundations. The current server runtime still uses the local STDIO identity provider; no authenticated MCP transport invokes these foundations yet. Git inspection and remote access remain unimplemented. This is not a production-hardened security release.
 
 ## Project goals
 
@@ -95,7 +95,7 @@ devbridge-admin client disable CLIENT_ID
 - The bearer credential is printed once. Copy it immediately; DevBridge stores only its SHA-256 digest and cannot recover the plaintext.
 - Rotation revokes the previous credential in the same database transaction that inserts the replacement.
 - Disabling a client revokes its unrevoked credentials.
-- **Important:** this is provisioning groundwork only. The current MCP server has no authenticated transport or session provider; issued credentials cannot yet connect or authorize MCP requests.
+- **Important:** this is provisioning groundwork only. The current MCP server has no authenticated transport integration; issued credentials cannot yet connect or authorize MCP requests, even though the session and grant/commit-lease foundations are present.
 
 ## Current MCP tools
 

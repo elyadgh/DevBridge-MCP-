@@ -1,7 +1,7 @@
 """Transport-neutral verification of operator-issued client bearer credentials.
 
-This service does not create sessions or authenticate MCP requests. It is a
-verification primitive for a future, explicitly authenticated transport.
+This service verifies credentials for the authenticated HTTP adapter. Session
+creation and per-request binding remain the responsibility of ClientSessionProvider.
 """
 from __future__ import annotations
 
@@ -22,6 +22,10 @@ class AuthenticatedClient:
 
 class ClientAuthenticationError(RuntimeError):
     """A client credential is invalid or the verifier is unavailable."""
+
+    def __init__(self, message: str, *, unavailable: bool = False) -> None:
+        super().__init__(message)
+        self.unavailable = unavailable
 
 
 class ClientAuthenticationService:
@@ -50,7 +54,8 @@ class ClientAuthenticationService:
             )
         except ClientRegistryStoreError:
             raise ClientAuthenticationError(
-                "Client authentication is temporarily unavailable."
+                "Client authentication is temporarily unavailable.",
+                unavailable=True,
             ) from None
 
         if client_id is None:
@@ -66,7 +71,8 @@ class ClientAuthenticationService:
             return self._registry.is_active_credential_for_client(client_id, credential_id)
         except ClientRegistryStoreError:
             raise ClientAuthenticationError(
-                "Client authentication is temporarily unavailable."
+                "Client authentication is temporarily unavailable.",
+                unavailable=True,
             ) from None
 
     def run_if_identity_active(
@@ -94,7 +100,8 @@ class ClientAuthenticationService:
             )
         except ClientRegistryStoreError:
             raise ClientAuthenticationError(
-                "Client authentication is temporarily unavailable."
+                "Client authentication is temporarily unavailable.",
+                unavailable=True,
             ) from None
         if not active:
             raise ClientAuthenticationError("Invalid client credential or workspace grant.")

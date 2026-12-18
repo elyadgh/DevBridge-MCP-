@@ -138,7 +138,12 @@ class ClientSessionProvider:
     def _authenticate_token(self, bearer_token: str) -> AuthenticatedClient:
         try:
             return self._authentication.authenticate(bearer_token)
-        except ClientAuthenticationError:
+        except ClientAuthenticationError as exc:
+            if exc.unavailable:
+                raise DomainError(
+                    ErrorCode.OPERATION_FAILED,
+                    "Client authentication service is unavailable.",
+                ) from None
             raise DomainError(
                 ErrorCode.PERMISSION_DENIED,
                 "The authenticated client session is invalid.",
@@ -191,7 +196,12 @@ class ClientSessionProvider:
                 client.client_id,
                 client.credential_id,
             )
-        except ClientAuthenticationError:
+        except ClientAuthenticationError as exc:
+            if exc.unavailable:
+                raise DomainError(
+                    ErrorCode.OPERATION_FAILED,
+                    "Client authentication service is unavailable.",
+                ) from None
             raise DomainError(
                 ErrorCode.PERMISSION_DENIED,
                 "The authenticated client session is invalid.",
@@ -305,7 +315,12 @@ class ClientSessionProvider:
                     context.principal_id,
                     context.credential_id or "",
                 )
-            except ClientAuthenticationError:
+            except ClientAuthenticationError as exc:
+                if exc.unavailable:
+                    raise DomainError(
+                        ErrorCode.OPERATION_FAILED,
+                        "Client authentication service is unavailable.",
+                    ) from None
                 self._sessions.pop(context.session_id, None)
                 raise DomainError(
                     ErrorCode.PERMISSION_DENIED,
@@ -342,7 +357,12 @@ class ClientSessionProvider:
                     context.credential_id or "",
                     action,
                 )
-            except ClientAuthenticationError:
+            except ClientAuthenticationError as exc:
+                if exc.unavailable:
+                    raise DomainError(
+                        ErrorCode.OPERATION_FAILED,
+                        "Client authentication service is unavailable.",
+                    ) from None
                 self._sessions.pop(context.session_id, None)
                 raise DomainError(
                     ErrorCode.PERMISSION_DENIED,
@@ -395,7 +415,12 @@ class ClientSessionProvider:
                     workspace=workspace,
                     operation=operation,
                 )
-            except ClientAuthenticationError:
+            except ClientAuthenticationError as exc:
+                if exc.unavailable:
+                    raise DomainError(
+                        ErrorCode.OPERATION_FAILED,
+                        "Client authentication service is unavailable.",
+                    ) from None
                 self._sessions.pop(context.session_id, None)
                 raise DomainError(
                     ErrorCode.PERMISSION_DENIED,

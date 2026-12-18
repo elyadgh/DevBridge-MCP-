@@ -105,8 +105,9 @@ def test_corrupt_credential_record_fails_closed(
             (value, issued.credential_id),
         )
 
-    with pytest.raises(ClientAuthenticationError, match="temporarily unavailable"):
+    with pytest.raises(ClientAuthenticationError, match="temporarily unavailable") as error:
         ClientAuthenticationService(store).authenticate(issued.bearer_token)
+    assert error.value.unavailable
 
 
 def test_verifier_rejects_wrong_registry_type() -> None:

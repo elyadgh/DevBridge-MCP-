@@ -71,7 +71,8 @@ class ClientAuthenticationService:
             return self._registry.is_active_credential_for_client(client_id, credential_id)
         except ClientRegistryStoreError:
             raise ClientAuthenticationError(
-                "Client authentication is temporarily unavailable."
+                "Client authentication is temporarily unavailable.",
+                unavailable=True,
             ) from None
 
     def run_if_identity_active(
@@ -99,7 +100,8 @@ class ClientAuthenticationService:
             )
         except ClientRegistryStoreError:
             raise ClientAuthenticationError(
-                "Client authentication is temporarily unavailable."
+                "Client authentication is temporarily unavailable.",
+                unavailable=True,
             ) from None
         if not active:
             raise ClientAuthenticationError("Invalid client credential or workspace grant.")

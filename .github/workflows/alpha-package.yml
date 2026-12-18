@@ -1,0 +1,61 @@
+name: Alpha package validation
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-test:
+    name: Build and install (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install build tools
+        run: python -m pip install --upgrade build twine
+      - name: Build wheel and source distribution
+        run: python -m build
+      - name: Validate distribution metadata
+        run: python -m twine check dist/*
+      - name: Install wheel in a fresh virtual environment and verify version
+        shell: python
+        run: |
+          import glob
+          import os
+          import subprocess
+          import venv
+          from pathlib import Path
+
+          environment = Path(".alpha-smoke-venv")
+          venv.EnvBuilder(with_pip=True).create(environment)
+          executable = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+          wheel = glob.glob("dist/*.whl")
+          if len(wheel) != 1:
+              raise SystemExit(f"Expected exactly one wheel, found {len(wheel)}")
+          subprocess.check_call([str(executable), "-m", "pip", "install", wheel[0]])
+          expected = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          check = (
+              "import devbridge; "
+              "from devbridge import http_transport; "
+              f"assert devbridge.__version__ == {expected!r}, "
+              f"(devbridge.__version__, {expected!r}); "
+              "print(devbridge.__version__)"
+          )
+          subprocess.check_call([str(executable), "-c", check])
+      - name: Upload release distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: devbridge-${{ github.ref_name }}-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error

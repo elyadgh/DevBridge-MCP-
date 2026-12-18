@@ -64,6 +64,15 @@ def test_http_runtime_authenticates_each_request_and_exposes_read_only_tools(tmp
     with TestClient(app, base_url="http://127.0.0.1:8765") as http:
         assert http.post("/session").status_code == 401
 
+        duplicate_auth = http.post(
+            "/session",
+            headers=[
+                ("Authorization", f"Bearer {client_a.bearer_token}"),
+                ("Authorization", f"Bearer {client_a.bearer_token}"),
+            ],
+        )
+        assert duplicate_auth.status_code == 401
+
         created_a = http.post(
             "/session",
             headers={"Authorization": f"Bearer {client_a.bearer_token}"},
@@ -78,6 +87,7 @@ def test_http_runtime_authenticates_each_request_and_exposes_read_only_tools(tmp
         )
         assert created_b.status_code == 200
         session_b = created_b.json()["session_id"]
+        assert session_a != session_b
 
         assert http.post(
             "/mcp",
@@ -153,4 +163,32 @@ def test_http_runtime_authenticates_each_request_and_exposes_read_only_tools(tmp
         )
         assert after_close.status_code == 401
 
+    registry.close()
+
+
+def test_session_endpoint_returns_service_unavailable_when_registry_is_down(tmp_path):
+    workspace = tmp_path / "project"
+    workspace.mkdir()
+    registry = ClientRegistryStore(tmp_path / "clients.sqlite3")
+    client = _provision(registry, "client-a", "project")
+    app = create_http_app(
+        Settings(workspaces=(WorkspaceSetting("project", str(workspace)),)),
+        registry_store=registry,
+    )
+
+    def unavailable(_token):
+        from devbridge.client_authentication import ClientAuthenticationError
+        raise ClientAuthenticationError(
+            "Client authentication is temporarily unavailable.",
+            unavailable=True,
+        )
+
+    app._sessions._authentication.authenticate = unavailable
+    with TestClient(app, base_url="http://127.0.0.1:8765") as http:
+        response = http.post(
+            "/session",
+            headers={"Authorization": f"Bearer {client.bearer_token}"},
+        )
+        assert response.status_code == 503
+        assert response.json()["error"] == "service_unavailable"
     registry.close()

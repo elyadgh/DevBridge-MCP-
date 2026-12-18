@@ -128,6 +128,21 @@ The repository currently provides:
 
 **Acceptance:** Clients cannot impersonate each other or read each other's sessions; credential revocation invalidates existing sessions; grant removal takes effect for an already-connected client on its next request. The HTTP transport remains read-only.
 
+## Alpha release target (0.1.0a1)
+
+The first public Alpha is a Windows-first experimental developer preview, not a production security release. Keep the scope limited to local STDIO workspace access and the separately documented loopback-only, read-only HTTP preview. Do not enable Git tools, Cloudflare Tunnel, public listeners, production Linux, or unverified MCP host integrations.
+
+Alpha release gates:
+
+- [ ] Confirm the package builds from a clean Python 3.12 environment and that the published version is a PEP 440 pre-release.
+- [ ] Verify fresh-install and first-run configuration instructions on Windows; if manual Windows validation is unavailable, label the release experimental and state that the workflow has not been manually verified.
+- [ ] Ensure README, Persian README, security model, implementation status, and release notes agree on the implemented transports and limitations.
+- [ ] Require successful Windows and Ubuntu CI on the exact release commit.
+- [ ] Explicitly warn that replace/recovery and process execution are Windows-only, opt-in, approval-gated, and still require manual desktop validation; process execution is not sandboxed and replacement is not atomic.
+- [ ] Publish a GitHub pre-release with installation instructions, supported Python version, scope, known limitations, and a clear no-production-use warning.
+
+After Alpha, pause feature development. Beta work resumes only when Windows/NTFS manual validation, host compatibility testing, security hardening, and packaging/upgrade work can be completed.
+
 ## Phase 5 — Authenticated Streamable HTTP preview
 
 - [x] Add a separate Streamable HTTP transport adapter reusing the shared application services; preserve the existing STDIO composition.
@@ -171,7 +186,7 @@ The repository currently provides:
 | M1 | Workspace registry and bounded read-only access | Complete |
 | M2 | Trusted approval and opt-in create/replace/recovery | Implemented; manual replace/recovery desktop validation remains |
 | M3 | Controlled process execution and Git inspection | Windows process execution is implemented behind trusted approval and per-workspace opt-in; security hardening/manual validation and read-only Git inspection remain |
-| M4 | Multi-client/session isolation | Registry, credential lifecycle, session provider, dynamic grants, approval lifecycle, exact-grant commit leases, concurrent session-cap enforcement, and parallel cross-client isolation regression tests are implemented; authenticated MCP transport/runtime composition and live transport-level multi-client validation remain outstanding |
+| M4 | Multi-client/session isolation | Implemented in the authenticated HTTP runtime; client credentials, server-issued sessions, per-request authentication, live workspace grants, revocation, commit leases, and cross-client isolation have regression coverage |
 | M5 | Authenticated loopback HTTP preview | Implemented; MCP-host compatibility certification remains |
 | M6 | Cloudflare Tunnel deployment | Not started |
 | M7 | Security hardening and Linux readiness | Not started |

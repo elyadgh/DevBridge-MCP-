@@ -348,7 +348,8 @@ class ClientSessionProvider:
                     ErrorCode.PERMISSION_DENIED,
                     "The authenticated client session is invalid.",
                 ) from None
-            state.last_activity_monotonic = now
+            finished_at, _finished_wall_now = self._read_clocks()
+            state.last_activity_monotonic = finished_at
             return result
 
     def run_if_workspace_operation_active(
@@ -400,7 +401,8 @@ class ClientSessionProvider:
                     ErrorCode.PERMISSION_DENIED,
                     "The authenticated client session or workspace grant is invalid.",
                 ) from None
-            state.last_activity_monotonic = now
+            finished_at, _finished_wall_now = self._read_clocks()
+            state.last_activity_monotonic = finished_at
             return result
 
     def invalidate_client_sessions(

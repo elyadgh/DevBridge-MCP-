@@ -536,3 +536,25 @@ def test_workspace_operation_commit_lease_serializes_grant_revocation(tmp_path: 
         revoke.result(timeout=5)
 
     assert finished == ["commit"]
+
+
+@pytest.mark.parametrize("workspace_lease", [False, True])
+def test_commit_lease_refreshes_idle_timeout_after_action(tmp_path: Path, workspace_lease: bool) -> None:
+    store, clock, issued, provider = setup_provider(tmp_path, idle_timeout_seconds=10)
+    if workspace_lease:
+        store.set_workspace_grants("client-a", {"project": ["file.create"]})
+    context = provider.create_session(issued.bearer_token)
+
+    def commit() -> str:
+        clock.advance(11)
+        return "committed"
+
+    if workspace_lease:
+        result = provider.run_if_workspace_operation_active(
+            context, "project", "file.create", commit
+        )
+    else:
+        result = provider.run_if_active(context, commit)
+
+    assert result == "committed"
+    provider.require_active(context)

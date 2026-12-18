@@ -1,7 +1,7 @@
-"""Local operator CLI for provisioning and revoking remote-client records.
+"""Local operator CLI for provisioning remote clients and managing their grants.
 
-This CLI is deliberately separate from MCP tools. Credentials are not accepted by
-any server transport yet; issuing one does not enable remote access.
+Credentials are accepted only by the authenticated, loopback-only HTTP gateway.
+This CLI remains separate from MCP tools and never exposes credential secrets remotely.
 """
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ def _print_issued_credential(client_id: str, credential: IssuedCredential) -> No
     print(f"Credential ID: {credential.credential_id}")
     print(f"Bearer credential (shown once): {credential.bearer_token}")
     print("Copy this credential now. It cannot be recovered from DevBridge.")
-    print("Remote authentication is not enabled yet; this credential is not currently usable.")
+    print("The authenticated HTTP gateway accepts this credential only while it is running.")
 
 
 def _run_command(
@@ -182,7 +182,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     try:
         with _open_store() as store:
-            if args.action == "create":
+            if args.action in {"create", "grant"}:
                 _run_command(args, store)
             else:
                 with _open_approval_store() as approvals:

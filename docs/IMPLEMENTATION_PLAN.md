@@ -125,8 +125,8 @@ The repository currently provides:
 - [ ] Integrate session creation and per-request bearer verification into a transport adapter.
 - [x] Add an optional fail-closed dynamic client-grant source to `WorkspacePolicy` and a `RegistryWorkspaceGrantProvider` backed by `ClientRegistryStore`. Authenticated policy instances read current per-client grants; exact workspace-operation leases protect approved commits. The current server runtime still constructs `LocalIdentityProvider` and does not install an authenticated provider or transport.
 - [x] Enforce client/workspace grants in shared application-service prepare/commit paths for authenticated contexts; approved commits require the exact current workspace-operation lease. Live runtime/transport composition remains outstanding.
-- [ ] Add concurrency and per-client resource limits.
-- [ ] Test two or more simultaneous clients and cross-client denial.
+- [x] Add concurrency and per-client resource limits. The session provider enforces global and per-client caps; PR #81 adds a concurrent session-creation regression test proving the per-client cap cannot be exceeded under contention.
+- [x] Test two or more simultaneous clients and cross-client denial. PR #81 adds parallel two-client workspace-grant isolation, cross-client session-token denial, and concurrent session-cap coverage. PR CI run 1109 passed on Windows and Ubuntu; PR #81 merged to main as 9a2090b026cba22378f6e454a99737de2fe51e88.
 
 **Acceptance:** Clients cannot impersonate each other or read each other's sessions; revocation invalidates sessions and pending approvals.
 
@@ -173,7 +173,7 @@ The repository currently provides:
 | M1 | Workspace registry and bounded read-only access | Complete |
 | M2 | Trusted approval and opt-in create/replace/recovery | Implemented; manual replace/recovery desktop validation remains |
 | M3 | Controlled process execution and Git inspection | Windows process execution is implemented behind trusted approval and per-workspace opt-in; security hardening/manual validation and read-only Git inspection remain |
-| M4 | Multi-client/session isolation | Registry, credential lifecycle, session provider, dynamic grants, approval lifecycle, and exact-grant commit leases are implemented as foundations; authenticated MCP transport/runtime composition and live multi-client end-to-end validation remain outstanding |
+| M4 | Multi-client/session isolation | Registry, credential lifecycle, session provider, dynamic grants, approval lifecycle, exact-grant commit leases, concurrent session-cap enforcement, and parallel cross-client isolation regression tests are implemented; authenticated MCP transport/runtime composition and live transport-level multi-client validation remain outstanding |
 | M5 | Remote HTTP transport | Not started |
 | M6 | Cloudflare Tunnel deployment | Not started |
 | M7 | Security hardening and Linux readiness | Not started |

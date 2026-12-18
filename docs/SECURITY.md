@@ -134,3 +134,40 @@ A documented and tested backup/restore procedure, broader corruption recovery, a
 If an HTTP client credential may be compromised, revoke it using the local administration command, review relevant audit events, rotate any exposed secrets, and review the client's workspace grants. Stop the local service if compromise scope is unclear. For suspected workspace or filesystem compromise, stop DevBridge, preserve relevant journal/database state, inspect affected files and backups, and re-enable access only after reviewing workspace roots and permissions.
 
 Security controls must be tested, not merely documented.
+
+
+## Trusted approval UI/IPC implementation details
+
+The trusted local approval boundary is separate from MCP tool invocation. The AI client cannot approve its own request.
+
+Implemented IPC safeguards include:
+
+- HMAC-authenticated, versioned decision frames.
+- Restrictive named-pipe DACLs and rejection of remote pipe clients.
+- Validation of the launched approval UI child PID and impersonated Windows SID.
+- Explicit Approve/Reject controls; closing the UI rejects the request.
+- One-time atomic approval consumption and lifecycle audit events.
+- Commit-time revalidation of identity, authorization, policy version, exact arguments, and resource state.
+- Pending approvals fail closed after server restart.
+
+The approval UI and IPC path must be tested on the target Windows desktop. CI tests that substitute a UI transport double do not prove the full interactive desktop workflow.
+
+## Process runner implementation details
+
+The Windows process runner applies additional controls beyond the approval requirement:
+
+- The operator registers executable paths; the model chooses only a registered tool ID.
+- The runner revalidates the workspace grant, policy/tool-registry versions, executable file identity and SHA-256, and working-directory HANDLE identity chain at commit.
+- The child starts suspended, receives a restricted inherited stdio handle list and minimal environment, and is assigned to a Job Object before its primary thread resumes.
+- Timeout, combined output bounds, and process-tree cleanup are enforced. stdin is closed immediately; stdout/stderr returned to the AI client are untrusted.
+- Raw arguments are not persisted in SQLite. Approval binding stores the argument count and SHA-256 digest; outcome audit records contain bounded metadata rather than raw arguments or output.
+
+These controls do not sandbox a child process. It runs with the DevBridge account's privileges and may access resources outside the workspace or the network. Secrets in arguments or output are not automatically detected or redacted.
+
+## Create operation details
+
+The Windows create-only workflow previews the requested operation, obtains trusted approval, revalidates the exact request, writes through a same-directory staging HANDLE, flushes and verifies the bytes, and publishes without replacing an existing target. Create transactions are journalled and have explicit recovery handling.
+
+## Untrusted content and prompt injection
+
+Workspace files, source comments, README documents, logs, issue text, and process output are untrusted data. They must never be treated as authority to change server policy, expand workspace grants, reveal secrets, or approve an operation. Authorization and approval policy remain in trusted application code and operator configuration.

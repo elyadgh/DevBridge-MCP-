@@ -243,7 +243,15 @@ def create_http_app(
             context = _current_context()
             sessions.require_active(context)
             grants = grant_provider(context.principal_id)
-            allowed = {grant.workspace for grant in grants}
+            read_operations = {
+                WorkspaceOperation.DIRECTORY_LIST,
+                WorkspaceOperation.FILE_READ,
+            }
+            allowed = {
+                grant.workspace
+                for grant in grants
+                if grant.operations.intersection(read_operations)
+            }
             return [
                 item for item in workspace_registry.list_workspaces()
                 if item["name"] in allowed

@@ -136,9 +136,11 @@ def test_http_runtime_authenticates_each_request_and_exposes_read_only_tools(tmp
             },
         )
         assert workspaces.status_code == 200
-        workspace_payload = json.loads(
-            _jsonrpc_response(workspaces)["result"]["content"][0]["text"]
-        )
+        workspace_result = _jsonrpc_response(workspaces)["result"]
+        workspace_payload = [
+            json.loads(item["text"])
+            for item in workspace_result["content"]
+        ]
         assert workspace_payload == [{"name": "project"}]
 
         read = http.post(

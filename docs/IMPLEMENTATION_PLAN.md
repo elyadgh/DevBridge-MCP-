@@ -6,7 +6,7 @@ Build and validate the local Windows-first server before introducing multi-clien
 
 ## Current repository status
 
-**Current milestone:** Local-only, Windows-first development.
+**Current milestone:** Windows-first local server with an authenticated, loopback-only Streamable HTTP preview.
 
 The repository currently provides:
 
@@ -17,7 +17,7 @@ The repository currently provides:
 - Opt-in file creation using a journalled, create-only staged publication adapter.
 - Opt-in full-text UTF-8 file replacement and explicit recovery. These require the paired workspace grants `file.replace` and `file.recover`.
 
-**Not implemented:** read-only Git inspection tools, authenticated multi-client MCP transport/runtime composition, remote Streamable HTTP, Cloudflare Tunnel deployment, delete/move operations, and production Linux support. The client registry, credential lifecycle, session provider, dynamic grants, and exact commit-lease foundations exist but are not wired into the live server runtime. Unrestricted shell execution is intentionally not implemented.
+**Not implemented:** read-only Git inspection tools, certification against specific MCP hosts, Cloudflare Tunnel deployment, delete/move operations, and production Linux support. The authenticated HTTP runtime now wires client credentials, session lifecycle, per-request authentication, workspace grants, and shared application services into a loopback-only, read-only Streamable HTTP adapter. STDIO remains a separate process-local transport. Unrestricted shell execution is intentionally not implemented.
 
 **Important replace limitation:** replacement uses backup-then-publish, not atomic replacement. The destination name is briefly absent between two handle-relative no-replace renames. The original backup is retained after successful replacement. Recovery is never automatic at startup; every recovery step requires a separate approval. Do not use this capability for sensitive data until the actual Windows desktop/NTFS workflow has been manually validated.
 
@@ -130,16 +130,16 @@ The repository currently provides:
 
 **Acceptance:** Clients cannot impersonate each other or read each other's sessions; revocation invalidates sessions and pending approvals.
 
-## Phase 5 — Remote Streamable HTTP
+## Phase 5 — Authenticated Streamable HTTP preview
 
-- [ ] Add a Streamable HTTP transport adapter reusing the existing application services.
-- [ ] Select and test an authentication flow supported by each intended MCP host.
-- [ ] Bind the gateway to loopback only.
-- [ ] Add request/rate limits and safe proxy handling.
-- [ ] Test authentication expiry, session isolation, revocation, and malformed requests.
-- [ ] Document only client/auth combinations actually verified.
+- [x] Add a separate Streamable HTTP transport adapter reusing the shared application services; preserve the existing STDIO composition.
+- [ ] Select and empirically test an authentication flow supported by each intended MCP host. No named host is certified yet; the adapter requires a Bearer-authenticated `POST /session` exchange and both Bearer and `X-DevBridge-Session` headers on every `/mcp` request.
+- [x] Bind the gateway to `127.0.0.1` only.
+- [x] Add request-body, session, and concurrency bounds; validate Host and Origin against explicit loopback allowlists. No trusted reverse-proxy path is enabled.
+- [x] Add integration coverage for authentication failures, duplicate credentials, session isolation, cross-client denial, session closure, malformed Host/Origin, and the read-only tool surface. Host-level expiry/revocation interoperability remains to be verified with supported clients.
+- [x] Document the exact protocol requirements and explicitly state that no MCP host compatibility is certified.
 
-**Acceptance:** Local STDIO remains unchanged; remote requests pass through the same authorization and approval checks; no public interface binding.
+**Acceptance:** Local STDIO remains unchanged; HTTP requests use the shared authorization/application services; the listener cannot bind to a public interface by default. This phase is implemented as a local preview, not a public remote deployment.
 
 ## Phase 6 — Cloudflare Tunnel
 
@@ -174,7 +174,7 @@ The repository currently provides:
 | M2 | Trusted approval and opt-in create/replace/recovery | Implemented; manual replace/recovery desktop validation remains |
 | M3 | Controlled process execution and Git inspection | Windows process execution is implemented behind trusted approval and per-workspace opt-in; security hardening/manual validation and read-only Git inspection remain |
 | M4 | Multi-client/session isolation | Registry, credential lifecycle, session provider, dynamic grants, approval lifecycle, exact-grant commit leases, concurrent session-cap enforcement, and parallel cross-client isolation regression tests are implemented; authenticated MCP transport/runtime composition and live transport-level multi-client validation remain outstanding |
-| M5 | Remote HTTP transport | Not started |
+| M5 | Authenticated loopback HTTP preview | Implemented; MCP-host compatibility certification remains |
 | M6 | Cloudflare Tunnel deployment | Not started |
 | M7 | Security hardening and Linux readiness | Not started |
 

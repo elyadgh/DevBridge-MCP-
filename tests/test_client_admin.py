@@ -8,7 +8,7 @@ from devbridge.client_registry import ClientRegistryStore
 from devbridge.credentials import parse_bearer_credential
 
 
-def test_local_admin_create_prints_one_time_token_and_persists_only_digest(
+def test_local_admin_create_prints_usable_one_time_token_and_persists_only_digest(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
     store = ClientRegistryStore(tmp_path / "clients.sqlite3")
@@ -21,7 +21,7 @@ def test_local_admin_create_prints_one_time_token_and_persists_only_digest(
     parsed = parse_bearer_credential(token)
 
     assert lines["Client ID"].startswith("client_")
-    assert "not currently usable" in output
+    assert "HTTP gateway accepts this credential" in output
     assert store.get_client(lines["Client ID"]).display_label == "CI operator"
     credential = store.get_credential(parsed.credential_id)
     assert credential.secret_digest == parsed.secret_digest
@@ -82,7 +82,7 @@ def test_local_admin_fails_closed_off_windows(monkeypatch) -> None:
         client_admin._open_store()
 
 
-def test_local_admin_grant_merges_workspace_permissions(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_local_admin_grant_replaces_one_workspace_permissions_set(tmp_path: Path, monkeypatch, capsys) -> None:
     store = ClientRegistryStore(tmp_path / "clients.sqlite3")
     store.create_client("client-a")
     store.set_workspace_grants("client-a", {"project": ["file.read"]})

@@ -103,7 +103,9 @@ class WorkspacePolicy:
             str, tuple[tuple[tuple[str, tuple[str, ...]], ...] | None, int]
         ] = {}
         self._version_lock = threading.RLock()
+        self._version_condition = threading.Condition(self._version_lock)
         self._dynamic_lookup_generation: dict[str, int] = {}
+        self._dynamic_lookup_completed: dict[str, int] = {}
 
     @staticmethod
     def _hash_policy(
@@ -213,9 +215,24 @@ class WorkspacePolicy:
             for grant in normalized
         ))
         if not self._record_dynamic_snapshot(client_id, snapshot, lookup_generation):
-            # A newer lookup completed first. Never authorize from this stale result.
-            return ()
+            # A newer lookup completed first; use its completed snapshot rather
+            # than spuriously denying an otherwise valid overlapping request.
+            return self._grants_from_current_snapshot(client_id)
         return tuple(normalized)
+
+    def _grants_from_current_snapshot(self, client_id: str) -> tuple[WorkspaceGrant, ...]:
+        with self._version_lock:
+            current = self._dynamic_grant_snapshots.get(client_id)
+            if current is None or current[0] is None:
+                return ()
+            return tuple(
+                WorkspaceGrant(
+                    client_id,
+                    workspace,
+                    frozenset(WorkspaceOperation(operation) for operation in operations),
+                )
+                for workspace, operations in current[0]
+            )
 
     def _record_dynamic_snapshot(
         self,
@@ -228,17 +245,28 @@ class WorkspacePolicy:
         The revision prevents an A -> unavailable -> A (or A -> B -> A)
         transition from resurrecting approvals bound to the original A state.
         """
-        with self._version_lock:
-            if self._dynamic_lookup_generation.get(client_id) != lookup_generation:
-                return False
+        with self._version_condition:
+            # If a newer lookup has started, wait for its result. This preserves
+            # revocation ordering without denying the older overlapping request
+            # merely because the newer lookup began first.
+            while self._dynamic_lookup_generation.get(client_id) != lookup_generation:
+                latest = self._dynamic_lookup_generation.get(client_id, 0)
+                if self._dynamic_lookup_completed.get(client_id, 0) >= latest:
+                    return False
+                self._version_condition.wait()
+
             previous = self._dynamic_grant_snapshots.get(client_id)
             if previous is None:
                 revision = 1
             elif previous[0] == snapshot:
+                self._dynamic_lookup_completed[client_id] = lookup_generation
+                self._version_condition.notify_all()
                 return True
             else:
                 revision = previous[1] + 1
             self._dynamic_grant_snapshots[client_id] = (snapshot, revision)
+            self._dynamic_lookup_completed[client_id] = lookup_generation
+            self._version_condition.notify_all()
             return True
 
     def authorize_workspace_listing(self, context: RequestContext) -> None:

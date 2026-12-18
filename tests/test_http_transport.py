@@ -47,6 +47,26 @@ def _mcp_headers(token: str, session_id: str, mcp_session_id: str | None = None)
     return headers
 
 
+def _initialize_mcp(http: TestClient, token: str, session_id: str):
+    headers = _mcp_headers(token, session_id)
+    response = http.post(
+        "/mcp",
+        headers=headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": 0,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": {"name": "devbridge-lifecycle-test", "version": "1.0"},
+            },
+        },
+    )
+    assert response.status_code == 200, response.text
+    return _mcp_headers(token, session_id, response.headers.get("mcp-session-id"))
+
+
 def test_http_runtime_authenticates_each_request_and_exposes_read_only_tools(tmp_path):
     workspace = tmp_path / "project"
     workspace.mkdir()
@@ -247,14 +267,7 @@ def test_revoked_credential_invalidates_existing_http_session(tmp_path):
         )
         assert created.status_code == 200
         session_id = created.json()["session_id"]
-        headers = _mcp_headers(client.bearer_token, session_id)
-
-        valid = http.post(
-            "/mcp",
-            headers=headers,
-            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
-        )
-        assert valid.status_code == 200
+        headers = _initialize_mcp(http, client.bearer_token, session_id)
 
         registry.revoke_credential(client.credential_id)
 
@@ -286,7 +299,7 @@ def test_workspace_grant_revocation_applies_to_existing_http_session(tmp_path):
             headers={"Authorization": f"Bearer {client.bearer_token}"},
         )
         assert created.status_code == 200
-        headers = _mcp_headers(client.bearer_token, created.json()["session_id"])
+        headers = _initialize_mcp(http, client.bearer_token, created.json()["session_id"])
 
         before = http.post(
             "/mcp",

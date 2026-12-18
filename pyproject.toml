@@ -19,6 +19,7 @@ dependencies = [
 dev = [
   "pytest==8.4.2",
   "dulwich==1.2.21",
+  "httpx==0.28.1",
 ]
 
 [project.scripts]

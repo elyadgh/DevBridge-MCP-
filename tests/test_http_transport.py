@@ -47,6 +47,26 @@ def _mcp_headers(token: str, session_id: str, mcp_session_id: str | None = None)
     return headers
 
 
+def _initialize_mcp(http: TestClient, token: str, session_id: str):
+    headers = _mcp_headers(token, session_id)
+    response = http.post(
+        "/mcp",
+        headers=headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": 0,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": {"name": "devbridge-lifecycle-test", "version": "1.0"},
+            },
+        },
+    )
+    assert response.status_code == 200, response.text
+    return _mcp_headers(token, session_id, response.headers.get("mcp-session-id"))
+
+
 def test_http_runtime_authenticates_each_request_and_exposes_read_only_tools(tmp_path):
     workspace = tmp_path / "project"
     workspace.mkdir()
@@ -227,4 +247,104 @@ def test_session_endpoint_returns_service_unavailable_when_registry_is_down(tmp_
         )
         assert response.status_code == 503
         assert response.json()["error"] == "service_unavailable"
+    registry.close()
+
+
+def test_revoked_credential_invalidates_existing_http_session(tmp_path):
+    workspace = tmp_path / "project"
+    workspace.mkdir()
+    registry = ClientRegistryStore(tmp_path / "clients.sqlite3")
+    client = _provision(registry, "client-a", "project")
+    app = create_http_app(
+        Settings(workspaces=(WorkspaceSetting("project", str(workspace)),)),
+        registry_store=registry,
+    )
+
+    with TestClient(app, base_url="http://127.0.0.1:8765") as http:
+        created = http.post(
+            "/session",
+            headers={"Authorization": f"Bearer {client.bearer_token}"},
+        )
+        assert created.status_code == 200
+        session_id = created.json()["session_id"]
+        headers = _initialize_mcp(http, client.bearer_token, session_id)
+
+        registry.revoke_credential(client.credential_id)
+
+        revoked = http.post(
+            "/mcp",
+            headers=headers,
+            json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+        )
+        assert revoked.status_code == 401
+        assert app._sessions.active_session_count == 0
+
+    registry.close()
+
+
+def test_workspace_grant_revocation_applies_to_existing_http_session(tmp_path):
+    workspace = tmp_path / "project"
+    workspace.mkdir()
+    (workspace / "secret.txt").write_text("must become inaccessible", encoding="utf-8")
+    registry = ClientRegistryStore(tmp_path / "clients.sqlite3")
+    client = _provision(registry, "client-a", "project")
+    app = create_http_app(
+        Settings(workspaces=(WorkspaceSetting("project", str(workspace)),)),
+        registry_store=registry,
+    )
+
+    with TestClient(app, base_url="http://127.0.0.1:8765") as http:
+        created = http.post(
+            "/session",
+            headers={"Authorization": f"Bearer {client.bearer_token}"},
+        )
+        assert created.status_code == 200
+        headers = _initialize_mcp(http, client.bearer_token, created.json()["session_id"])
+
+        before = http.post(
+            "/mcp",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "list_workspaces", "arguments": {}},
+            },
+        )
+        assert before.status_code == 200
+        before_payload = _jsonrpc_response(before)["result"]["content"]
+        assert json.loads(before_payload[0]["text"]) == {"name": "project"}
+
+        registry.set_workspace_grants("client-a", {})
+
+        after = http.post(
+            "/mcp",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "list_workspaces", "arguments": {}},
+            },
+        )
+        assert after.status_code == 200
+        assert _jsonrpc_response(after)["result"]["content"] == []
+
+        denied = http.post(
+            "/mcp",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "read_text_file",
+                    "arguments": {"workspace": "project", "path": "secret.txt"},
+                },
+            },
+        )
+        assert denied.status_code == 200
+        denied_payload = json.loads(_jsonrpc_response(denied)["result"]["content"][0]["text"])
+        assert "error" in denied_payload
+
     registry.close()

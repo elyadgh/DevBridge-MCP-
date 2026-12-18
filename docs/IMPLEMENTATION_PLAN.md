@@ -112,23 +112,21 @@ The repository currently provides:
 ## Phase 4 — Multi-client and session isolation
 
 - [x] Define the server-owned client identity, credential lifecycle, session binding, per-client workspace grants, approval invalidation, and revocation threat model. See [English design](PHASE4_MULTI_CLIENT_IDENTITY_DESIGN.md) and [Persian design](PHASE4_MULTI_CLIENT_IDENTITY_DESIGN.fa.md).
-- [x] Define and persist the versioned client/credential/grant data model with fail-closed schema-version checks and migration tests. The SQLite registry is not wired into MCP or a transport; it stores credential digests only.
-- [x] Add local-only credential generation and CLI provisioning/rotation/revocation/disablement. Tokens are shown once, expire after 90 days by default, and are not accepted by any server transport yet.
-- [x] Implement a transport-neutral bearer-credential verifier that checks active client status, digest, revocation, and expiry in one registry lookup. It is not yet connected to a transport.
-- [ ] Invoke credential verification at the transport boundary and enforce per-client permission policies.
-- [x] Implement a separate in-memory session provider with server-owned contexts, client/credential binding, idle and absolute expiry, per-client/global caps, restart invalidation, and credential revalidation. It is not connected to an MCP transport yet; approved create/replace/process/recovery commits use the relevant identity and exact-grant lease primitives.
+- [x] Define and persist the versioned client/credential/grant data model with fail-closed schema-version checks and migration tests. The SQLite registry stores credential digests only and is used by the authenticated HTTP runtime.
+- [x] Add local-only credential generation and CLI provisioning/rotation/revocation/disablement. Tokens are shown once, expire after 90 days by default, and are accepted only by the authenticated HTTP transport.
+- [x] Implement and integrate bearer verification at the HTTP transport boundary. Every `/mcp` request validates the active client, credential digest, revocation, expiry, and the bound DevBridge session.
+- [x] Implement and integrate server-owned sessions with client/credential binding, idle and absolute expiry, per-client/global caps, restart invalidation, and credential revalidation.
 - [x] Add a SQLite transaction-scoped active-identity commit lease primitive with cross-process revocation serialization tests.
-- [x] Extend the identity commit lease to recheck the exact current per-client workspace operation grant in the same SQLite write transaction. PR #80 wires this lease into approved create, replace, process-execution, and replacement-recovery commit paths for authenticated contexts. No authenticated MCP request can reach these paths until transport/runtime composition is implemented.
+- [x] Extend the identity commit lease to recheck the exact current per-client workspace operation grant in the same SQLite write transaction. PR #80 wires this lease into approved create, replace, process-execution, and replacement-recovery commit paths for authenticated contexts.
 - [x] Invalidate pending and approved requests bound to an exact session when that session is closed; if approval cleanup fails, the session remains closed and cannot commit.
 - [x] Integrate the lease around approved create/replace commits, including approval consumption and the journalled filesystem side effect; local shutdown and client-session closure are serialized with in-flight commits.
 - [x] Coordinate credential revocation with transactional invalidation of pending/approved requests, current-process session eviction, and registry-backed commit-time revalidation. Other processes reject stale in-memory sessions on next use.
-- [ ] Integrate session creation and per-request bearer verification into a transport adapter.
-- [x] Add an optional fail-closed dynamic client-grant source to `WorkspacePolicy` and a `RegistryWorkspaceGrantProvider` backed by `ClientRegistryStore`. Authenticated policy instances read current per-client grants; exact workspace-operation leases protect approved commits. The current server runtime still constructs `LocalIdentityProvider` and does not install an authenticated provider or transport.
-- [x] Enforce client/workspace grants in shared application-service prepare/commit paths for authenticated contexts; approved commits require the exact current workspace-operation lease. Live runtime/transport composition remains outstanding.
+- [x] Add an optional fail-closed dynamic client-grant source to `WorkspacePolicy` and a `RegistryWorkspaceGrantProvider` backed by `ClientRegistryStore`; the authenticated HTTP runtime uses current grants for every tool call.
+- [x] Enforce client/workspace grants in shared application services and authenticated HTTP read-only tools. The HTTP transport intentionally does not expose mutation or process-execution tools.
 - [x] Add concurrency and per-client resource limits. The session provider enforces global and per-client caps; PR #81 adds a concurrent session-creation regression test proving the per-client cap cannot be exceeded under contention.
-- [x] Test two or more simultaneous clients and cross-client denial. PR #81 adds parallel two-client workspace-grant isolation, cross-client session-token denial, and concurrent session-cap coverage. PR CI run 1109 passed on Windows and Ubuntu; PR #81 merged to main as 9a2090b026cba22378f6e454a99737de2fe51e88.
+- [x] Test simultaneous clients, cross-client denial, credential revocation, and immediate workspace-grant removal through the live HTTP middleware. PR #81 covers multi-client isolation; the additional HTTP lifecycle tests are added in this change.
 
-**Acceptance:** Clients cannot impersonate each other or read each other's sessions; revocation invalidates sessions and pending approvals.
+**Acceptance:** Clients cannot impersonate each other or read each other's sessions; credential revocation invalidates existing sessions; grant removal takes effect for an already-connected client on its next request. The HTTP transport remains read-only.
 
 ## Phase 5 — Authenticated Streamable HTTP preview
 

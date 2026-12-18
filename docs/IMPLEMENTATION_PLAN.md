@@ -17,7 +17,7 @@ The repository currently provides:
 - Opt-in file creation using a journalled, create-only staged publication adapter.
 - Opt-in full-text UTF-8 file replacement and explicit recovery. These require the paired workspace grants `file.replace` and `file.recover`.
 
-**Not implemented:** read-only Git inspection tools, server-managed multi-client credentials/sessions, remote Streamable HTTP, Cloudflare Tunnel deployment, delete/move operations, and production Linux support. Unrestricted shell execution is intentionally not implemented.
+**Not implemented:** read-only Git inspection tools, authenticated multi-client MCP transport/runtime composition, remote Streamable HTTP, Cloudflare Tunnel deployment, delete/move operations, and production Linux support. The client registry, credential lifecycle, session provider, dynamic grants, and exact commit-lease foundations exist but are not wired into the live server runtime. Unrestricted shell execution is intentionally not implemented.
 
 **Important replace limitation:** replacement uses backup-then-publish, not atomic replacement. The destination name is briefly absent between two handle-relative no-replace renames. The original backup is retained after successful replacement. Recovery is never automatic at startup; every recovery step requires a separate approval. Do not use this capability for sensitive data until the actual Windows desktop/NTFS workflow has been manually validated.
 
@@ -116,15 +116,15 @@ The repository currently provides:
 - [x] Add local-only credential generation and CLI provisioning/rotation/revocation/disablement. Tokens are shown once, expire after 90 days by default, and are not accepted by any server transport yet.
 - [x] Implement a transport-neutral bearer-credential verifier that checks active client status, digest, revocation, and expiry in one registry lookup. It is not yet connected to a transport.
 - [ ] Invoke credential verification at the transport boundary and enforce per-client permission policies.
-- [x] Implement a separate in-memory session provider with server-owned contexts, client/credential binding, idle and absolute expiry, per-client/global caps, restart invalidation, and credential revalidation. It is not connected to an MCP transport yet; approved create/replace commits now use a separate atomic revocation lease.
+- [x] Implement a separate in-memory session provider with server-owned contexts, client/credential binding, idle and absolute expiry, per-client/global caps, restart invalidation, and credential revalidation. It is not connected to an MCP transport yet; approved create/replace/process/recovery commits use the relevant identity and exact-grant lease primitives.
 - [x] Add a SQLite transaction-scoped active-identity commit lease primitive with cross-process revocation serialization tests.
-- [x] Extend the identity commit lease to recheck the exact current per-client workspace operation grant in the same SQLite write transaction; the primitive is tested but is not yet wired into authenticated MCP requests or shared application services.
+- [x] Extend the identity commit lease to recheck the exact current per-client workspace operation grant in the same SQLite write transaction. PR #80 wires this lease into approved create, replace, process-execution, and replacement-recovery commit paths for authenticated contexts. No authenticated MCP request can reach these paths until transport/runtime composition is implemented.
 - [x] Invalidate pending and approved requests bound to an exact session when that session is closed; if approval cleanup fails, the session remains closed and cannot commit.
 - [x] Integrate the lease around approved create/replace commits, including approval consumption and the journalled filesystem side effect; local shutdown and client-session closure are serialized with in-flight commits.
 - [x] Coordinate credential revocation with transactional invalidation of pending/approved requests, current-process session eviction, and registry-backed commit-time revalidation. Other processes reject stale in-memory sessions on next use.
 - [ ] Integrate session creation and per-request bearer verification into a transport adapter.
-- [x] Add an optional fail-closed dynamic client-grant source to `WorkspacePolicy`; authenticated-client contexts use only grants returned for their verified client ID, while STDIO keeps its existing static grants. This policy hook is not yet wired to the registry, transport, or atomic commit lease.
-- [ ] Enforce client/workspace grants in shared application services.
+- [x] Add an optional fail-closed dynamic client-grant source to `WorkspacePolicy` and a `RegistryWorkspaceGrantProvider` backed by `ClientRegistryStore`. Authenticated policy instances read current per-client grants; exact workspace-operation leases protect approved commits. The current server runtime still constructs `LocalIdentityProvider` and does not install an authenticated provider or transport.
+- [x] Enforce client/workspace grants in shared application-service prepare/commit paths for authenticated contexts; approved commits require the exact current workspace-operation lease. Live runtime/transport composition remains outstanding.
 - [ ] Add concurrency and per-client resource limits.
 - [ ] Test two or more simultaneous clients and cross-client denial.
 
@@ -173,7 +173,7 @@ The repository currently provides:
 | M1 | Workspace registry and bounded read-only access | Complete |
 | M2 | Trusted approval and opt-in create/replace/recovery | Implemented; manual replace/recovery desktop validation remains |
 | M3 | Controlled process execution and Git inspection | Windows process execution is implemented behind trusted approval and per-workspace opt-in; security hardening/manual validation and read-only Git inspection remain |
-| M4 | Multi-client/session isolation | Foundations in progress: isolated registry, local credential CLI, verifier, and in-memory session provider; transport integration, approval invalidation, and end-to-end per-client enforcement remain unimplemented |
+| M4 | Multi-client/session isolation | Registry, credential lifecycle, session provider, dynamic grants, approval lifecycle, and exact-grant commit leases are implemented as foundations; authenticated MCP transport/runtime composition and live multi-client end-to-end validation remain outstanding |
 | M5 | Remote HTTP transport | Not started |
 | M6 | Cloudflare Tunnel deployment | Not started |
 | M7 | Security hardening and Linux readiness | Not started |

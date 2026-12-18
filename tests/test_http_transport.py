@@ -64,6 +64,24 @@ def test_http_runtime_authenticates_each_request_and_exposes_read_only_tools(tmp
     with TestClient(app, base_url="http://127.0.0.1:8765") as http:
         assert http.post("/session").status_code == 401
 
+        bad_host = http.post(
+            "/session",
+            headers={
+                "Host": "attacker.example",
+                "Authorization": f"Bearer {client_a.bearer_token}",
+            },
+        )
+        assert bad_host.status_code == 421
+
+        bad_origin = http.post(
+            "/session",
+            headers={
+                "Origin": "https://attacker.example",
+                "Authorization": f"Bearer {client_a.bearer_token}",
+            },
+        )
+        assert bad_origin.status_code == 403
+
         duplicate_auth = http.post(
             "/session",
             headers=[

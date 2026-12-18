@@ -6,7 +6,6 @@ import logging
 import sys
 from contextvars import ContextVar
 from contextlib import asynccontextmanager
-from typing import Any
 
 from mcp.server import MCPServer
 from starlette.requests import Request
@@ -257,7 +256,8 @@ def create_http_app(
         @server.custom_route("/session", methods=["POST"])
         async def create_devbridge_session(request: Request) -> Response:
             try:
-                if request.headers.get("content-length", "0") not in {"", "0"}:
+                content_length = request.headers.get("content-length", "0")
+                if content_length not in {"", "0"} or request.headers.get("transfer-encoding"):
                     return JSONResponse(
                         {"error": "invalid_request", "message": "Session creation does not accept a body."},
                         status_code=400,

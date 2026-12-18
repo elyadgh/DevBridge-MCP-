@@ -465,3 +465,96 @@ def test_session_close_waits_for_an_in_flight_commit_before_invalidating_approva
         assert close_future.result(timeout=3) is True
 
     assert approvals.get_request(request.request_id).state is ApprovalState.INVALIDATED
+
+
+def test_workspace_operation_commit_lease_allows_current_grant(tmp_path: Path) -> None:
+    store, _clock, issued, provider = setup_provider(tmp_path)
+    store.set_workspace_grants("client-a", {"project": ["file.create"]})
+    context = provider.create_session(issued.bearer_token)
+    called = []
+
+    result = provider.run_if_workspace_operation_active(
+        context,
+        "project",
+        "file.create",
+        lambda: called.append("committed") or "ok",
+    )
+
+    assert result == "ok"
+    assert called == ["committed"]
+
+
+def test_workspace_operation_commit_lease_denies_missing_or_revoked_grant(tmp_path: Path) -> None:
+    store, _clock, issued, provider = setup_provider(tmp_path)
+    store.set_workspace_grants("client-a", {"project": ["file.create"]})
+    context = provider.create_session(issued.bearer_token)
+    store.set_workspace_grants("client-a", {"project": ["file.read"]})
+    called = []
+
+    with pytest.raises(DomainError) as error:
+        provider.run_if_workspace_operation_active(
+            context,
+            "project",
+            "file.create",
+            lambda: called.append("must-not-run"),
+        )
+
+    assert error.value.code is ErrorCode.PERMISSION_DENIED
+    assert called == []
+
+
+def test_workspace_operation_commit_lease_serializes_grant_revocation(tmp_path: Path) -> None:
+    store, _clock, issued, provider = setup_provider(tmp_path)
+    store.set_workspace_grants("client-a", {"project": ["file.create"]})
+    context = provider.create_session(issued.bearer_token)
+    entered = Event()
+    release = Event()
+    finished = []
+
+    def commit():
+        entered.set()
+        assert release.wait(timeout=5)
+        finished.append("commit")
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        future = executor.submit(
+            provider.run_if_workspace_operation_active,
+            context,
+            "project",
+            "file.create",
+            commit,
+        )
+        assert entered.wait(timeout=5)
+        revoke = executor.submit(
+            store.set_workspace_grants,
+            "client-a",
+            {"project": ["file.read"]},
+        )
+        assert not revoke.done()
+        release.set()
+        future.result(timeout=5)
+        revoke.result(timeout=5)
+
+    assert finished == ["commit"]
+
+
+@pytest.mark.parametrize("workspace_lease", [False, True])
+def test_commit_lease_refreshes_idle_timeout_after_action(tmp_path: Path, workspace_lease: bool) -> None:
+    store, clock, issued, provider = setup_provider(tmp_path, idle_timeout_seconds=10)
+    if workspace_lease:
+        store.set_workspace_grants("client-a", {"project": ["file.create"]})
+    context = provider.create_session(issued.bearer_token)
+
+    def commit() -> str:
+        clock.advance(11)
+        return "committed"
+
+    if workspace_lease:
+        result = provider.run_if_workspace_operation_active(
+            context, "project", "file.create", commit
+        )
+    else:
+        result = provider.run_if_active(context, commit)
+
+    assert result == "committed"
+    provider.require_active(context)

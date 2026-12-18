@@ -348,7 +348,61 @@ class ClientSessionProvider:
                     ErrorCode.PERMISSION_DENIED,
                     "The authenticated client session is invalid.",
                 ) from None
-            state.last_activity_monotonic = now
+            finished_at, _finished_wall_now = self._read_clocks()
+            state.last_activity_monotonic = finished_at
+            return result
+
+    def run_if_workspace_operation_active(
+        self,
+        context: RequestContext,
+        workspace: str,
+        operation: str,
+        action: Callable[[], object],
+    ) -> object:
+        """Run a bounded commit under session, credential and exact-grant leases.
+
+        The SQLite registry transaction serializes the callback with grant changes,
+        credential rotation/revocation and client disablement. The exact server-owned
+        session is held active for the entire callback.
+        """
+        if (
+            not isinstance(context, RequestContext)
+            or not isinstance(workspace, str)
+            or not workspace
+            or not isinstance(operation, str)
+            or not operation
+            or not callable(action)
+        ):
+            raise DomainError(
+                ErrorCode.PERMISSION_DENIED,
+                "The authenticated client session is invalid.",
+            )
+        now, _wall_now = self._read_clocks()
+        with self._lock:
+            self._ensure_open()
+            self._prune_expired_locked(now)
+            state = self._sessions.get(context.session_id)
+            if state is None or state.context is not context:
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "The authenticated client session is invalid.",
+                )
+            try:
+                result = self._authentication.run_if_identity_active(
+                    context.principal_id,
+                    context.credential_id or "",
+                    action,
+                    workspace=workspace,
+                    operation=operation,
+                )
+            except ClientAuthenticationError:
+                self._sessions.pop(context.session_id, None)
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "The authenticated client session or workspace grant is invalid.",
+                ) from None
+            finished_at, _finished_wall_now = self._read_clocks()
+            state.last_activity_monotonic = finished_at
             return result
 
     def invalidate_client_sessions(

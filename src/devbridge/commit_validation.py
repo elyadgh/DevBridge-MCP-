@@ -55,21 +55,39 @@ class CommitValidationService:
         self,
         request_context: RequestContext,
         action: Callable[[], object],
+        *,
+        workspace: str | None = None,
+        operation: WorkspaceOperation | None = None,
     ) -> object:
-        """Serialize a complete approved commit against identity/session revocation.
+        """Serialize a commit against identity revocation and, for remote clients, grant changes.
 
-        The callback must be bounded and must not write to the client registry.
-        It includes approval consumption and the protected side effect so revocation
-        cannot interleave after authorization but before publication.
+        Authenticated clients must provide the exact workspace and operation so the
+        registry can check both identity and grant inside one BEGIN IMMEDIATE lease.
+        Local STDIO requests retain their process-bound identity lease.
         """
         if not callable(action):
             raise TypeError("action must be callable.")
+        if (workspace is None) != (operation is None):
+            raise ValueError("workspace and operation must be supplied together.")
         try:
+            if request_context.transport.value == "authenticated_client":
+                if workspace is None or operation is None:
+                    raise DomainError(
+                        ErrorCode.PERMISSION_DENIED,
+                        "Authenticated commits require an exact workspace-operation lease.",
+                    )
+                lease = getattr(self._identity, "run_if_workspace_operation_active", None)
+                if not callable(lease):
+                    raise DomainError(
+                        ErrorCode.PERMISSION_DENIED,
+                        "Authenticated workspace commit leases are unavailable.",
+                    )
+                return lease(request_context, workspace, operation.value, action)
             return self._identity.run_if_active(request_context, action)
         except ClientAuthenticationError:
             raise DomainError(
                 ErrorCode.PERMISSION_DENIED,
-                "The authenticated client session is invalid.",
+                "The authenticated client session or workspace grant is invalid.",
             ) from None
 
     def _invalidate(

@@ -35,6 +35,8 @@ _MAX_BEARER_HEADER_BYTES = 512
 _MAX_SESSION_HEADER_BYTES = 128
 _MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024
 _MAX_IN_FLIGHT_PER_CLIENT = 4
+_ALLOWED_HOSTS = {"127.0.0.1:8765", "127.0.0.1", "localhost:8765", "localhost"}
+_ALLOWED_ORIGINS = {"http://127.0.0.1:8765", "http://localhost:8765"}
 
 
 class _ClientConcurrencyLimiter:
@@ -120,7 +122,45 @@ class AuthenticatedMcpRequestMiddleware:
         self._limiter = _ClientConcurrencyLimiter()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope.get("path") != "/mcp":
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+
+        try:
+            host = _single_header(scope, "host").lower()
+            if host not in _ALLOWED_HOSTS:
+                response = JSONResponse(
+                    {"error": "invalid_host", "message": "Host is not allowed."},
+                    status_code=421,
+                    headers={"Cache-Control": "no-store"},
+                )
+                await response(scope, receive, send)
+                return
+            origin_values = [
+                value.decode("ascii", errors="strict")
+                for name, value in scope.get("headers", [])
+                if name.lower() == b"origin"
+            ]
+            if len(origin_values) > 1 or (
+                origin_values and origin_values[0] not in _ALLOWED_ORIGINS
+            ):
+                response = JSONResponse(
+                    {"error": "invalid_origin", "message": "Origin is not allowed."},
+                    status_code=403,
+                    headers={"Cache-Control": "no-store"},
+                )
+                await response(scope, receive, send)
+                return
+        except (ValueError, UnicodeDecodeError):
+            response = JSONResponse(
+                {"error": "invalid_host", "message": "Host or Origin is malformed."},
+                status_code=400,
+                headers={"Cache-Control": "no-store"},
+            )
+            await response(scope, receive, send)
+            return
+
+        if scope.get("path") != "/mcp":
             await self._app(scope, receive, send)
             return
 

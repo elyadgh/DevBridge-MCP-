@@ -558,3 +558,19 @@ def test_commit_lease_refreshes_idle_timeout_after_action(tmp_path: Path, worksp
 
     assert result == "committed"
     provider.require_active(context)
+
+
+def test_registry_outage_is_distinguished_from_invalid_credentials(tmp_path: Path, monkeypatch) -> None:
+    _store, _clock, issued, provider = setup_provider(tmp_path)
+
+    def unavailable(_token: str):
+        from devbridge.client_authentication import ClientAuthenticationError
+        raise ClientAuthenticationError(
+            "Client authentication is temporarily unavailable.",
+            unavailable=True,
+        )
+
+    monkeypatch.setattr(provider._authentication, "authenticate", unavailable)
+    with pytest.raises(DomainError) as error:
+        provider.create_session(issued.bearer_token)
+    assert error.value.code is ErrorCode.OPERATION_FAILED

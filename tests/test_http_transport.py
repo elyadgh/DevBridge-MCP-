@@ -125,6 +125,22 @@ def test_http_runtime_authenticates_each_request_and_exposes_read_only_tools(tmp
         assert {"get_server_status", "list_workspaces", "list_directory", "read_text_file"} <= tool_names
         assert not any(name.startswith(("prepare_", "commit_")) for name in tool_names)
 
+        workspaces = http.post(
+            "/mcp",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "tools/call",
+                "params": {"name": "list_workspaces", "arguments": {}},
+            },
+        )
+        assert workspaces.status_code == 200
+        workspace_payload = json.loads(
+            _jsonrpc_response(workspaces)["result"]["content"][0]["text"]
+        )
+        assert workspace_payload == [{"name": "project"}]
+
         read = http.post(
             "/mcp",
             headers=headers,

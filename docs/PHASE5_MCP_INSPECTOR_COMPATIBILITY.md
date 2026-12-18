@@ -23,7 +23,14 @@ The Inspector supports repeatable custom HTTP headers for Streamable HTTP. Its s
 PowerShell example:
 
 ```powershell
-$env:DEVBRIDGE_BEARER = Read-Host "DevBridge test bearer credential"
+$secure = Read-Host "DevBridge test bearer credential" -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+try {
+  $env:DEVBRIDGE_BEARER = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+} finally {
+  [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+  $secure.Dispose()
+}
 $session = Invoke-RestMethod `
   -Method Post `
   -Uri "http://127.0.0.1:8765/session" `

@@ -12,6 +12,7 @@ import time
 from collections.abc import Sequence
 
 from devbridge.approvals import ApprovalStore, ApprovalStoreError
+from devbridge.authorization import WorkspaceOperation
 from devbridge.client_lifecycle import ClientLifecycleOutcome, ClientLifecycleService
 from devbridge.client_registry import (
     ClientRegistryConflict,
@@ -79,6 +80,20 @@ def _build_parser() -> argparse.ArgumentParser:
 
     disable = actions.add_parser("disable", help="Disable a client and revoke its credentials.")
     disable.add_argument("client_id")
+
+    grant = actions.add_parser(
+        "grant",
+        help="Add or replace one client's workspace operation grant.",
+    )
+    grant.add_argument("client_id")
+    grant.add_argument("--workspace", required=True)
+    grant.add_argument(
+        "--operations",
+        nargs="+",
+        required=True,
+        choices=[operation.value for operation in WorkspaceOperation],
+        help="Complete operation set for this workspace.",
+    )
     return parser
 
 
@@ -107,6 +122,17 @@ def _run_command(
             expires_at=expires_at,
         )
         _print_issued_credential(client_id, credential)
+        return
+
+    if args.action == "grant":
+        existing = {
+            item.workspace: list(item.operations)
+            for item in store.get_workspace_grants(args.client_id)
+        }
+        existing[args.workspace] = list(args.operations)
+        version = store.set_workspace_grants(args.client_id, existing)
+        print(f"Workspace grant updated: {args.workspace}")
+        print(f"Policy version: {version}")
         return
 
     if args.action in {"rotate", "revoke", "disable"}:

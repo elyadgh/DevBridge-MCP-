@@ -61,7 +61,7 @@ def test_http_runtime_authenticates_each_request_and_exposes_read_only_tools(tmp
     )
     app = create_http_app(settings, registry_store=registry)
 
-    with TestClient(app, base_url="http://127.0.0.1") as http:
+    with TestClient(app, base_url="http://127.0.0.1:8765") as http:
         assert http.post("/session").status_code == 401
 
         created_a = http.post(

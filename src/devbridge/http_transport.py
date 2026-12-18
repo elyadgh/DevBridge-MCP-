@@ -128,10 +128,24 @@ class AuthenticatedMcpRequestMiddleware:
             bearer = _bearer_from_scope(scope)
             session_id = _session_id_from_scope(scope)
             context = self._sessions.authenticate_request(bearer, session_id)
-        except (ValueError, DomainError):
+        except ValueError:
             response = JSONResponse(
                 {"error": "unauthorized", "message": "Authentication failed."},
                 status_code=401,
+                headers={"Cache-Control": "no-store"},
+            )
+            await response(scope, receive, send)
+            return
+        except DomainError as exc:
+            status_code = (
+                503 if exc.code is ErrorCode.OPERATION_FAILED
+                else 429 if exc.code is ErrorCode.RESOURCE_LIMIT
+                else 401
+            )
+            response = JSONResponse(
+                {"error": "service_unavailable" if status_code == 503 else "resource_limit" if status_code == 429 else "unauthorized",
+                 "message": "Authentication service is unavailable." if status_code == 503 else "Client request capacity is exhausted." if status_code == 429 else "Authentication failed."},
+                status_code=status_code,
                 headers={"Cache-Control": "no-store"},
             )
             await response(scope, receive, send)
@@ -269,10 +283,22 @@ def create_http_app(
                     {"session_id": context.session_id},
                     headers={"Cache-Control": "no-store"},
                 )
-            except (ValueError, DomainError):
+            except ValueError:
                 return JSONResponse(
                     {"error": "unauthorized", "message": "Authentication failed."},
                     status_code=401,
+                    headers={"Cache-Control": "no-store"},
+                )
+            except DomainError as exc:
+                status_code = (
+                    503 if exc.code is ErrorCode.OPERATION_FAILED
+                    else 429 if exc.code is ErrorCode.RESOURCE_LIMIT
+                    else 401
+                )
+                return JSONResponse(
+                    {"error": "service_unavailable" if status_code == 503 else "resource_limit" if status_code == 429 else "unauthorized",
+                     "message": "Session service is unavailable." if status_code == 503 else "Session capacity is exhausted." if status_code == 429 else "Authentication failed."},
+                    status_code=status_code,
                     headers={"Cache-Control": "no-store"},
                 )
             except Exception as exc:
@@ -292,10 +318,18 @@ def create_http_app(
                 if not sessions.close_session(context):
                     raise ValueError("Session is not active.")
                 return Response(status_code=204, headers={"Cache-Control": "no-store"})
-            except (ValueError, DomainError):
+            except ValueError:
                 return JSONResponse(
                     {"error": "unauthorized", "message": "Authentication failed."},
                     status_code=401,
+                    headers={"Cache-Control": "no-store"},
+                )
+            except DomainError as exc:
+                status_code = 503 if exc.code is ErrorCode.OPERATION_FAILED else 401
+                return JSONResponse(
+                    {"error": "service_unavailable" if status_code == 503 else "unauthorized",
+                     "message": "Session service is unavailable." if status_code == 503 else "Authentication failed."},
+                    status_code=status_code,
                     headers={"Cache-Control": "no-store"},
                 )
             except Exception as exc:

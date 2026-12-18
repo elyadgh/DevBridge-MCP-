@@ -51,6 +51,10 @@ jobs:
           check = (
               "import devbridge; "
               "from devbridge import http_transport; "
+              "from devbridge.config import Settings; "
+              "from devbridge.server import create_server_runtime; "
+              "runtime = create_server_runtime(Settings()); "
+              "assert runtime.server is not None; runtime.close(); "
               f"assert devbridge.__version__ == {expected!r}, "
               f"(devbridge.__version__, {expected!r}); "
               "print(devbridge.__version__)"

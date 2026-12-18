@@ -1,7 +1,7 @@
 """Transport-neutral verification of operator-issued client bearer credentials.
 
-This service does not create sessions or authenticate MCP requests. It is a
-verification primitive for a future, explicitly authenticated transport.
+This service verifies credentials for the authenticated HTTP adapter. Session
+creation and per-request binding remain the responsibility of ClientSessionProvider.
 """
 from __future__ import annotations
 

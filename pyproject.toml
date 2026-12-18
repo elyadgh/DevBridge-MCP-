@@ -11,6 +11,7 @@ requires-python = ">=3.12,<3.13"
 license = { text = "MIT" }
 dependencies = [
   "mcp==2.3.0",
+  "uvicorn==0.35.0",
   "pywin32==312; sys_platform == 'win32'",
 ]
 
@@ -23,6 +24,7 @@ dev = [
 [project.scripts]
 devbridge = "devbridge.__main__:main"
 devbridge-admin = "devbridge.client_admin:main"
+devbridge-http = "devbridge.http_transport:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/devbridge"]

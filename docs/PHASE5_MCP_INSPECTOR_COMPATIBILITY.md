@@ -16,7 +16,7 @@ The Inspector supports repeatable custom HTTP headers for Streamable HTTP. Its s
 - Confirm the listener is bound to `127.0.0.1:8765`; do not expose it on a LAN or public interface.
 - Provision a dedicated, short-lived test client with read-only grants to a disposable workspace.
 - Use a disposable credential for manual testing. Do not paste production credentials into terminals, chat, screenshots, or repository files.
-- Install Node.js/npm and use a reviewed, pinned Inspector release for repeatable validation. The commands below show the package invocation; replace the unpinned package selector with the exact version selected for the test record.
+- Install a supported Node.js release (`^22.23.4`, `^24.22.1`, or `>=26.12.1`). This procedure pins Inspector **2.19.0** for reproducibility; review and update the pin deliberately when adopting a newer release. See the [Inspector 2.19.0 release](https://github.com/modelcontextprotocol/inspector/releases/tag/2.19.0) and [package requirements](https://www.npmjs.com/package/@modelcontextprotocol/inspector).
 
 ## Step 1 — Create a DevBridge session
 
@@ -47,7 +47,7 @@ If the request fails, stop. Do not try bearer-only access, remove the session re
 ## Step 2 — Ask Inspector CLI to list tools
 
 ```powershell
-npx -y @modelcontextprotocol/inspector --cli `
+npx --yes @modelcontextprotocol/inspector@2.19.0 --cli `
   "http://127.0.0.1:8765/mcp" `
   --transport http `
   --method tools/list `

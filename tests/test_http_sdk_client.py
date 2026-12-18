@@ -92,7 +92,7 @@ async def _exercise_official_sdk_client(app, bearer_token: str, registry: Client
                 status = await client.call_tool("get_server_status", {})
                 status_payload = json.loads(status.content[0].text)
                 assert status_payload["mutations_enabled"] == "false"
-                assert status_payload["transport"] == "http"
+                assert status_payload["transport"] == "authenticated_client"
 
                 workspaces = await client.call_tool("list_workspaces", {})
                 workspace_payload = [

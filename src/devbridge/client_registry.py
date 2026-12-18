@@ -1,8 +1,7 @@
-"""Protected persistence for future server-managed remote clients.
+"""Protected persistence for server-managed authenticated HTTP clients.
 
-The store persists only credential digests. Local credential generation and
-operator provisioning are implemented separately; transport authentication,
-sessions, and MCP integration remain future work.
+The store persists only credential digests. Credential provisioning remains local;
+the loopback HTTP adapter performs per-request authentication and session binding.
 """
 from __future__ import annotations
 

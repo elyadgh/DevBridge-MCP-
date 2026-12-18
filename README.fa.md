@@ -192,3 +192,32 @@ python .\scripts\approval_ui_smoke_test.py
 6. انتقال راه‌دور از طریق HTTP و اتصال امن.
 
 ترتیب و وضعیت واقعی هر کار در [برنامهٔ پیاده‌سازی](docs/IMPLEMENTATION_PLAN.md) نگهداری می‌شود.
+
+
+## پیش‌نمایش HTTP احرازشده (فقط Loopback)
+
+اولین آداپتر Streamable HTTP عمداً فقط‌خواندنی است و فقط روی
+`127.0.0.1:8765` گوش می‌دهد. این Endpoint عمومی نیست و اتصال Cloudflare در آن
+فعال نشده است.
+
+در Windows ابتدا از ترمینال محلی Credential بسازید و مجوزهای لازم را فقط برای
+Workspace موردنظر ثبت کنید:
+
+```powershell
+devbridge-admin client create --label "Local MCP client"
+devbridge-admin client grant <client-id> --workspace <workspace-name> --operations directory.list file.read
+devbridge-http
+```
+
+Credential فقط یک‌بار نمایش داده می‌شود. کلاینت سازگار باید ابتدا آن را با
+Bearer به `POST /session` بفرستد، مقدار `session_id` برگشتی را نگه دارد و در
+تمام درخواست‌های `/mcp` هر دو Header زیر را ارسال کند:
+`Authorization: Bearer ...` و `X-DevBridge-Session`. شناسهٔ Session به‌تنهایی
+Credential محسوب نمی‌شود.
+
+این آداپتر فقط ابزارهای وضعیت، فهرست Workspaceهای مجاز، فهرست Directory و
+خواندن محدود متن را ارائه می‌کند؛ ابزارهای تغییر فایل و اجرای فرایند در HTTP
+ثبت نشده‌اند.
+
+سازگاری با Hostهای مختلف MCP هنوز تأیید نشده است. Listener را از طریق Tunnel،
+Reverse Proxy یا رابط عمومی در دسترس قرار ندهید.

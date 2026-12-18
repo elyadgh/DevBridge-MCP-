@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "devbridge-mcp"
-version = "0.1.0"
+version = "0.1.0a1"
 description = "A secure, self-hosted MCP bridge for authorized development workspaces."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

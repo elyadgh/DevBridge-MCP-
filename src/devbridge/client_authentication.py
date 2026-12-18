@@ -74,14 +74,28 @@ class ClientAuthenticationService:
         client_id: str,
         credential_id: str,
         action: Callable[[], object],
+        *,
+        workspace: str | None = None,
+        operation: str | None = None,
     ) -> object:
-        """Run a bounded commit callback under the registry's revocation lease."""
+        """Run a bounded commit under identity and optional exact workspace-grant lease.
+
+        The registry serializes this callback with credential and grant mutations.
+        Workspace and operation must be supplied together; remote mutations must
+        use this form rather than an identity-only lease.
+        """
         try:
-            active, result = self._registry.run_if_identity_active(client_id, credential_id, action)
+            active, result = self._registry.run_if_identity_active(
+                client_id,
+                credential_id,
+                action,
+                workspace=workspace,
+                operation=operation,
+            )
         except ClientRegistryStoreError:
             raise ClientAuthenticationError(
                 "Client authentication is temporarily unavailable."
             ) from None
         if not active:
-            raise ClientAuthenticationError("Invalid client credential.")
+            raise ClientAuthenticationError("Invalid client credential or workspace grant.")
         return result

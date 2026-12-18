@@ -436,6 +436,50 @@ class ProcessApplicationService:
         request_context: RequestContext,
         request_id: str,
     ) -> ProcessRunResponse:
+        """Commit an approved process under the exact workspace-operation lease."""
+        self._require_open()
+        self._identity.require_active(request_context)
+        if not isinstance(request_id, str) or not request_id or len(request_id) > 128:
+            raise DomainError(ErrorCode.INVALID_ARGUMENT, "A valid process approval request ID is required.")
+        with self._lock:
+            entry = self._approved.get(request_id)
+            if (
+                entry is None
+                or entry.client_id != request_context.principal_id
+                or entry.session_id != request_context.session_id
+            ):
+                raise DomainError(
+                    ErrorCode.APPROVAL_INVALID,
+                    "No approved process request is available for this requester.",
+                )
+            workspace = entry.workspace
+        action = lambda: self._commit_approved_under_identity_lease(
+            request_context=request_context,
+            request_id=request_id,
+        )
+        if request_context.transport.value == "authenticated_client":
+            lease = getattr(self._identity, "run_if_workspace_operation_active", None)
+            if not callable(lease):
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "Authenticated process commit leases are unavailable.",
+                )
+            return lease(
+                request_context,
+                workspace,
+                WorkspaceOperation.PROCESS_EXECUTE.value,
+                action,
+            )
+        # Local process concurrency is bounded by this service; do not hold the
+        # identity lock for the lifetime of an external process.
+        return action()
+
+    def _commit_approved_under_identity_lease(
+        self,
+        *,
+        request_context: RequestContext,
+        request_id: str,
+    ) -> ProcessRunResponse:
         self._require_open()
         self._identity.require_active(request_context)
         if not isinstance(request_id, str) or not request_id or len(request_id) > 128:

@@ -203,13 +203,30 @@ class ReplaceApplicationService:
         request_context: RequestContext,
         request_id: str,
     ) -> ReplaceCommitResponse:
-        """Commit one approved operation under an atomic identity/revocation lease."""
+        """Commit under an identity lease and the exact current workspace grant."""
+        self._identity.require_active(request_context)
+        if not isinstance(request_id, str) or not request_id or len(request_id) > 128:
+            raise DomainError(ErrorCode.INVALID_ARGUMENT, "A valid replace approval request ID is required.")
+        with self._lock:
+            entry = self._approved.get(request_id)
+            if (
+                entry is None
+                or entry.client_id != request_context.principal_id
+                or entry.session_id != request_context.session_id
+            ):
+                raise DomainError(
+                    ErrorCode.APPROVAL_INVALID,
+                    "No approved preview is available for this requester.",
+                )
+            workspace = entry.workspace
         return self._commit_validation.run_with_identity_lease(
             request_context,
             lambda: self._commit_approved_under_identity_lease(
                 request_context=request_context,
                 request_id=request_id,
             ),
+            workspace=workspace,
+            operation=WorkspaceOperation.FILE_REPLACE,
         )
 
     def _commit_approved_under_identity_lease(

@@ -4,6 +4,10 @@ import pytest
 
 import devbridge.approval_service as approval_service_module
 from devbridge.approval_service import ApprovalContext, ApprovalService
+from devbridge.client_authentication import ClientAuthenticationService
+from devbridge.client_registry import ClientRegistryStore
+from devbridge.client_sessions import ClientSessionProvider
+from devbridge.credentials import issue_credential
 from devbridge.approvals import ApprovalState, ApprovalStore
 from devbridge.authorization import WorkspaceGrant, WorkspaceOperation, WorkspacePolicy
 from devbridge.commit_validation import CommitValidationService
@@ -205,3 +209,70 @@ def test_unknown_operation_invalidates_approved_request(tmp_path, monkeypatch):
             request_id=record.request_id,
         )
     assert store.get_request(record.request_id).state is ApprovalState.INVALIDATED
+
+
+def test_authenticated_commit_uses_exact_registry_workspace_grant_lease(tmp_path):
+    _, registry, local_identity, policy, fingerprints, _previews, store = build_services(tmp_path)
+    client_registry = ClientRegistryStore(tmp_path / "clients.sqlite3")
+    issued = issue_credential()
+    client_registry.provision_client(
+        client_id="remote-client",
+        display_label="Remote client",
+        credential_id=issued.credential_id,
+        secret_digest=issued.secret_digest,
+        expires_at=None,
+    )
+    client_registry.set_workspace_grants(
+        "remote-client",
+        {"project": ["file.create"]},
+    )
+    sessions = ClientSessionProvider(ClientAuthenticationService(client_registry))
+    context = sessions.create_session(issued.bearer_token)
+    service = validator(sessions, policy, registry, fingerprints, store)
+    called = []
+
+    result = service.run_with_identity_lease(
+        context,
+        lambda: called.append("committed") or "ok",
+        workspace="project",
+        operation=WorkspaceOperation.FILE_CREATE,
+    )
+
+    assert result == "ok"
+    assert called == ["committed"]
+
+
+def test_authenticated_commit_fails_closed_after_grant_revocation(tmp_path):
+    _, registry, _local_identity, policy, fingerprints, _previews, store = build_services(tmp_path)
+    client_registry = ClientRegistryStore(tmp_path / "clients.sqlite3")
+    issued = issue_credential()
+    client_registry.provision_client(
+        client_id="remote-client",
+        display_label="Remote client",
+        credential_id=issued.credential_id,
+        secret_digest=issued.secret_digest,
+        expires_at=None,
+    )
+    client_registry.set_workspace_grants(
+        "remote-client",
+        {"project": ["file.create"]},
+    )
+    sessions = ClientSessionProvider(ClientAuthenticationService(client_registry))
+    context = sessions.create_session(issued.bearer_token)
+    service = validator(sessions, policy, registry, fingerprints, store)
+    client_registry.set_workspace_grants(
+        "remote-client",
+        {"project": ["file.read"]},
+    )
+    called = []
+
+    with pytest.raises(DomainError) as error:
+        service.run_with_identity_lease(
+            context,
+            lambda: called.append("must-not-run"),
+            workspace="project",
+            operation=WorkspaceOperation.FILE_CREATE,
+        )
+
+    assert error.value.code is ErrorCode.PERMISSION_DENIED
+    assert called == []

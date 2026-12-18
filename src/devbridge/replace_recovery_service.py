@@ -290,6 +290,50 @@ class ReplaceRecoveryApplicationService:
         request_context: RequestContext,
         request_id: str,
     ) -> RecoveryCommitResponse:
+        """Commit recovery under the exact workspace recovery-grant lease."""
+        self._require_open()
+        self._identity.require_active(request_context)
+        if not isinstance(request_id, str) or not request_id or len(request_id) > 128:
+            raise DomainError(ErrorCode.INVALID_ARGUMENT, "A valid recovery approval request ID is required.")
+        with self._lock:
+            entry = self._pending.get(request_id)
+            if (
+                entry is None
+                or entry.client_id != request_context.principal_id
+                or entry.session_id != request_context.session_id
+            ):
+                raise DomainError(
+                    ErrorCode.APPROVAL_INVALID,
+                    "No approved recovery preview is available for this requester.",
+                )
+            workspace = entry.workspace
+        action = lambda: self._commit_approved_under_identity_lease(
+            request_context=request_context,
+            request_id=request_id,
+        )
+        if request_context.transport.value == "authenticated_client":
+            lease = getattr(self._identity, "run_if_workspace_operation_active", None)
+            if not callable(lease):
+                raise DomainError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "Authenticated recovery commit leases are unavailable.",
+                )
+            # The callback rechecks both file.replace and file.recover while this
+            # registry transaction prevents either grant from changing.
+            return lease(
+                request_context,
+                workspace,
+                WorkspaceOperation.FILE_RECOVER.value,
+                action,
+            )
+        return action()
+
+    def _commit_approved_under_identity_lease(
+        self,
+        *,
+        request_context: RequestContext,
+        request_id: str,
+    ) -> RecoveryCommitResponse:
         """Re-observe, consume one exact approval, then execute its approved recovery action."""
         self._require_open()
         self._identity.require_active(request_context)

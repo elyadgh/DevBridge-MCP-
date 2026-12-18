@@ -4,15 +4,15 @@
 
 DevBridge MCP is a self-hosted Model Context Protocol (MCP) server that gives compatible AI clients controlled access to explicitly registered development workspaces.
 
-> **Current status:** Workspace discovery, directory listing, and bounded UTF-8 text reads are implemented. Workspaces are read-only by default. On Windows, `file.create` can be opted in separately. Existing-file replacement requires the paired grants `file.replace` and `file.recover`; this registers preview/commit tools plus separately approved recovery tools. Replacement uses a journalled backup-then-publish protocol, retains the original backup, and has a short interval where the target name is absent; it is not atomic. Windows process execution is available only when an operator configures a named executable and explicitly grants `process.execute` to a workspace; every run requires trusted local approval. The child is **not sandboxed** to the workspace. The client registry, local credential-administration CLI, transport-neutral credential verifier, in-memory client-session provider, registry-backed workspace-grant adapter, and exact workspace-operation commit leases are available as foundations. The current server runtime still uses the local STDIO identity provider; no authenticated MCP transport invokes these foundations yet. Git inspection and remote access remain unimplemented. This is not a production-hardened security release.
+> **Current status:** The local STDIO server and a separate authenticated Streamable HTTP preview are implemented. The HTTP gateway binds only to `127.0.0.1:8765`, requires a bearer credential plus a server-issued DevBridge session header, and exposes a read-only tool surface (status, granted workspace listing, directory listing, and bounded text reads). It is not a public listener, has no Cloudflare integration, and has not been certified with any particular MCP host. Client identity, sessions, and workspace grants are enforced by the HTTP adapter; STDIO remains process-local. Workspaces are read-only by default. On Windows, `file.create` can be opted in separately. Existing-file replacement requires the paired grants `file.replace` and `file.recover`; this registers preview/commit tools plus separately approved recovery tools. Replacement uses a journalled backup-then-publish protocol, retains the original backup, and has a short interval where the target name is absent; it is not atomic. Windows process execution is available only when an operator configures a named executable and explicitly grants `process.execute` to a workspace; every run requires trusted local approval. The child is **not sandboxed** to the workspace. Git inspection, host compatibility certification, public remote deployment, Cloudflare Tunnel integration, and production Linux support remain unimplemented. This is not a production-hardened security release.
 
 ## Project goals
 
 - Provide controlled access to development workspaces.
 - Limit access to workspaces explicitly registered by the user.
-- Separate client identity, sessions, permissions, and workspaces in later phases.
+- Enforce independent client identity, sessions, permissions, and workspace grants on the authenticated HTTP preview.
 - Require trusted human approval before enabling sensitive mutations or process execution.
-- Validate the local Windows implementation before adding remote access.
+- Validate the local Windows implementation before enabling public or tunneled remote access.
 - Preserve a portable core for future platform support.
 
 ## Technology
@@ -82,7 +82,7 @@ The server waits for an MCP host over STDIO. Standard output is reserved for pro
 
 ## Local client credential administration (Windows only)
 
-A separate local-only command manages future remote-client records. It is not an MCP tool and does not open a network listener.
+A separate local-only command provisions credentials and workspace grants for the authenticated loopback HTTP gateway. It is not an MCP tool; the gateway itself is started separately.
 
 ```powershell
 devbridge-admin client create --label "Build agent"
@@ -95,7 +95,7 @@ devbridge-admin client disable CLIENT_ID
 - The bearer credential is printed once. Copy it immediately; DevBridge stores only its SHA-256 digest and cannot recover the plaintext.
 - Rotation revokes the previous credential in the same database transaction that inserts the replacement.
 - Disabling a client revokes its unrevoked credentials.
-- **Important:** this is provisioning groundwork only. The current MCP server has no authenticated transport integration; issued credentials cannot yet connect or authorize MCP requests, even though the session and grant/commit-lease foundations are present.
+- **Important:** credentials are accepted only by the authenticated loopback HTTP gateway described below. They do not authenticate the STDIO transport and must not be exposed through a public listener or unverified tunnel.
 
 ## Current MCP tools
 
@@ -128,8 +128,8 @@ Paths are relative to a named workspace and use forward slashes between componen
 - No unrestricted shell or command-string execution exists. The only process execution surface is the configured, Windows-only, approval-gated `prepare_process_run` / `commit_process_run` pair behind explicit per-workspace opt-in.
 - A process runs with the DevBridge account's privileges; the workspace working directory is not a sandbox and does not prevent access to other files or the network.
 - Git inspection tools are not implemented.
-- No remote listener, HTTP transport, or Cloudflare Tunnel is enabled.
-- Current identity is a server-created process-local STDIO context; independent multi-client authentication is not yet provided.
+- The authenticated HTTP gateway is available only on loopback (`127.0.0.1:8765`) and exposes read-only tools. No public listener or Cloudflare Tunnel is enabled.
+- The STDIO transport retains its process-local identity. Independent client authentication is available only through the HTTP gateway.
 - On Windows, file reads and directory listings use held handles and relative traversal on the supported local fixed-NTFS profile.
 - The portable non-Windows path does not provide the same handle-relative guarantees.
 - CI does not replace interactive testing on a real Windows desktop or randomized/concurrent stress testing.

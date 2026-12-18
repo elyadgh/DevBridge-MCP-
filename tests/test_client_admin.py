@@ -80,3 +80,22 @@ def test_local_admin_fails_closed_off_windows(monkeypatch) -> None:
 
     with pytest.raises(RuntimeError, match="Windows local runtime"):
         client_admin._open_store()
+
+
+def test_local_admin_grant_merges_workspace_permissions(tmp_path: Path, monkeypatch, capsys) -> None:
+    store = ClientRegistryStore(tmp_path / "clients.sqlite3")
+    store.create_client("client-a")
+    store.set_workspace_grants("client-a", {"project": ["file.read"]})
+    monkeypatch.setattr(client_admin, "_open_store", lambda: store)
+
+    client_admin.main([
+        "client", "grant", "client-a",
+        "--workspace", "project",
+        "--operations", "directory.list",
+    ])
+    output = capsys.readouterr().out
+    grants = store.get_workspace_grants("client-a")
+
+    assert len(grants) == 1
+    assert set(grants[0].operations) == {"directory.list"}
+    assert "Workspace grant updated: project" in output

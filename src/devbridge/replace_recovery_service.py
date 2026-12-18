@@ -356,8 +356,14 @@ class ReplaceRecoveryApplicationService:
                 current_record,
                 decision,
                 snapshot,
-                policy_version=self._policy.policy_version_for(request_context),
+                policy_version=entry.policy_version,
             )
+            if self._policy.policy_version_for(request_context) != entry.policy_version:
+                self._invalidate(entry, request_id, "policy_changed")
+                raise DomainError(
+                    ErrorCode.APPROVAL_INVALID,
+                    "Workspace policy changed; a new recovery approval is required.",
+                )
             if (
                 decision.action is not entry.action
                 or arguments != entry.arguments

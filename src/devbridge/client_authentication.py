@@ -23,6 +23,10 @@ class AuthenticatedClient:
 class ClientAuthenticationError(RuntimeError):
     """A client credential is invalid or the verifier is unavailable."""
 
+    def __init__(self, message: str, *, unavailable: bool = False) -> None:
+        super().__init__(message)
+        self.unavailable = unavailable
+
 
 class ClientAuthenticationService:
     """Verify a bearer credential against the current active registry state."""
@@ -50,7 +54,8 @@ class ClientAuthenticationService:
             )
         except ClientRegistryStoreError:
             raise ClientAuthenticationError(
-                "Client authentication is temporarily unavailable."
+                "Client authentication is temporarily unavailable.",
+                unavailable=True,
             ) from None
 
         if client_id is None:

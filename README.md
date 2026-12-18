@@ -197,3 +197,28 @@ The script uses a temporary SQLite database and exercises Approve, Reject, and w
 6. Remote HTTP transport and secure connectivity.
 
 The [implementation plan](docs/IMPLEMENTATION_PLAN.md) is the source of truth for detailed progress and scope.
+
+
+## Authenticated HTTP preview (loopback only)
+
+The first Streamable HTTP adapter is intentionally read-only and binds only to
+`127.0.0.1:8765`. It is not a public or Cloudflare-enabled endpoint.
+
+On Windows, create a client credential and grant only the required workspace
+operations from a local terminal:
+
+```powershell
+devbridge-admin client create --label "Local MCP client"
+devbridge-admin client grant <client-id> --workspace <workspace-name> --operations directory.list file.read
+devbridge-http
+```
+
+The credential is shown once. A compatible client must first send it as a
+Bearer credential to `POST /session`, retain the returned `session_id`, then
+send both `Authorization: Bearer ...` and `X-DevBridge-Session` on every
+request to `/mcp`. Session IDs are not credentials. The HTTP adapter exposes
+only status, granted workspace listing, directory listing, and bounded text
+read; it does not expose file mutations or process execution.
+
+Client-host compatibility has not yet been certified. Do not expose this listener
+through a tunnel, reverse proxy, or public interface.

@@ -1,6 +1,7 @@
 """Authenticated, loopback-only, read-only Streamable HTTP transport."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import sys
 from contextvars import ContextVar
@@ -34,6 +35,32 @@ _REQUEST_CONTEXT: ContextVar[RequestContext | None] = ContextVar(
 _MAX_BEARER_HEADER_BYTES = 512
 _MAX_SESSION_HEADER_BYTES = 128
 _MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024
+_MAX_IN_FLIGHT_PER_CLIENT = 4
+
+
+class _ClientConcurrencyLimiter:
+    """Bound simultaneous MCP requests per client without unbounded limiter state."""
+
+    def __init__(self, limit: int = _MAX_IN_FLIGHT_PER_CLIENT) -> None:
+        self._limit = limit
+        self._active: dict[str, int] = {}
+        self._lock = asyncio.Lock()
+
+    async def acquire(self, client_id: str) -> bool:
+        async with self._lock:
+            current = self._active.get(client_id, 0)
+            if current >= self._limit:
+                return False
+            self._active[client_id] = current + 1
+            return True
+
+    async def release(self, client_id: str) -> None:
+        async with self._lock:
+            current = self._active.get(client_id, 0)
+            if current <= 1:
+                self._active.pop(client_id, None)
+            else:
+                self._active[client_id] = current - 1
 
 
 def _single_header(scope: Scope, name: str) -> str:
@@ -91,6 +118,7 @@ class AuthenticatedMcpRequestMiddleware:
     def __init__(self, app: ASGIApp, sessions: ClientSessionProvider) -> None:
         self._app = app
         self._sessions = sessions
+        self._limiter = _ClientConcurrencyLimiter()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope.get("path") != "/mcp":
@@ -119,11 +147,21 @@ class AuthenticatedMcpRequestMiddleware:
             await response(scope, receive, send)
             return
 
+        if not await self._limiter.acquire(context.principal_id):
+            response = JSONResponse(
+                {"error": "resource_limit", "message": "Client request capacity is exhausted."},
+                status_code=429,
+                headers={"Cache-Control": "no-store"},
+            )
+            await response(scope, receive, send)
+            return
+
         token = _REQUEST_CONTEXT.set(context)
         try:
             await self._app(scope, receive, send)
         finally:
             _REQUEST_CONTEXT.reset(token)
+            await self._limiter.release(context.principal_id)
 
 
 def create_http_app(
@@ -151,7 +189,11 @@ def create_http_app(
         workspace_registry = WorkspaceRegistry(
             tuple(Workspace(item.name, item.root, item.enabled) for item in settings.workspaces)
         )
-        sessions = ClientSessionProvider(ClientAuthenticationService(registry_store))
+        sessions = ClientSessionProvider(
+            ClientAuthenticationService(registry_store),
+            max_sessions=128,
+            max_sessions_per_client=8,
+        )
         grant_provider = RegistryWorkspaceGrantProvider(registry_store)
         policy = WorkspacePolicy(
             sessions,

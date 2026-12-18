@@ -659,3 +659,39 @@ def test_process_resource_identity_rejects_unicode_line_separators(separator):
             working_directory_identity=(WORKSPACE_ID,),
             working_directory_absolute_path=f"C:\\workspace\\src{separator}child",
         )
+
+
+def test_policy_change_during_process_approval_invalidates_the_original_binding(tmp_path, monkeypatch):
+    identity, _root, store, _tools, _presentations, calls, service = build_service(tmp_path, monkeypatch)
+    original_request = service._approval_service.request
+
+    def approve_then_change_policy(**kwargs):
+        record = original_request(**kwargs)
+        service._policy = WorkspacePolicy(
+            identity,
+            (
+                WorkspaceGrant(
+                    principal_id=identity.context.principal_id,
+                    workspace="project",
+                    operations=frozenset(
+                        {
+                            WorkspaceOperation.DIRECTORY_LIST,
+                            WorkspaceOperation.FILE_READ,
+                            WorkspaceOperation.FILE_CREATE,
+                            WorkspaceOperation.PROCESS_EXECUTE,
+                        }
+                    ),
+                ),
+            ),
+            workspace_list_principals=(identity.context.principal_id,),
+        )
+        return record
+
+    monkeypatch.setattr(service._approval_service, "request", approve_then_change_policy)
+    approval = prepare(service, identity)
+
+    with pytest.raises(DomainError):
+        service.commit_approved(request_context=identity.context, request_id=approval.request_id)
+
+    assert calls == []
+    assert store.get_request(approval.request_id).state is ApprovalState.INVALIDATED

@@ -290,7 +290,7 @@ class ProcessApplicationService:
             "working_directory_identity": list(resource_identity.working_directory_identity),
             "timeout_seconds": tool.timeout_seconds,
             "max_output_bytes": tool.max_output_bytes,
-            "workspace_policy_version": self._policy.policy_version,
+            "workspace_policy_version": self._policy.policy_version_for(request_context),
             "tool_registry_version": self._tools.version,
         }
         fingerprint = fingerprint_arguments(binding)
@@ -407,7 +407,7 @@ class ProcessApplicationService:
                         resource_identity=resource_identity,
                         timeout_seconds=tool.timeout_seconds,
                         max_output_bytes=tool.max_output_bytes,
-                        policy_version=self._policy.policy_version,
+                        policy_version=str(binding["workspace_policy_version"]),
                         tool_registry_version=self._tools.version,
                         approval_arguments=binding,
                         resource_fingerprint=fingerprint,
@@ -485,7 +485,7 @@ class ProcessApplicationService:
                 )
             except DomainError:
                 self._invalidate(entry, request_id, "authorization_denied")
-            if self._policy.policy_version != entry.policy_version:
+            if self._policy.policy_version_for(request_context) != entry.policy_version:
                 self._invalidate(entry, request_id, "policy_changed")
             if self._tools.version != entry.tool_registry_version:
                 self._invalidate(entry, request_id, "resource_changed")

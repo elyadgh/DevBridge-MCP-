@@ -160,7 +160,7 @@ class ReplaceRecoveryApplicationService:
 
         registered = self._registry.get(record.workspace)
         self._authorize(request_context, registered.name)
-        policy_version = self._policy.policy_version
+        policy_version = self._policy.policy_version_for(request_context)
 
         parent = self._open_parent_chain(registered.root, record)
         try:
@@ -326,7 +326,7 @@ class ReplaceRecoveryApplicationService:
         except DomainError:
             self._invalidate(entry, request_id, "authorization_denied")
             raise
-        if self._policy.policy_version != entry.policy_version:
+        if self._policy.policy_version_for(request_context) != entry.policy_version:
             self._invalidate(entry, request_id, "policy_changed")
             raise DomainError(ErrorCode.APPROVAL_INVALID, "Workspace policy changed; a new recovery approval is required.")
 
@@ -356,8 +356,14 @@ class ReplaceRecoveryApplicationService:
                 current_record,
                 decision,
                 snapshot,
-                policy_version=self._policy.policy_version,
+                policy_version=entry.policy_version,
             )
+            if self._policy.policy_version_for(request_context) != entry.policy_version:
+                self._invalidate(entry, request_id, "policy_changed")
+                raise DomainError(
+                    ErrorCode.APPROVAL_INVALID,
+                    "Workspace policy changed; a new recovery approval is required.",
+                )
             if (
                 decision.action is not entry.action
                 or arguments != entry.arguments
@@ -443,8 +449,11 @@ class ReplaceRecoveryApplicationService:
         )
 
     def _authorize(self, request_context: RequestContext, workspace: str) -> None:
-        self._policy.authorize(request_context, workspace, WorkspaceOperation.FILE_REPLACE)
-        self._policy.authorize(request_context, workspace, WorkspaceOperation.FILE_RECOVER)
+        self._policy.authorize_operations(
+            request_context,
+            workspace,
+            (WorkspaceOperation.FILE_REPLACE, WorkspaceOperation.FILE_RECOVER),
+        )
 
     @staticmethod
     def _open_parent_chain(root, record: ReplaceTransaction) -> WindowsDirectoryChain:

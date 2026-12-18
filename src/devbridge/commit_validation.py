@@ -130,7 +130,7 @@ class CommitValidationService:
                 reason="authorization_denied",
             )
 
-        if prepared.policy_version != self._policy.policy_version:
+        if prepared.policy_version != self._policy.policy_version_for(request_context):
             self._invalidate(
                 request_id=request_id,
                 request_context=request_context,
@@ -142,7 +142,7 @@ class CommitValidationService:
             current = self._fingerprints.inspect_file(
                 registered.name,
                 prepared.relative_path,
-                policy_version=self._policy.policy_version,
+                policy_version=self._policy.policy_version_for(request_context),
                 allow_missing=(operation is WorkspaceOperation.FILE_CREATE),
             )
         except DomainError:

@@ -222,3 +222,8 @@ read; it does not expose file mutations or process execution.
 
 Client-host compatibility has not yet been certified. Do not expose this listener
 through a tunnel, reverse proxy, or public interface.
+
+
+## Alpha release status
+
+The initial release target is `0.1.0a1` (PEP 440 pre-release). See the [Alpha release gates and known limitations](docs/ALPHA_RELEASE_CHECKLIST.md) before testing or deploying this experimental Windows-first developer preview.

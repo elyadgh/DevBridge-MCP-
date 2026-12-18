@@ -18,7 +18,7 @@ from devbridge.client_authentication import ClientAuthenticationService
 from devbridge.client_registry import ClientRegistryStore
 from devbridge.client_sessions import ClientSessionProvider
 from devbridge.config import Settings, load_settings
-from devbridge.errors import DomainError
+from devbridge.errors import DomainError, ErrorCode
 from devbridge.filesystem import ReadOnlyWorkspaceFiles
 from devbridge.identity import RequestContext
 from devbridge.registry_grants import RegistryWorkspaceGrantProvider
@@ -75,8 +75,8 @@ def _current_context() -> RequestContext:
     context = _REQUEST_CONTEXT.get()
     if context is None:
         raise DomainError(
-            code=__import__("devbridge.errors", fromlist=["ErrorCode"]).ErrorCode.PERMISSION_DENIED,
-            message="An authenticated request context is required.",
+            ErrorCode.PERMISSION_DENIED,
+            "An authenticated request context is required.",
         )
     return context
 

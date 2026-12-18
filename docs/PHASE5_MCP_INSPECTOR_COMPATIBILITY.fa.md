@@ -17,7 +17,7 @@ Inspector برای Streamable HTTP از Headerهای سفارشی تکرارشو
 - تأیید کنید Listener روی `127.0.0.1:8765` قرار دارد؛ آن را روی شبکهٔ محلی یا اینترنت منتشر نکنید.
 - یک Client آزمایشی مستقل و کوتاه‌عمر با Grant فقط‌خواندنی برای یک Workspace آزمایشی و دورریختنی بسازید.
 - برای آزمایش دستی از Credential آزمایشی استفاده کنید. Credential اصلی را در ترمینال، چت، Screenshot یا فایل‌های Repository قرار ندهید.
-- Node.js/npm نصب باشد و برای تست تکرارپذیر از نسخهٔ بررسی‌شده و Pin‌شدهٔ Inspector استفاده شود. دستورهای زیر روش فراخوانی Package را نشان می‌دهند؛ برای ثبت تست، Selector بدون نسخه را با نسخهٔ دقیق انتخاب‌شده جایگزین کنید.
+- نسخهٔ پشتیبانی‌شدهٔ Node.js نصب باشد (`^22.23.4` یا `^24.22.1` یا `>=26.12.1`). برای تکرارپذیری، این رویه Inspector نسخهٔ **2.19.0** را Pin می‌کند؛ هنگام ارتقا، نسخه را آگاهانه بازبینی و تغییر دهید. مراجع: [انتشار Inspector نسخهٔ 2.19.0](https://github.com/modelcontextprotocol/inspector/releases/tag/2.19.0) و [نیازمندی‌های Package](https://www.npmjs.com/package/@modelcontextprotocol/inspector).
 
 ## مرحلهٔ ۱ — ساخت Session در DevBridge
 
@@ -48,7 +48,7 @@ if (-not $env:DEVBRIDGE_SESSION) { throw "DevBridge did not return session_id" }
 ## مرحلهٔ ۲ — فهرست‌کردن ابزارها با Inspector CLI
 
 ```powershell
-npx -y @modelcontextprotocol/inspector --cli `
+npx --yes @modelcontextprotocol/inspector@2.19.0 --cli `
   "http://127.0.0.1:8765/mcp" `
   --transport http `
   --method tools/list `
